@@ -1,0 +1,6 @@
+{
+  "name": "The Human Story",
+  "description": "An interactive digital memorial, oral history archive, collaborative memory quilt, remembrance garden, and living legacy platform.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

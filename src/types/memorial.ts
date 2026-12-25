@@ -1,0 +1,724 @@
+export type SectionId =
+  | 'home'
+  | 'wall'
+  | 'conversations'
+  | 'media'
+  | 'voices'
+  | 'social'
+  | 'links'
+  | 'favorites'
+  | 'places'
+  | 'documents'
+  | 'people'
+  | 'timeline'
+  | 'search'
+  | 'museum'
+  | 'memories'
+  | 'quilt'
+  | 'garden'
+  | 'legacy'
+  | 'table'
+  | 'reflection'
+  | 'remembered'
+  | 'about'
+  | 'admin';
+
+export type ModerationStatus = 'pending' | 'approved' | 'rejected';
+
+export type MuseumItemKind = 'milestone' | 'object' | 'person' | 'dream' | 'photo' | 'video';
+
+export type AudioCategory = 'friends' | 'family' | 'funny' | 'remembered' | 'personal' | 'music';
+
+export type MemoryPromptKey =
+  | 'remember_most'
+  | 'never_forget'
+  | 'made_you_smile'
+  | 'others_remember'
+  | 'general';
+
+export type MemoryFormat = 'text' | 'photo' | 'video' | 'audio' | 'note';
+
+export type QuiltTileType = 'photo' | 'memory' | 'word' | 'illustration' | 'handwritten';
+export type QuiltTextureTheme = 'ivory' | 'cream' | 'forest' | 'earth' | 'stone' | 'charcoal';
+export type QuiltIllustrationKey = 'none' | 'leaf' | 'horizon' | 'wave' | 'branch' | 'compass' | 'star';
+
+export type GardenSpecies = 'olive' | 'cypress' | 'oak' | 'fern' | 'wildflower' | 'sage';
+
+export type TableCategory =
+  | 'funny'
+  | 'conversation'
+  | 'unforgettable'
+  | 'unsaid'
+  | 'appreciated'
+  | 'future';
+
+export type VolunteerSubmissionType = 'volunteer' | 'interest' | 'suggestion' | 'completion';
+
+export interface SiteConfig {
+  siteTitle: string;
+  siteTagline: string;
+  personFullName: string;
+  lifeDatesLabel: string;
+  portraitUrl: string;
+  heroIntro: string;
+  biography: string;
+  interestsNote: string;
+  centralPhilosophy: string;
+  aboutPurpose: string;
+  contributorsNote: string;
+  closingMessage: string;
+  updatedAt?: unknown;
+}
+
+export interface MuseumRoom {
+  id: string;
+  roomKey: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  orderIndex: number;
+  isPublic: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface MuseumItem {
+  id: string;
+  roomId: string;
+  kind: MuseumItemKind;
+  title: string;
+  subtitle: string;
+  description: string;
+  category: string;
+  dateLabel: string;
+  mediaUrl: string;
+  objectIcon: string;
+  orderIndex: number;
+  isPublic: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface AudioRecording {
+  id: string;
+  title: string;
+  contributorName: string;
+  isAnonymous: boolean;
+  category: AudioCategory;
+  description: string;
+  durationSeconds: number;
+  audioUrl: string;
+  relatedPhotoUrl: string;
+  transcript: string;
+  status: ModerationStatus;
+  isPrivate: boolean;
+  consentGiven: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface MemoryEntry {
+  id: string;
+  promptKey: MemoryPromptKey;
+  format: MemoryFormat;
+  title: string;
+  body: string;
+  contributorName: string;
+  isAnonymous: boolean;
+  category: string;
+  mediaUrl: string;
+  dateLabel: string;
+  status: ModerationStatus;
+  isPrivate: boolean;
+  consentGiven: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface QuiltTile {
+  id: string;
+  slotIndex: number;
+  tileType: QuiltTileType;
+  title: string;
+  memoryText: string;
+  meaningfulWord: string;
+  contributorName: string;
+  isAnonymous: boolean;
+  mediaUrl: string;
+  textureTheme: QuiltTextureTheme;
+  illustrationKey: QuiltIllustrationKey;
+  status: ModerationStatus;
+  isPrivate: boolean;
+  consentGiven: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface GardenPlant {
+  id: string;
+  species: GardenSpecies;
+  posX: number;
+  posY: number;
+  dedication: string;
+  memoryText: string;
+  contributorName: string;
+  isAnonymous: boolean;
+  photoUrl: string;
+  plantingDate: string;
+  status: ModerationStatus;
+  isPrivate: boolean;
+  consentGiven: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface GardenEvent {
+  id: string;
+  title: string;
+  dateLabel: string;
+  location: string;
+  description: string;
+  progressReport: string;
+  photoUrl: string;
+  isPublic: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface LegacyInitiative {
+  id: string;
+  title: string;
+  category: string;
+  purpose: string;
+  description: string;
+  location: string;
+  plannedDate: string;
+  progressPercent: number;
+  statusLabel: string;
+  completedActivities: string;
+  photoUrl: string;
+  isPublic: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface VolunteerSubmission {
+  id: string;
+  initiativeId: string;
+  submissionType: VolunteerSubmissionType;
+  name: string;
+  email: string;
+  message: string;
+  photoUrl: string;
+  consentGiven: boolean;
+  createdAt?: unknown;
+}
+
+export interface TableEntry {
+  id: string;
+  category: TableCategory;
+  title: string;
+  body: string;
+  contributorName: string;
+  isAnonymous: boolean;
+  status: ModerationStatus;
+  isPrivate: boolean;
+  consentGiven: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ConsentRecord {
+  id: string;
+  submissionType: string;
+  submissionRefId: string;
+  contributorLabel: string;
+  consentStatement: string;
+  isPrivate: boolean;
+  createdAt?: unknown;
+}
+
+export interface ReflectionPassage {
+  id: string;
+  orderIndex: number;
+  title: string;
+  body: string;
+  pauseNote: string;
+  isPublic: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface AdminUser {
+  uid: string;
+  email: string;
+  displayName: string;
+  role: 'owner' | 'curator';
+  createdAt?: unknown;
+}
+
+export type DatePrecision = 'exact' | 'approximate' | 'unknown';
+export type ChatPlatform = 'messenger' | 'whatsapp' | 'viber' | 'instagram' | 'sms' | 'other';
+export type SocialPlatform = 'facebook' | 'instagram' | 'tiktok' | 'youtube' | 'other';
+export type LinkAvailability = 'live' | 'unavailable' | 'archived_copy';
+export type FavoriteKind = 'song' | 'playlist' | 'artist' | 'movie' | 'show' | 'game' | 'sport' | 'other';
+export type DocumentCollectionType = 'education' | 'writing' | 'achievement' | 'travel' | 'object';
+export type PersonCategory = 'family' | 'childhood' | 'school' | 'college' | 'work' | 'neighbour' | 'other';
+
+export interface ArchivedConversation {
+  id: string;
+  platform: ChatPlatform;
+  title: string;
+  groupType: 'private' | 'group' | 'school' | 'college' | 'personal' | 'planning';
+  participants: string[];
+  sourceLabel: string;
+  dateStart: string;
+  dateEnd: string;
+  description: string;
+  messageCount: number;
+  status: ModerationStatus;
+  isPrivate: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ArchivedMessage {
+  id: string;
+  senderName: string;
+  text: string;
+  timestampLabel: string;
+  sortOrder: number;
+  attachmentUrl: string;
+  attachmentType: 'none' | 'image' | 'video' | 'audio' | 'file' | 'link';
+  reactionLabel: string;
+  createdAt?: unknown;
+}
+
+export interface SocialPost {
+  id: string;
+  platform: SocialPlatform;
+  title: string;
+  originalUrl: string;
+  publicationDate: string;
+  datePrecision: DatePrecision;
+  caption: string;
+  mediaUrl: string;
+  commentsContext: string;
+  sourceLabel: string;
+  status: ModerationStatus;
+  isPrivate: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SharedLink {
+  id: string;
+  url: string;
+  platform: string;
+  title: string;
+  previewUrl: string;
+  sharedDate: string;
+  datePrecision: DatePrecision;
+  sharedBy: string;
+  conversationRef: string;
+  description: string;
+  availability: LinkAvailability;
+  status: ModerationStatus;
+  isPrivate: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface MediaItem {
+  id: string;
+  mediaType: 'photo' | 'video';
+  album: string;
+  source: string;
+  title: string;
+  caption: string;
+  originalDate: string;
+  datePrecision: DatePrecision;
+  locationName: string;
+  peopleTags: string[];
+  mediaUrl: string;
+  isFeatured: boolean;
+  isSharedFromChat: boolean;
+  status: ModerationStatus;
+  isPrivate: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface FavoriteItem {
+  id: string;
+  kind: FavoriteKind;
+  title: string;
+  creator: string;
+  sourceUrl: string;
+  associatedMemory: string;
+  reasonAdded: string;
+  relatedMediaUrl: string;
+  status: ModerationStatus;
+  isPrivate: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface PlaceMemory {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  visitDate: string;
+  datePrecision: DatePrecision;
+  description: string;
+  memoryNotes: string;
+  photoUrl: string;
+  mapsUrl: string;
+  relatedPeople: string[];
+  status: ModerationStatus;
+  isPrivate: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface PersonalDocument {
+  id: string;
+  collectionType: DocumentCollectionType;
+  title: string;
+  description: string;
+  originalDate: string;
+  datePrecision: DatePrecision;
+  mediaUrl: string;
+  relatedNote: string;
+  status: ModerationStatus;
+  isPrivate: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface PersonProfile {
+  id: string;
+  displayName: string;
+  relationship: string;
+  category: PersonCategory;
+  description: string;
+  photoUrl: string;
+  sharedMemoriesNote: string;
+  consentRecorded: boolean;
+  status: ModerationStatus;
+  isPrivate: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface PrivateArchiveRecord {
+  id: string;
+  sourceType: string;
+  filename: string;
+  platform: string;
+  byteSize: number;
+  recordCount: number;
+  notes: string;
+  createdAt?: unknown;
+}
+
+export interface MemoryLink {
+  id: string;
+  sourceKey: string;
+  targetKey: string;
+  note: string;
+  isPublic: boolean;
+  createdAt?: unknown;
+}
+
+export interface MemorialArchiveData {
+  config: SiteConfig;
+  rooms: MuseumRoom[];
+  museumItems: MuseumItem[];
+  audioRecordings: AudioRecording[];
+  memories: MemoryEntry[];
+  quiltTiles: QuiltTile[];
+  gardenPlants: GardenPlant[];
+  gardenEvents: GardenEvent[];
+  legacyInitiatives: LegacyInitiative[];
+  tableEntries: TableEntry[];
+  reflections: ReflectionPassage[];
+  conversations: ArchivedConversation[];
+  socialPosts: SocialPost[];
+  sharedLinks: SharedLink[];
+  mediaItems: MediaItem[];
+  favorites: FavoriteItem[];
+  places: PlaceMemory[];
+  documents: PersonalDocument[];
+  people: PersonProfile[];
+  memoryLinks?: MemoryLink[];
+}
+
+export type ContributionTarget = 'memory' | 'voice' | 'quilt' | 'garden' | 'table';
+
+export type CompanionCategoryKey =
+  | 'profile'
+  | 'media'
+  | 'conversations'
+  | 'audio'
+  | 'favorites'
+  | 'social'
+  | 'links'
+  | 'documents'
+  | 'places'
+  | 'people'
+  | 'museum'
+  | 'memories'
+  | 'table';
+
+export interface CompanionConfig {
+  enabled: boolean;
+  modelName: string;
+  includedCategories: CompanionCategoryKey[];
+  excludedKeys: string[];
+  updatedAt?: unknown;
+}
+
+export interface CompanionSource {
+  key: string;
+  sourceCollection: string;
+  category: string;
+  typeLabel: string;
+  title: string;
+  subtitle: string;
+  snippet: string;
+  dateLabel: string;
+  thumbnailUrl: string;
+  externalUrl: string;
+  targetSection: SectionId;
+}
+
+export type CompanionQueryIntent =
+  | 'profile'
+  | 'conversation'
+  | 'photo'
+  | 'video'
+  | 'audio'
+  | 'music_links'
+  | 'date'
+  | 'related'
+  | 'complex'
+  | 'general';
+
+export interface CompanionTiming {
+  timestamp: string;
+  intent: CompanionQueryIntent;
+  modelName: string;
+  thinkingLevel: 'minimal' | 'low';
+  cacheHit: boolean;
+  sourceCount: number;
+  classifyMs: number;
+  dbRetrievalMs: number;
+  searchMs: number;
+  contextPrepMs: number;
+  geminiInitMs: number;
+  ttftMs: number;
+  generationMs: number;
+  totalMs: number;
+}
+
+export interface CompanionPerformanceReport {
+  sampleCount: number;
+  avgClassifyMs: number;
+  avgDbRetrievalMs: number;
+  avgSearchMs: number;
+  avgContextPrepMs: number;
+  avgGeminiInitMs: number;
+  avgTtftMs: number;
+  avgGenerationMs: number;
+  avgTotalMs: number;
+  cacheHitRate: number;
+  indexBuildMs: number;
+  queryCacheSize: number;
+  byIntent: Record<string, { count: number; avgTtftMs: number; avgTotalMs: number }>;
+  recent: CompanionTiming[];
+}
+
+export interface CompanionChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  sources?: CompanionSource[];
+  toolsUsed?: string[];
+  createdAt: string;
+  error?: boolean;
+  stopped?: boolean;
+  streaming?: boolean;
+  statusLabel?: string;
+  retryPrompt?: string;
+}
+
+export interface CompanionStatus {
+  configured: boolean;
+  enabled: boolean;
+  modelName: string;
+  lastIndexedAt: string | null;
+  indexBuildMs?: number;
+  totalIndexed: number;
+  countsByCategory: Record<string, number>;
+  availableCategories: CompanionCategoryKey[];
+  includedCategories: CompanionCategoryKey[];
+  excludedKeys: string[];
+  metrics: {
+    questionsAsked: number;
+    groundedReplies: number;
+    unansweredReplies: number;
+    cacheHits?: number;
+  };
+}
+
+export type LifeEventImportance = 'major' | 'important' | 'minor';
+
+export type LifeEventDatePrecision =
+  | 'exact'
+  | 'month_year'
+  | 'year'
+  | 'approximate'
+  | 'range'
+  | 'unknown';
+
+export type LifeEventVerification =
+  | 'verified'
+  | 'partially_verified'
+  | 'awaiting_verification';
+
+export type LifeEventVisibility = 'public' | 'private' | 'admin_only';
+
+export type LifeEventSourceType =
+  | 'family'
+  | 'personal_document'
+  | 'educational_record'
+  | 'official_record'
+  | 'friend_recollection'
+  | 'public_source'
+  | 'other';
+
+export type LifeEventCategory =
+  | 'life_beginning'
+  | 'childhood'
+  | 'education'
+  | 'career'
+  | 'achievements'
+  | 'experiences'
+  | 'relationships'
+  | 'personal_milestone'
+  | 'other'
+  | 'end_of_life'
+  | 'custom';
+
+export interface LifeChapter {
+  id: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  orderIndex: number;
+  startYearHint: number;
+  endYearHint: number;
+  accentColor: string;
+  isPublic: boolean;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface LifeEvent {
+  id: string;
+  title: string;
+  description: string;
+  category: LifeEventCategory;
+  customCategoryLabel: string;
+  accentColor: string;
+  importance: LifeEventImportance;
+  dateStart: string;
+  dateEnd: string;
+  datePrecision: LifeEventDatePrecision;
+  isDateApproximate: boolean;
+  isOpenEnded: boolean;
+  isLifePeriod: boolean;
+  chapterId: string;
+  location: string;
+  sourceType: LifeEventSourceType;
+  sourceDescription: string;
+  verificationStatus: LifeEventVerification;
+  visibility: LifeEventVisibility;
+  displayOrder: number;
+  archiveLinkLabel: string;
+  archiveLinkQuery: string;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface LifeEventAdminNote {
+  note: string;
+  updatedBy: string;
+  updatedAt?: unknown;
+}
+
+export type LifeMarkerShape =
+  | 'circle'
+  | 'petal'
+  | 'diamond'
+  | 'hexagon'
+  | 'crest'
+  | 'shield'
+  | 'twin_rings'
+  | 'pentagon'
+  | 'square';
+
+export type LifeMarkerIconKey =
+  | 'auto'
+  | 'none'
+  | 'sunrise'
+  | 'feather'
+  | 'book'
+  | 'graduation'
+  | 'briefcase'
+  | 'award'
+  | 'trophy'
+  | 'compass'
+  | 'plane'
+  | 'map_pin'
+  | 'home'
+  | 'users'
+  | 'heart'
+  | 'gem'
+  | 'circle'
+  | 'waypoints';
+
+export type StandardLifeCategoryId = Exclude<LifeEventCategory, 'custom'>;
+
+export interface CategoryAppearanceOverride {
+  label: string;
+  color: string;
+  shape: LifeMarkerShape;
+  icon: LifeMarkerIconKey;
+}
+
+export interface CustomLifeCategoryConfig {
+  id: string;
+  label: string;
+  color: string;
+  shape: LifeMarkerShape;
+  icon: LifeMarkerIconKey;
+}
+
+export type LifeCategoryAppearanceMap = Record<
+  StandardLifeCategoryId,
+  CategoryAppearanceOverride
+>;
+
+export interface LifeCategoryAppearanceState {
+  headerColor?: string;
+  categories: LifeCategoryAppearanceMap;
+  customCategories: CustomLifeCategoryConfig[];
+  updatedBy?: string;
+  updatedAt?: unknown;
+}
+

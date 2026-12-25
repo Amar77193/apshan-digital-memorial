@@ -1,0 +1,1054 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
+import {
+  AnimatePresence,
+  motion,
+  useMotionTemplate,
+  useMotionValue,
+  useSpring,
+  useTransform,
+} from 'framer-motion';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Expand,
+  Film,
+  LayoutGrid,
+  Minus,
+  Pause,
+  Play,
+  Plus,
+  Repeat,
+  RotateCcw,
+  X,
+} from 'lucide-react';
+import { ArchiveImage } from './ArchiveImage';
+import { isEmbedVideoUrl, VideoPlayer, VideoThumbnail } from './VideoEmbed';
+import { ARCHIVE_IMAGES } from '../lib/assets';
+import type { MediaItem, SectionId } from '../types/memorial';
+
+interface MediaLibrarySectionProps {
+  items: MediaItem[];
+  onNavigate: (section: SectionId) => void;
+  onSearchPerson: (name: string) => void;
+}
+
+type ViewMode = 'all' | 'albums' | 'chronological' | 'shared' | 'featured';
+type StageLayout = 'loop' | 'filmstrip' | 'exploded' | 'gallery';
+type LoopPhase = 'filmstrip' | 'exploded';
+
+const REEL_PHASE_MS = 10000;
+const EXPLODE_PHASE_MS = 7500;
+const EXPLODE_BATCH_SIZE = 12;
+
+const MODE_LABELS: { id: ViewMode; label: string }[] = [
+  { id: 'all', label: 'All memories' },
+  { id: 'albums', label: 'Albums' },
+  { id: 'chronological', label: 'Chronological' },
+  { id: 'shared', label: 'Shared media' },
+  { id: 'featured', label: 'Featured' },
+];
+
+// -----------------------------------------------------------------------------
+// 3D Tactile Gallery Plate — Pointer-reactive tilt + warm darkroom sheen
+// -----------------------------------------------------------------------------
+interface TiltGalleryPlateProps {
+  item: MediaItem;
+  index: number;
+  isDimmed: boolean;
+  onHoverStart: () => void;
+  onHoverEnd: () => void;
+  onOpen: () => void;
+}
+
+function TiltGalleryPlate({
+  item,
+  index,
+  isDimmed,
+  onHoverStart,
+  onHoverEnd,
+  onOpen,
+}: TiltGalleryPlateProps) {
+  const cardRef = useRef<HTMLButtonElement | null>(null);
+  const rawX = useMotionValue(0.5);
+  const rawY = useMotionValue(0.5);
+
+  const springCfg = { stiffness: 240, damping: 24, mass: 0.55 };
+  const smoothX = useSpring(rawX, springCfg);
+  const smoothY = useSpring(rawY, springCfg);
+
+  const rotateX = useTransform(smoothY, [0, 1], [6, -6]);
+  const rotateY = useTransform(smoothX, [0, 1], [-6, 6]);
+  const mediaX = useTransform(smoothX, [0, 1], [8, -8]);
+  const mediaY = useTransform(smoothY, [0, 1], [6, -6]);
+  const sheenX = useTransform(smoothX, [0, 1], ['0%', '100%']);
+  const sheenY = useTransform(smoothY, [0, 1], ['0%', '100%']);
+  const sheenBg = useMotionTemplate`radial-gradient(circle at ${sheenX} ${sheenY}, rgba(250, 247, 242, 0.36), rgba(250, 247, 242, 0) 62%)`;
+
+  const handleMouseMove = (e: ReactMouseEvent<HTMLButtonElement>) => {
+    const el = cardRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    rawX.set((e.clientX - rect.left) / rect.width);
+    rawY.set((e.clientY - rect.top) / rect.height);
+  };
+
+  const handleLeave = () => {
+    rawX.set(0.5);
+    rawY.set(0.5);
+    onHoverEnd();
+  };
+
+  return (
+    <motion.div
+      layout
+      initial={{
+        opacity: 0,
+        y: 28,
+        scale: 0.96,
+        clipPath: 'inset(10% 0% 0% 0%)',
+      }}
+      whileInView={{
+        opacity: 1,
+        y: 0,
+        scale: 1,
+        clipPath: 'inset(0% 0% 0% 0%)',
+      }}
+      viewport={{ once: true, amount: 0.14 }}
+      exit={{ opacity: 0, scale: 0.95, y: 14 }}
+      transition={{
+        duration: 0.62,
+        delay: Math.min((index % 6) * 0.055, 0.28),
+        ease: [0.16, 1, 0.3, 1],
+      }}
+      style={{ perspective: 1100 }}
+      className="break-inside-avoid mb-6"
+    >
+      <motion.button
+        ref={cardRef}
+        type="button"
+        onClick={onOpen}
+        onMouseEnter={onHoverStart}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleLeave}
+        onFocus={onHoverStart}
+        onBlur={handleLeave}
+        animate={{ opacity: isDimmed ? 0.46 : 1, scale: isDimmed ? 0.985 : 1 }}
+        transition={{ duration: 0.26, ease: 'easeOut' }}
+        style={{
+          rotateX,
+          rotateY,
+          transformStyle: 'preserve-3d',
+        }}
+        className="relative block w-full border border-[#D8D1C6] bg-[#FAF7F2] p-3 text-left group cursor-pointer transition-shadow duration-300 hover:shadow-[0_26px_52px_-26px_rgba(35,35,35,0.42)] hover:border-[#617565]"
+      >
+        <div className="relative overflow-hidden bg-[#E9E1D5]">
+          <motion.div style={{ x: mediaX, y: mediaY }} className="scale-[1.06]">
+            {item.mediaType === 'video' && item.mediaUrl ? (
+              <VideoThumbnail
+                src={item.mediaUrl}
+                title={item.title}
+                className="w-full max-h-80 object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+              />
+            ) : (
+              <ArchiveImage
+                src={item.mediaUrl || ARCHIVE_IMAGES.galleryRoad}
+                alt={item.title}
+                className="w-full h-auto max-h-96 object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+              />
+            )}
+          </motion.div>
+
+          {/* Moving warm darkroom sheen */}
+          <motion.div
+            aria-hidden="true"
+            style={{ background: sheenBg }}
+            className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+          />
+
+          {/* Subtle archival frame number */}
+          <span className="pointer-events-none absolute top-2.5 left-2.5 px-1.5 py-0.5 bg-[#1C1B18]/72 text-[#F5F1E9] text-[10px] tracking-[0.12em] uppercase tabular-nums opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+            {String(index + 1).padStart(2, '0')} · {item.mediaType === 'video' ? 'Reel' : 'Plate'}
+          </span>
+        </div>
+
+        <div className="pt-3 px-1 space-y-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="font-serif text-xl text-[#232323] group-hover:text-[#445648] transition-colors truncate">
+              {item.title}
+            </div>
+            <span className="text-[10.5px] uppercase tracking-[0.08em] text-[#8B7460] shrink-0 tabular-nums">
+              {item.mediaType === 'video' ? 'Video' : `#${String(index + 1).padStart(2, '0')}`}
+            </span>
+          </div>
+          <div className="text-xs text-[#6E675E] tabular-nums">
+            {item.album} · {item.originalDate || 'Date unknown'}
+            {item.datePrecision === 'approximate' ? ' (approx.)' : ''}
+          </div>
+        </div>
+      </motion.button>
+    </motion.div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// Continuous Counter-Gliding Filmstrip Reel
+// -----------------------------------------------------------------------------
+function FilmstripRow({
+  rowItems,
+  direction,
+  paused,
+  speedSeconds,
+  onOpen,
+  onHoverChange,
+}: {
+  rowItems: { item: MediaItem; globalIdx: number }[];
+  direction: 'left' | 'right';
+  paused: boolean;
+  speedSeconds: number;
+  onOpen: (idx: number) => void;
+  onHoverChange: (hovered: boolean) => void;
+}) {
+  const repeated = rowItems.length >= 2 ? [...rowItems, ...rowItems] : rowItems;
+
+  return (
+    <div
+      className="relative overflow-hidden py-3"
+      onMouseEnter={() => onHoverChange(true)}
+      onMouseLeave={() => onHoverChange(false)}
+    >
+      {/* Subtle perforation guide rail */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[1px] bg-[#D8D1C6]"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-[#D8D1C6]"
+      />
+
+      <div
+        className={`flex gap-5 w-max will-change-transform px-2 ${
+          rowItems.length >= 2
+            ? direction === 'left'
+              ? 'reel-track-left'
+              : 'reel-track-right'
+            : ''
+        }`}
+        style={
+          rowItems.length >= 2
+            ? {
+                animationDuration: `${speedSeconds}s`,
+                animationPlayState: paused ? 'paused' : 'running',
+              }
+            : undefined
+        }
+      >
+        {repeated.map(({ item, globalIdx }, dupIdx) => (
+          <motion.button
+            key={`reel-${item.id}-${dupIdx}`}
+            type="button"
+            onClick={() => onOpen(globalIdx)}
+            whileHover={{ y: -8, scale: 1.045, rotate: dupIdx % 2 === 0 ? -0.6 : 0.6 }}
+            transition={{ type: 'spring', stiffness: 280, damping: 22 }}
+            className="w-[270px] sm:w-[320px] shrink-0 text-left bg-[#FAF7F2] border border-[#D8D1C6] p-2.5 shadow-[0_14px_30px_-20px_rgba(35,35,35,0.34)] hover:border-[#445648] hover:shadow-[0_24px_44px_-22px_rgba(35,35,35,0.46)] cursor-pointer group"
+          >
+            <div className="flex items-center justify-between text-[10px] tracking-[0.14em] uppercase text-[#8B7460] pb-1.5 tabular-nums">
+              <span>FRAME {String(globalIdx + 1).padStart(2, '0')}</span>
+              <span>{item.mediaType === 'video' ? 'REEL' : 'STILL'}</span>
+            </div>
+            <div className="aspect-[16/10] w-full overflow-hidden bg-[#E9E1D5] border border-[#E4DDD1]">
+              {item.mediaType === 'video' && item.mediaUrl ? (
+                <VideoThumbnail
+                  src={item.mediaUrl}
+                  title={item.title}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <ArchiveImage
+                  src={item.mediaUrl || ARCHIVE_IMAGES.galleryRoad}
+                  alt={item.title}
+                  loading="lazy"
+                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.06]"
+                />
+              )}
+            </div>
+            <div className="pt-2.5 space-y-0.5">
+              <div className="font-serif text-lg text-[#232323] truncate group-hover:text-[#445648] transition-colors">
+                {item.title}
+              </div>
+              <div className="text-[11px] text-[#6E675E] truncate tabular-nums">
+                {item.album} · {item.originalDate || 'Date unknown'}
+              </div>
+            </div>
+          </motion.button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// Exploded View Constellation — Frames burst outward from a center stack
+// -----------------------------------------------------------------------------
+function ExplodedConstellation({
+  items,
+  batchOffset,
+  onOpen,
+  onHoverChange,
+}: {
+  items: MediaItem[];
+  batchOffset: number;
+  onOpen: (globalIdx: number) => void;
+  onHoverChange: (hovered: boolean) => void;
+}) {
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [size, setSize] = useState({ width: 1000, height: 600 });
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setSize({ width: rect.width, height: rect.height });
+      }
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', update);
+      return () => window.removeEventListener('resize', update);
+    }
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const visibleEntries = useMemo(() => {
+    const total = items.length;
+    const count = Math.min(total, EXPLODE_BATCH_SIZE);
+    const out: { item: MediaItem; globalIdx: number }[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const globalIdx = (batchOffset + i) % total;
+      out.push({ item: items[globalIdx], globalIdx });
+    }
+    return out;
+  }, [items, batchOffset]);
+
+  const cardWidth = size.width < 520 ? 132 : size.width < 820 ? 174 : 210;
+  const maxX = Math.max(40, size.width / 2 - cardWidth * 0.62);
+  const maxY = Math.max(36, size.height / 2 - cardWidth * 0.56);
+
+  const placements = useMemo(() => {
+    const n = visibleEntries.length;
+    const goldenAngle = 2.399963229728653;
+    const rotShift = (batchOffset * 0.37) % (Math.PI * 2);
+
+    return visibleEntries.map((_, i) => {
+      if (n === 1) {
+        return { x: 0, y: 0, rotate: 0, scale: 1.18, zIndex: 20 };
+      }
+      // Spread frames harmoniously across elliptical rings with golden-angle spacing
+      const t = (i + 0.5) / n;
+      const ringFactor = n <= 4 ? 0.66 : 0.36 + 0.62 * Math.sqrt(t);
+      const angle = i * goldenAngle + rotShift;
+      const x = Math.cos(angle) * maxX * ringFactor;
+      const y = Math.sin(angle) * maxY * ringFactor;
+      const rotate = ((i % 2 === 0 ? 1 : -1) * (3 + ((i * 5) % 9)));
+      const scale = i === 0 ? 1.04 : 0.84 + (1 - ringFactor) * 0.16;
+      return { x, y, rotate, scale, zIndex: 10 + (n - i) };
+    });
+  }, [visibleEntries, batchOffset, maxX, maxY]);
+
+  return (
+    <div
+      ref={stageRef}
+      onMouseEnter={() => onHoverChange(true)}
+      onMouseLeave={() => {
+        setHoveredIdx(null);
+        onHoverChange(false);
+      }}
+      className="relative w-full h-[460px] sm:h-[560px] lg:h-[620px] overflow-hidden flex items-center justify-center"
+    >
+      {/* Quiet center archival stamp */}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.9 }}
+        animate={{ opacity: hoveredIdx === null ? 0.9 : 0.25, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.9 }}
+        transition={{ duration: 0.45 }}
+        aria-hidden="true"
+        className="pointer-events-none select-none flex flex-col items-center justify-center text-center"
+      >
+        <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-full border border-[#D8D1C6] bg-[#FAF7F2]/40 flex flex-col items-center justify-center gap-1">
+          <span className="text-[10px] uppercase tracking-[0.2em] text-[#8B7460]">
+            Exploded View
+          </span>
+          <span className="font-serif italic text-xl text-[#4A4640] tabular-nums">
+            {visibleEntries.length} / {items.length}
+          </span>
+        </div>
+      </motion.div>
+
+      {/* Exploding frames bursting from unified center stack */}
+      {visibleEntries.map(({ item, globalIdx }, i) => {
+        const p = placements[i];
+        const isHovered = hoveredIdx === i;
+        const isDimmed = hoveredIdx !== null && !isHovered;
+        const stackRot = (i - visibleEntries.length / 2) * 2.8;
+
+        return (
+          <motion.button
+            key={`explode-${item.id}-${batchOffset}`}
+            type="button"
+            onClick={() => onOpen(globalIdx)}
+            onMouseEnter={() => setHoveredIdx(i)}
+            onMouseLeave={() => setHoveredIdx(null)}
+            onFocus={() => {
+              setHoveredIdx(i);
+              onHoverChange(true);
+            }}
+            onBlur={() => {
+              setHoveredIdx(null);
+              onHoverChange(false);
+            }}
+            initial={{
+              x: 0,
+              y: 0,
+              scale: 0.46,
+              rotate: stackRot,
+              opacity: 0,
+            }}
+            animate={{
+              x: p.x,
+              y: p.y,
+              scale: isHovered ? 1.2 : isDimmed ? p.scale * 0.94 : p.scale,
+              rotate: isHovered ? 0 : p.rotate,
+              opacity: isDimmed ? 0.42 : 1,
+            }}
+            exit={{
+              x: 0,
+              y: 0,
+              scale: 0.42,
+              rotate: -stackRot,
+              opacity: 0,
+            }}
+            transition={{
+              type: 'spring',
+              stiffness: isHovered ? 240 : 108,
+              damping: isHovered ? 22 : 17,
+              mass: 0.9,
+              delay: isHovered ? 0 : Math.min(i * 0.032, 0.36),
+            }}
+            style={{
+              width: cardWidth,
+              zIndex: isHovered ? 80 : p.zIndex,
+            }}
+            className="absolute text-left bg-[#FAF7F2] border border-[#D8D1C6] p-2 shadow-[0_20px_42px_-20px_rgba(35,35,35,0.4)] hover:border-[#445648] hover:shadow-[0_32px_64px_-24px_rgba(35,35,35,0.52)] cursor-pointer group"
+          >
+            <div className="aspect-[4/3] w-full overflow-hidden bg-[#E9E1D5] border border-[#E4DDD1]">
+              {item.mediaType === 'video' && item.mediaUrl ? (
+                <VideoThumbnail
+                  src={item.mediaUrl}
+                  title={item.title}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <ArchiveImage
+                  src={item.mediaUrl || ARCHIVE_IMAGES.galleryRoad}
+                  alt={item.title}
+                  loading="lazy"
+                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.06]"
+                />
+              )}
+            </div>
+            <div className="pt-1.5 flex items-baseline justify-between gap-2">
+              <span className="font-serif text-xs sm:text-sm text-[#232323] truncate group-hover:text-[#445648] transition-colors">
+                {item.title}
+              </span>
+              <span className="text-[9.5px] text-[#8B7460] shrink-0 tabular-nums">
+                {String(globalIdx + 1).padStart(2, '0')}
+              </span>
+            </div>
+          </motion.button>
+        );
+      })}
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// Main Media Library Section
+// -----------------------------------------------------------------------------
+export function MediaLibrarySection({
+  items,
+  onNavigate,
+  onSearchPerson,
+}: MediaLibrarySectionProps) {
+  const [mode, setMode] = useState<ViewMode>('all');
+  const [stageLayout, setStageLayout] = useState<StageLayout>('loop');
+  const [loopPhase, setLoopPhase] = useState<LoopPhase>('filmstrip');
+  const [loopCycle, setLoopCycle] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [stageHovered, setStageHovered] = useState(false);
+  const [selectedAlbum, setSelectedAlbum] = useState<string>('all');
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [lightboxDir, setLightboxDir] = useState<1 | -1>(1);
+  const [zoom, setZoom] = useState(1);
+
+  const albums = useMemo(() => {
+    const s = new Set<string>();
+    items.forEach((i) => s.add(i.album || 'Everyday moments'));
+    return ['all', ...Array.from(s)];
+  }, [items]);
+
+  const displayed = useMemo(() => {
+    let list = [...items];
+    if (mode === 'shared') list = list.filter((i) => i.isSharedFromChat);
+    if (mode === 'featured') list = list.filter((i) => i.isFeatured);
+    if (mode === 'albums' && selectedAlbum !== 'all') {
+      list = list.filter((i) => (i.album || 'Everyday moments') === selectedAlbum);
+    }
+    if (mode === 'chronological') {
+      list.sort((a, b) => (a.originalDate || '9999').localeCompare(b.originalDate || '9999'));
+    }
+    return list;
+  }, [items, mode, selectedAlbum]);
+
+  const reelRows = useMemo(() => {
+    const indexed = displayed.map((item, globalIdx) => ({ item, globalIdx }));
+    if (indexed.length < 6) return { top: indexed, bottom: [] };
+    const top: typeof indexed = [];
+    const bottom: typeof indexed = [];
+    indexed.forEach((entry, i) => {
+      if (i % 2 === 0) top.push(entry);
+      else bottom.push(entry);
+    });
+    return { top, bottom };
+  }, [displayed]);
+
+  const effectivePhase: LoopPhase =
+    stageLayout === 'exploded'
+      ? 'exploded'
+      : stageLayout === 'filmstrip'
+      ? 'filmstrip'
+      : loopPhase;
+
+  const currentPhaseDurationMs =
+    effectivePhase === 'filmstrip' ? REEL_PHASE_MS : EXPLODE_PHASE_MS;
+
+  const isLoopTicking =
+    stageLayout === 'loop' &&
+    displayed.length > 0 &&
+    !paused &&
+    !stageHovered &&
+    lightboxIdx === null;
+
+  const isReelPaused = paused || stageHovered || lightboxIdx !== null;
+
+  // Seamless pause-aware timer merging Filmstrip Reel -> Exploded View -> Filmstrip loop
+  const remainingRef = useRef<number>(REEL_PHASE_MS);
+  const startedAtRef = useRef<number>(0);
+
+  // Reset phase clock whenever phase, filter, or loop mode resets
+  useEffect(() => {
+    remainingRef.current = loopPhase === 'filmstrip' ? REEL_PHASE_MS : EXPLODE_PHASE_MS;
+    startedAtRef.current = Date.now();
+  }, [loopPhase, mode, selectedAlbum, stageLayout]);
+
+  useEffect(() => {
+    if (!isLoopTicking) {
+      if (startedAtRef.current > 0) {
+        const elapsed = Date.now() - startedAtRef.current;
+        remainingRef.current = Math.max(400, remainingRef.current - elapsed);
+        startedAtRef.current = 0;
+      }
+      return;
+    }
+
+    startedAtRef.current = Date.now();
+    const timer = window.setTimeout(() => {
+      if (loopPhase === 'filmstrip') {
+        setLoopPhase('exploded');
+      } else {
+        setLoopCycle((c) => c + 1);
+        setLoopPhase('filmstrip');
+      }
+    }, remainingRef.current);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [isLoopTicking, loopPhase, mode, selectedAlbum, stageLayout]);
+
+  const explodeBatchOffset = useMemo(() => {
+    if (displayed.length <= EXPLODE_BATCH_SIZE) return 0;
+    return (loopCycle * EXPLODE_BATCH_SIZE) % displayed.length;
+  }, [displayed.length, loopCycle]);
+
+  const stepLightbox = useCallback(
+    (delta: 1 | -1) => {
+      if (displayed.length <= 1) return;
+      setLightboxDir(delta);
+      setLightboxIdx((i) => (i === null ? null : (i + delta + displayed.length) % displayed.length));
+      setZoom(1);
+    },
+    [displayed.length],
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (lightboxIdx === null) return;
+      if (e.key === 'Escape') setLightboxIdx(null);
+      if (e.key === 'ArrowRight') stepLightbox(1);
+      if (e.key === 'ArrowLeft') stepLightbox(-1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightboxIdx, stepLightbox]);
+
+  const active = lightboxIdx !== null ? displayed[lightboxIdx] : null;
+  const openLightbox = useCallback((idx: number) => {
+    setLightboxDir(1);
+    setLightboxIdx(idx);
+    setZoom(1);
+  }, []);
+
+  return (
+    <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
+      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="space-y-3 max-w-2xl">
+            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+              Photographs & Videos
+            </p>
+            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
+              Moments Captured in Time
+            </h1>
+            <p className="font-serif italic text-xl text-[#685545]">
+              Browse across albums, chronological sequence, shared chat media, and featured frames.
+            </p>
+          </div>
+          <p className="text-xs text-[#5E584F] tabular-nums">{items.length} preserved items</p>
+        </div>
+
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-8">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
+            {MODE_LABELS.map((m) => {
+              const isActive = mode === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    setMode(m.id);
+                    setSelectedAlbum('all');
+                  }}
+                  className={`relative pb-1.5 text-xs whitespace-nowrap cursor-pointer transition-colors ${
+                    isActive
+                      ? 'text-[#232323] font-medium'
+                      : 'text-[#6E675E] hover:text-[#232323]'
+                  }`}
+                >
+                  {m.label}
+                  {isActive && (
+                    <motion.span
+                      layoutId="media-mode-rail"
+                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                      className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[#445648]"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {displayed.length > 0 && (
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              {stageLayout !== 'gallery' && (
+                <button
+                  type="button"
+                  onClick={() => setPaused((p) => !p)}
+                  aria-label={paused ? 'Resume animation' : 'Pause animation'}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#D8D1C6] bg-[#FAF7F2] text-xs text-[#232323] hover:border-[#445648] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {paused ? (
+                    <>
+                      <Play className="w-3.5 h-3.5" strokeWidth={1.6} />
+                      <span>Play</span>
+                    </>
+                  ) : (
+                    <>
+                      <Pause className="w-3.5 h-3.5" strokeWidth={1.6} />
+                      <span>{stageHovered ? 'Holding' : 'Pause'}</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              <div
+                className="inline-flex border border-[#D8D1C6] bg-[#FAF7F2]"
+                role="group"
+                aria-label="Gallery presentation style"
+              >
+                <button
+                  type="button"
+                  onClick={() => setStageLayout('loop')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs transition-colors cursor-pointer whitespace-nowrap ${
+                    stageLayout === 'loop'
+                      ? 'bg-[#232323] text-[#F5F1E9]'
+                      : 'text-[#6E675E] hover:text-[#232323]'
+                  }`}
+                >
+                  <Repeat className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <span>Auto Loop</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStageLayout('filmstrip')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs transition-colors cursor-pointer whitespace-nowrap ${
+                    stageLayout === 'filmstrip'
+                      ? 'bg-[#232323] text-[#F5F1E9]'
+                      : 'text-[#6E675E] hover:text-[#232323]'
+                  }`}
+                >
+                  <Film className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <span>Filmreel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStageLayout('exploded')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs transition-colors cursor-pointer whitespace-nowrap ${
+                    stageLayout === 'exploded'
+                      ? 'bg-[#232323] text-[#F5F1E9]'
+                      : 'text-[#6E675E] hover:text-[#232323]'
+                  }`}
+                >
+                  <Expand className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <span>Exploded</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStageLayout('gallery')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs transition-colors cursor-pointer whitespace-nowrap ${
+                    stageLayout === 'gallery'
+                      ? 'bg-[#232323] text-[#F5F1E9]'
+                      : 'text-[#6E675E] hover:text-[#232323]'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <span>Gallery</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {mode === 'albums' && albums.length > 1 && (
+          <div className="flex flex-wrap items-center gap-2 pt-5">
+            {albums.map((alb) => (
+              <button
+                key={alb}
+                type="button"
+                onClick={() => setSelectedAlbum(alb)}
+                className={`px-3 py-1 text-xs cursor-pointer transition-colors ${
+                  selectedAlbum === alb
+                    ? 'bg-[#617565] text-[#F5F1E9]'
+                    : 'bg-[#EDE6DA] text-[#5E584F] hover:text-[#232323]'
+                }`}
+              >
+                {alb === 'all' ? 'All albums' : alb}
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12">
+        {displayed.length === 0 ? (
+          <div className="border border-[#D8D1C6] bg-[#FAF7F2] p-10 md:p-14 text-center space-y-4">
+            <h2 className="font-serif text-3xl">Visual archive ready for photographs & videos</h2>
+            <p className="text-sm text-[#5E584F] max-w-xl mx-auto leading-relaxed">
+              Add verified photographs, videos, album assignments, original dates (exact, approximate, or unknown), locations, and tagged people from the Administrator Dashboard.
+            </p>
+            <button
+              type="button"
+              onClick={() => onNavigate('admin')}
+              className="px-5 py-2.5 bg-[#232323] text-[#F5F1E9] text-sm cursor-pointer"
+            >
+              Manage Photographs & Videos
+            </button>
+          </div>
+        ) : (
+          <AnimatePresence mode="wait">
+            {stageLayout === 'gallery' ? (
+              <motion.div
+                key={`gallery-${mode}-${selectedAlbum}`}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.25 }}
+                className="columns-1 sm:columns-2 lg:columns-3 gap-6"
+              >
+                <AnimatePresence mode="popLayout">
+                  {displayed.map((item, idx) => (
+                    <TiltGalleryPlate
+                      key={item.id}
+                      item={item}
+                      index={idx}
+                      isDimmed={hoveredId !== null && hoveredId !== item.id}
+                      onHoverStart={() => setHoveredId(item.id)}
+                      onHoverEnd={() => setHoveredId(null)}
+                      onOpen={() => openLightbox(idx)}
+                    />
+                  ))}
+                </AnimatePresence>
+              </motion.div>
+            ) : (
+              <div className="relative bg-[#EDE6DA]/60 border border-[#D8D1C6] pt-5 pb-7 overflow-hidden">
+                <div className="px-5 md:px-6 pb-4 flex flex-wrap items-baseline justify-between gap-3 text-[11px] uppercase tracking-[0.14em] text-[#6E5B4A]">
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-medium text-[#232323]">
+                      {effectivePhase === 'filmstrip' ? 'Filmreel Sequence' : 'Exploded Constellation'}
+                    </span>
+                    {stageLayout === 'loop' && (
+                      <span className="normal-case tracking-normal text-[#8B7460]">
+                        · Loops automatically to {effectivePhase === 'filmstrip' ? 'Exploded View' : 'Filmreel'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-4 tabular-nums">
+                    {stageLayout === 'loop' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (loopPhase === 'filmstrip') {
+                            setLoopPhase('exploded');
+                          } else {
+                            setLoopCycle((c) => c + 1);
+                            setLoopPhase('filmstrip');
+                          }
+                        }}
+                        className="normal-case tracking-normal underline underline-offset-4 text-[#445648] hover:text-[#232323] cursor-pointer"
+                      >
+                        Switch now →
+                      </button>
+                    )}
+                    <span className="text-[#8B7460]">
+                      {displayed.length} frames
+                    </span>
+                  </div>
+                </div>
+
+                <AnimatePresence mode="wait">
+                  {effectivePhase === 'filmstrip' ? (
+                    <motion.div
+                      key={`filmstrip-${mode}-${selectedAlbum}-${loopCycle}`}
+                      initial={{ opacity: 0, y: 18, scale: 0.985 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -14, scale: 0.975 }}
+                      transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                      className="space-y-6"
+                    >
+                      <FilmstripRow
+                        rowItems={reelRows.top}
+                        direction="left"
+                        paused={isReelPaused}
+                        speedSeconds={Math.max(24, reelRows.top.length * 6.5)}
+                        onOpen={openLightbox}
+                        onHoverChange={setStageHovered}
+                      />
+
+                      {reelRows.bottom.length > 0 && (
+                        <FilmstripRow
+                          rowItems={reelRows.bottom}
+                          direction="right"
+                          paused={isReelPaused}
+                          speedSeconds={Math.max(28, reelRows.bottom.length * 7.2)}
+                          onOpen={openLightbox}
+                          onHoverChange={setStageHovered}
+                        />
+                      )}
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key={`exploded-${mode}-${selectedAlbum}-${loopCycle}`}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.38 }}
+                    >
+                      <ExplodedConstellation
+                        items={displayed}
+                        batchOffset={explodeBatchOffset}
+                        onOpen={openLightbox}
+                        onHoverChange={setStageHovered}
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Synced progress hairline showing phase countdown in Auto Loop */}
+                {stageLayout === 'loop' && (
+                  <div className="absolute inset-x-0 bottom-0 h-[2.5px] bg-[#D8D1C6]/70">
+                    <div
+                      key={`phase-bar-${effectivePhase}-${loopCycle}-${mode}-${selectedAlbum}`}
+                      className="reel-progress-bar h-full w-full bg-[#445648]"
+                      style={{
+                        animationDuration: `${currentPhaseDurationMs}ms`,
+                        animationPlayState: isLoopTicking ? 'running' : 'paused',
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </AnimatePresence>
+        )}
+      </section>
+
+      <AnimatePresence>
+        {active && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22 }}
+            className="fixed inset-0 z-50 bg-[#141412]/96 text-[#F5F1E9] flex flex-col backdrop-blur-sm"
+          >
+            <div className="px-6 h-16 border-b border-[#2C2B27] flex items-center justify-between gap-4">
+              <div className="flex items-baseline gap-3 min-w-0">
+                <span className="text-[11px] text-[#B8A98E] tabular-nums shrink-0">
+                  {String((lightboxIdx ?? 0) + 1).padStart(2, '0')} / {String(displayed.length).padStart(2, '0')}
+                </span>
+                <span className="font-serif text-xl truncate">{active.title}</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.max(1, z - 0.35))}
+                  aria-label="Zoom out"
+                  className="p-2 hover:bg-[#2A2925] cursor-pointer"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+                <span className="text-xs tabular-nums w-12 text-center">{Math.round(zoom * 100)}%</span>
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.min(3, z + 0.35))}
+                  aria-label="Zoom in"
+                  className="p-2 hover:bg-[#2A2925] cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoom(1)}
+                  aria-label="Reset zoom"
+                  className="p-2 hover:bg-[#2A2925] cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLightboxIdx(null)}
+                  aria-label="Close viewer"
+                  className="p-2 hover:bg-[#2A2925] ml-2 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 relative flex items-center justify-center p-6 overflow-hidden">
+              {displayed.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => stepLightbox(-1)}
+                    aria-label="Previous item"
+                    className="absolute left-4 z-10 p-3 bg-[#1F1E1B]/80 hover:bg-[#32312C] transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => stepLightbox(1)}
+                    aria-label="Next item"
+                    className="absolute right-4 z-10 p-3 bg-[#1F1E1B]/80 hover:bg-[#32312C] transition-colors cursor-pointer"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </>
+              )}
+
+              <AnimatePresence mode="wait" custom={lightboxDir}>
+                <motion.div
+                  key={active.id}
+                  custom={lightboxDir}
+                  initial={{ opacity: 0, x: lightboxDir * 44, scale: 0.96 }}
+                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                  exit={{ opacity: 0, x: -lightboxDir * 44, scale: 0.96 }}
+                  transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                  className="flex items-center justify-center"
+                >
+                  {active.mediaType === 'video' && active.mediaUrl ? (
+                    <VideoPlayer
+                      src={active.mediaUrl}
+                      title={active.title}
+                      className={
+                        isEmbedVideoUrl(active.mediaUrl)
+                          ? 'w-[min(85vw,960px)]'
+                          : 'max-h-[68vh] max-w-[85vw]'
+                      }
+                    />
+                  ) : (
+                    <div
+                      className="transition-transform duration-200 origin-center"
+                      style={{ transform: `scale(${zoom})` }}
+                    >
+                      <ArchiveImage
+                        src={active.mediaUrl || ARCHIVE_IMAGES.galleryRoad}
+                        alt={active.title}
+                        dark
+                        className="max-h-[68vh] max-w-[85vw] object-contain"
+                      />
+                    </div>
+                  )}
+                </motion.div>
+              </AnimatePresence>
+            </div>
+
+            <div className="px-6 md:px-10 py-5 border-t border-[#2C2B27] bg-[#181816] space-y-2">
+              <div className="text-xs text-[#C9BEA9] tabular-nums">
+                {active.album} · Source: {active.source || 'Archive'} · {active.originalDate || 'Date unknown'}
+                {active.locationName ? ` · ${active.locationName}` : ''}
+              </div>
+              {active.caption && <p className="text-sm text-[#EAE4D9] max-w-3xl">{active.caption}</p>}
+              {active.peopleTags.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[#B8B3AA]">
+                  <span>People:</span>
+                  {active.peopleTags.map((person) => (
+                    <button
+                      key={person}
+                      type="button"
+                      onClick={() => {
+                        setLightboxIdx(null);
+                        onSearchPerson(person);
+                      }}
+                      className="underline underline-offset-4 hover:text-[#F5F1E9] cursor-pointer"
+                    >
+                      {person}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

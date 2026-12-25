@@ -1,0 +1,1271 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ChevronLeft, ChevronRight, ExternalLink, MapPin, Pause, Play, Search } from 'lucide-react';
+import { ArchiveImage } from './ArchiveImage';
+import { sanitizeUrl } from '../lib/firebase';
+import type {
+  DocumentCollectionType,
+  FavoriteItem,
+  FavoriteKind,
+  LinkAvailability,
+  PersonCategory,
+  PersonProfile,
+  PersonalDocument,
+  PlaceMemory,
+  SectionId,
+  SharedLink,
+  SocialPlatform,
+  SocialPost,
+} from '../types/memorial';
+
+// -----------------------------------------------------------------------------
+// Social Media Archive
+// -----------------------------------------------------------------------------
+const SOCIAL_PLATFORMS: { id: SocialPlatform | 'all'; label: string }[] = [
+  { id: 'all', label: 'All platforms' },
+  { id: 'facebook', label: 'Facebook' },
+  { id: 'instagram', label: 'Instagram' },
+  { id: 'tiktok', label: 'TikTok' },
+  { id: 'youtube', label: 'YouTube' },
+  { id: 'other', label: 'Other' },
+];
+
+export function SocialArchiveSection({
+  posts,
+  onNavigate,
+}: {
+  posts: SocialPost[];
+  onNavigate: (section: SectionId) => void;
+}) {
+  const [platform, setPlatform] = useState<SocialPlatform | 'all'>('all');
+
+  const filtered = useMemo(
+    () => (platform === 'all' ? posts : posts.filter((p) => p.platform === platform)),
+    [posts, platform],
+  );
+
+  return (
+    <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
+      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="space-y-3 max-w-2xl">
+            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">Social Media Archive</p>
+            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
+              Public Moments & Shared Posts
+            </h1>
+            <p className="font-serif italic text-xl text-[#685545]">
+              Privacy-respecting links, original captions, and recorded context from archived social posts.
+            </p>
+          </div>
+          <p className="text-xs text-[#5E584F] tabular-nums">{posts.length} archived posts</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 pt-8">
+          {SOCIAL_PLATFORMS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setPlatform(p.id)}
+              className={`px-4 py-2 text-xs whitespace-nowrap cursor-pointer ${
+                platform === p.id
+                  ? 'bg-[#232323] text-[#F5F1E9]'
+                  : 'border border-[#D8D1C6] text-[#5E584F] hover:border-[#232323]'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12">
+        {filtered.length === 0 ? (
+          <ArchiveEmptyState
+            title="Social media archive ready for curated entries"
+            body="Preserve posts exported from Facebook, Instagram, TikTok, or YouTube with original URLs, publication dates, captions, and context. Private or scraped content is never imported automatically."
+            actionLabel="Manage Social Archive"
+            onAction={() => onNavigate('admin')}
+          />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+            {filtered.map((post) => {
+              const safeOriginal = sanitizeUrl(post.originalUrl);
+              return (
+                <article
+                  key={post.id}
+                  className="border border-[#D8D1C6] bg-[#FAF7F2] flex flex-col justify-between"
+                >
+                  <div>
+                    {post.mediaUrl && (
+                      <div className="aspect-[4/3] overflow-hidden bg-[#E9E1D5] border-b border-[#E3DDD2]">
+                        <ArchiveImage
+                          src={post.mediaUrl}
+                          alt={post.title}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="p-6 space-y-3">
+                      <div className="text-[11px] uppercase tracking-[0.1em] text-[#6E5B4A] tabular-nums">
+                        {post.platform} · {post.publicationDate || 'Date unknown'}
+                        {post.datePrecision === 'approximate' ? ' (approx.)' : ''}
+                      </div>
+                      <h2 className="font-serif text-2xl leading-snug">{post.title}</h2>
+                      {post.caption && (
+                        <p className="text-sm text-[#4A4640] leading-relaxed whitespace-pre-line">
+                          {post.caption}
+                        </p>
+                      )}
+                      {post.commentsContext && (
+                        <p className="text-xs font-serif italic text-[#685545] pt-2 border-t border-[#E4DDD1]">
+                          {post.commentsContext}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="px-6 py-4 border-t border-[#E4DDD1] flex items-center justify-between gap-3 text-xs text-[#6E675E]">
+                    <span className="truncate">{post.sourceLabel || 'Archive record'}</span>
+                    {safeOriginal && safeOriginal.startsWith('https://') && (
+                      <a
+                        href={safeOriginal}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[#232323] underline underline-offset-4 shrink-0"
+                      >
+                        Original <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// Shared Links & Digital Footprints
+// -----------------------------------------------------------------------------
+const AVAILABILITY_LABELS: Record<LinkAvailability, string> = {
+  live: 'Available online',
+  unavailable: 'No longer online',
+  archived_copy: 'Archived reference preserved',
+};
+
+export function SharedLinksSection({
+  links,
+  onNavigate,
+}: {
+  links: SharedLink[];
+  onNavigate: (section: SectionId) => void;
+}) {
+  const [availabilityFilter, setAvailabilityFilter] = useState<LinkAvailability | 'all'>('all');
+  const [platformFilter, setPlatformFilter] = useState<string>('all');
+
+  const platforms = useMemo(() => {
+    const s = new Set<string>();
+    links.forEach((l) => s.add(l.platform || 'Web'));
+    return ['all', ...Array.from(s)];
+  }, [links]);
+
+  const filtered = useMemo(
+    () =>
+      links.filter((l) => {
+        if (availabilityFilter !== 'all' && l.availability !== availabilityFilter) return false;
+        if (platformFilter !== 'all' && (l.platform || 'Web') !== platformFilter) return false;
+        return true;
+      }),
+    [links, availabilityFilter, platformFilter],
+  );
+
+  return (
+    <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
+      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="space-y-3 max-w-2xl">
+            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+              Shared Links & Digital Footprints
+            </p>
+            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
+              Things Passed Along & Saved
+            </h1>
+            <p className="font-serif italic text-xl text-[#685545]">
+              Articles, videos, pages, and references shared in conversations — with original dates and availability notes.
+            </p>
+          </div>
+          <p className="text-xs text-[#5E584F] tabular-nums">{links.length} saved links</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4 pt-8">
+          <select
+            aria-label="Filter by availability"
+            value={availabilityFilter}
+            onChange={(e) => setAvailabilityFilter(e.target.value as LinkAvailability | 'all')}
+            className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs text-[#232323]"
+          >
+            <option value="all">All availability states</option>
+            <option value="live">Available online</option>
+            <option value="unavailable">No longer online</option>
+            <option value="archived_copy">Archived reference preserved</option>
+          </select>
+          <select
+            aria-label="Filter by platform"
+            value={platformFilter}
+            onChange={(e) => setPlatformFilter(e.target.value)}
+            className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs text-[#232323]"
+          >
+            {platforms.map((p) => (
+              <option key={p} value={p}>
+                {p === 'all' ? 'All sources' : p}
+              </option>
+            ))}
+          </select>
+        </div>
+      </section>
+
+      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12">
+        {filtered.length === 0 ? (
+          <ArchiveEmptyState
+            title="Digital footprint log ready for shared links"
+            body="Record URLs shared in conversations or saved bookmarks, noting who shared each link, when it was shared, which conversation referenced it, and whether it remains online."
+            actionLabel="Manage Shared Links"
+            onAction={() => onNavigate('admin')}
+          />
+        ) : (
+          <div className="divide-y divide-[#D8D1C6] border-y border-[#D8D1C6] bg-[#FAF7F2]">
+            {filtered.map((link) => {
+              const safeHref = sanitizeUrl(link.url);
+              return (
+                <article
+                  key={link.id}
+                  className="p-6 md:p-7 flex flex-col md:flex-row md:items-start justify-between gap-6"
+                >
+                  <div className="space-y-2 max-w-3xl">
+                    <div className="text-[11px] uppercase tracking-[0.08em] text-[#6E5B4A] tabular-nums">
+                      {link.platform || 'Web'} · {link.sharedDate || 'Date unknown'}
+                      {link.datePrecision === 'approximate' ? ' (approx.)' : ''} ·{' '}
+                      {AVAILABILITY_LABELS[link.availability]}
+                    </div>
+                    <h2 className="font-serif text-2xl text-[#232323]">{link.title}</h2>
+                    {link.description && (
+                      <p className="text-sm text-[#4A4640] leading-relaxed">{link.description}</p>
+                    )}
+                    <div className="text-xs text-[#6E675E] space-x-3 pt-1">
+                      {link.sharedBy && <span>Shared by {link.sharedBy}</span>}
+                      {link.conversationRef && <span>· From: {link.conversationRef}</span>}
+                    </div>
+                  </div>
+                  <div className="shrink-0">
+                    {safeHref && safeHref.startsWith('https://') ? (
+                      <a
+                        href={safeHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 px-4 py-2 border border-[#B8B3AA] text-xs hover:border-[#232323] whitespace-nowrap"
+                      >
+                        Visit link <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    ) : (
+                      <span className="text-xs text-[#8B7460]">Reference recorded</span>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// Music & Entertainment
+// -----------------------------------------------------------------------------
+const FAVORITE_KINDS: { id: FavoriteKind | 'all'; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'song', label: 'Songs' },
+  { id: 'playlist', label: 'Playlists' },
+  { id: 'artist', label: 'Artists' },
+  { id: 'movie', label: 'Movies' },
+  { id: 'show', label: 'Shows' },
+  { id: 'game', label: 'Games' },
+  { id: 'sport', label: 'Sports' },
+  { id: 'other', label: 'Other' },
+];
+
+const FAV_ROTATE_MS = 2000;
+
+const FAV_DESKTOP_SLOTS = [
+  { x: '0%', y: '0%', scale: 1, rotate: 0, opacity: 1, zIndex: 40 },
+  { x: '72%', y: '5%', scale: 0.82, rotate: 2, opacity: 0.94, zIndex: 30 },
+  { x: '104%', y: '11%', scale: 0.7, rotate: -2.4, opacity: 0.82, zIndex: 20 },
+  { x: '126%', y: '16%', scale: 0.6, rotate: 3.2, opacity: 0.62, zIndex: 10 },
+];
+
+const FAV_MOBILE_SLOTS = [
+  { x: '0%', y: '0%', scale: 1, rotate: 0, opacity: 1, zIndex: 30 },
+  { x: '7%', y: '5%', scale: 0.94, rotate: 1.6, opacity: 0.88, zIndex: 20 },
+  { x: '13%', y: '10%', scale: 0.88, rotate: -1.6, opacity: 0.66, zIndex: 10 },
+];
+
+function getFavEnterPose(desktop: boolean, step: 1 | -1) {
+  if (desktop) {
+    return step === 1
+      ? { x: '138%', y: '21%', scale: 0.5, rotate: 4.5, opacity: 0, zIndex: 5 }
+      : { x: '-18%', y: '4%', scale: 0.92, rotate: -3.2, opacity: 0, zIndex: 50 };
+  }
+  return step === 1
+    ? { x: '20%', y: '15%', scale: 0.8, rotate: -3, opacity: 0, zIndex: 5 }
+    : { x: '-16%', y: '2%', scale: 0.94, rotate: -2.5, opacity: 0, zIndex: 40 };
+}
+
+function getFavExitPose(desktop: boolean, step: 1 | -1) {
+  if (desktop) {
+    return step === 1
+      ? { x: '-18%', y: '4%', scale: 0.92, rotate: -3.2, opacity: 0, zIndex: 50 }
+      : { x: '138%', y: '21%', scale: 0.5, rotate: 4.5, opacity: 0, zIndex: 5 };
+  }
+  return step === 1
+    ? { x: '-16%', y: '2%', scale: 0.94, rotate: -2.5, opacity: 0, zIndex: 40 }
+    : { x: '20%', y: '15%', scale: 0.8, rotate: -3, opacity: 0, zIndex: 5 };
+}
+
+export function FavoritesSection({
+  items,
+  onNavigate,
+}: {
+  items: FavoriteItem[];
+  onNavigate: (section: SectionId) => void;
+}) {
+  const [kind, setKind] = useState<FavoriteKind | 'all'>('all');
+  const [headIndex, setHeadIndex] = useState(0);
+  const [queueOrder, setQueueOrder] = useState<'fifo' | 'lifo'>('fifo');
+  const [lastStep, setLastStep] = useState<1 | -1>(1);
+  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+
+  const filtered = useMemo(
+    () => (kind === 'all' ? items : items.filter((i) => i.kind === kind)),
+    [items, kind],
+  );
+
+  const deckLength = filtered.length;
+  const safeHead = deckLength > 0 ? headIndex % deckLength : 0;
+
+  useEffect(() => {
+    setHeadIndex(0);
+    setLastStep(queueOrder === 'fifo' ? 1 : -1);
+  }, [kind, queueOrder]);
+
+  useEffect(() => {
+    if (deckLength > 0 && headIndex >= deckLength) {
+      setHeadIndex(0);
+    }
+  }, [headIndex, deckLength]);
+
+  const stepChain = useCallback(
+    (delta: 1 | -1) => {
+      if (deckLength <= 1) return;
+      setLastStep(delta);
+      setHeadIndex((prev) => (prev + delta + deckLength) % deckLength);
+    },
+    [deckLength],
+  );
+
+  const jumpToItem = useCallback(
+    (targetIdx: number) => {
+      if (targetIdx === safeHead || deckLength <= 1) return;
+      const forwardDist = (targetIdx - safeHead + deckLength) % deckLength;
+      const backwardDist = (safeHead - targetIdx + deckLength) % deckLength;
+      setLastStep(forwardDist <= backwardDist ? 1 : -1);
+      setHeadIndex(targetIdx);
+    },
+    [safeHead, deckLength],
+  );
+
+  const isAutoPlaying = !paused && !hovered && deckLength > 1;
+
+  // Automatic sequential FIFO / LIFO chain rotation every 2 seconds across all items
+  useEffect(() => {
+    if (!isAutoPlaying) return;
+    const timer = window.setInterval(() => {
+      const delta: 1 | -1 = queueOrder === 'fifo' ? 1 : -1;
+      setLastStep(delta);
+      setHeadIndex((prev) => (prev + delta + deckLength) % deckLength);
+    }, FAV_ROTATE_MS);
+    return () => window.clearInterval(timer);
+  }, [isAutoPlaying, deckLength, queueOrder]);
+
+  const visibleCount = Math.min(4, deckLength);
+  const chainItems = useMemo(() => {
+    const out: { item: FavoriteItem; slot: number; deckPos: number }[] = [];
+    for (let slot = 0; slot < visibleCount; slot += 1) {
+      const deckPos = (safeHead + slot) % deckLength;
+      out.push({ item: filtered[deckPos], slot, deckPos });
+    }
+    return out;
+  }, [filtered, safeHead, deckLength, visibleCount]);
+
+  return (
+    <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
+      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="space-y-3 max-w-2xl">
+            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+              Music & Entertainment
+            </p>
+            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
+              Sounds, Stories & Pastimes
+            </h1>
+            <p className="font-serif italic text-xl text-[#685545]">
+              Songs, artists, films, shows, games, and teams that meant something — linking outward to legitimate sources.
+            </p>
+          </div>
+          <p className="text-xs text-[#5E584F] tabular-nums">{items.length} catalogued entries</p>
+        </div>
+
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-8">
+          <div className="flex flex-wrap items-center gap-2">
+            {FAVORITE_KINDS.map((k) => (
+              <button
+                key={k.id}
+                type="button"
+                onClick={() => setKind(k.id)}
+                className={`px-4 py-2 text-xs whitespace-nowrap cursor-pointer transition-colors ${
+                  kind === k.id
+                    ? 'bg-[#232323] text-[#F5F1E9]'
+                    : 'border border-[#D8D1C6] text-[#5E584F] hover:border-[#232323]'
+                }`}
+              >
+                {k.label}
+              </button>
+            ))}
+          </div>
+
+          {deckLength > 1 && (
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#6E675E] shrink-0">
+              <span className="tabular-nums whitespace-nowrap">
+                {String(safeHead + 1).padStart(2, '0')} / {String(deckLength).padStart(2, '0')}
+                {paused ? ' · Paused' : hovered ? ' · Holding' : ' · 2s auto'}
+              </span>
+              <div
+                className="inline-flex border border-[#D8D1C6] bg-[#FAF7F2]"
+                role="group"
+                aria-label="Music and entertainment chain order"
+              >
+                <button
+                  type="button"
+                  onClick={() => setQueueOrder('fifo')}
+                  className={`px-2 py-1 text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    queueOrder === 'fifo'
+                      ? 'bg-[#232323] text-[#F5F1E9]'
+                      : 'text-[#6E675E] hover:text-[#232323]'
+                  }`}
+                >
+                  FIFO
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQueueOrder('lifo')}
+                  className={`px-2 py-1 text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    queueOrder === 'lifo'
+                      ? 'bg-[#232323] text-[#F5F1E9]'
+                      : 'text-[#6E675E] hover:text-[#232323]'
+                  }`}
+                >
+                  LIFO
+                </button>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => stepChain(-1)}
+                  aria-label="Pull previous entry to front"
+                  className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center border border-[#D8D1C6] bg-[#FAF7F2] text-[#232323] hover:border-[#445648] transition-colors cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.6} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaused((p) => !p)}
+                  aria-label={paused ? 'Resume 2-second rotation' : 'Pause rotation'}
+                  className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center border border-[#D8D1C6] bg-[#FAF7F2] text-[#232323] hover:border-[#445648] transition-colors cursor-pointer"
+                >
+                  {paused ? (
+                    <Play className="w-3.5 h-3.5" strokeWidth={1.6} />
+                  ) : (
+                    <Pause className="w-3.5 h-3.5" strokeWidth={1.6} />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepChain(1)}
+                  aria-label="Advance next entry to front"
+                  className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center border border-[#D8D1C6] bg-[#FAF7F2] text-[#232323] hover:border-[#445648] transition-colors cursor-pointer"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.6} />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12">
+        {filtered.length === 0 ? (
+          <ArchiveEmptyState
+            title="Catalogue ready for favorite music, films, and interests"
+            body="Add verified songs, playlists, movies, shows, games, or sports with why they mattered and links to official streaming or reference pages. No copyrighted audio or video is redistributed here."
+            actionLabel="Manage Music & Entertainment"
+            onAction={() => onNavigate('admin')}
+          />
+        ) : (
+          <div
+            className="relative overflow-x-clip"
+            onMouseEnter={() => setHovered(true)}
+            onMouseLeave={() => setHovered(false)}
+            onFocus={() => setHovered(true)}
+            onBlur={() => setHovered(false)}
+          >
+            {/* Desktop / Tablet Physical Sequential Chain */}
+            <div className="hidden md:block relative pt-4 pb-10">
+              <div
+                aria-hidden="true"
+                className="absolute top-0 left-8 right-12 bottom-6 bg-[#EDE6DA]/70 border border-[#D8D1C6]/75"
+              />
+              <div className="relative w-full min-h-[480px] lg:min-h-[530px] xl:min-h-[555px]">
+                <AnimatePresence initial={false} custom={lastStep}>
+                  {chainItems.map(({ item, slot, deckPos }) => {
+                    const target = FAV_DESKTOP_SLOTS[slot] || FAV_DESKTOP_SLOTS[3];
+                    const isFront = slot === 0;
+                    const safeUrl = sanitizeUrl(item.sourceUrl);
+                    const hasExternal = Boolean(safeUrl && safeUrl.startsWith('https://'));
+                    return (
+                      <motion.div
+                        key={item.id}
+                        custom={lastStep}
+                        initial={getFavEnterPose(true, lastStep)}
+                        animate={target}
+                        exit={getFavExitPose(true, lastStep)}
+                        transition={{
+                          type: 'spring',
+                          stiffness: 210,
+                          damping: 26,
+                          mass: 0.85,
+                        }}
+                        style={{
+                          transformOrigin: 'top left',
+                          zIndex: target.zIndex,
+                        }}
+                        role={isFront ? undefined : 'button'}
+                        tabIndex={isFront ? undefined : 0}
+                        aria-label={isFront ? undefined : `Move ${item.title} to front`}
+                        onClick={() => {
+                          if (!isFront) jumpToItem(deckPos);
+                        }}
+                        onKeyDown={(e) => {
+                          if (!isFront && (e.key === 'Enter' || e.key === ' ')) {
+                            e.preventDefault();
+                            jumpToItem(deckPos);
+                          }
+                        }}
+                        className={`group absolute top-4 left-2 lg:left-4 w-[56%] lg:w-[50%] bg-[#FAF7F2] border border-[#D8D1C6] p-4 lg:p-5 flex flex-col justify-between overflow-hidden ${
+                          isFront
+                            ? 'shadow-[0_28px_56px_-30px_rgba(35,35,35,0.42)]'
+                            : 'shadow-[0_18px_36px_-22px_rgba(35,35,35,0.32)] cursor-pointer hover:border-[#617565]'
+                        }`}
+                      >
+                        {item.relatedMediaUrl ? (
+                          <div className="relative aspect-[16/9] max-h-[265px] w-full overflow-hidden border border-[#E4DDD1] bg-[#E9E1D5]">
+                            <ArchiveImage
+                              src={item.relatedMediaUrl}
+                              alt={item.title}
+                              fallbackTitle={item.title}
+                              loading={isFront ? 'eager' : 'lazy'}
+                              className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                            />
+                          </div>
+                        ) : (
+                          <div className="relative aspect-[16/9] max-h-[265px] w-full overflow-hidden border border-[#E4DDD1] bg-[#EFE9DE] p-5 lg:p-6 flex flex-col justify-between">
+                            <div className="flex items-start justify-between gap-4">
+                              <span className="text-[11px] uppercase tracking-[0.14em] text-[#6E5B4A]">
+                                {item.kind}
+                              </span>
+                              <span className="font-serif text-5xl lg:text-6xl leading-none text-[#232323]/14 tabular-nums select-none">
+                                {String(deckPos + 1).padStart(2, '0')}
+                              </span>
+                            </div>
+                            <p className="font-serif italic text-base lg:text-lg text-[#3E3A35] truncate border-t border-[#D8D1C6] pt-3">
+                              {item.creator || item.title}
+                            </p>
+                          </div>
+                        )}
+
+                        <div className="pt-4 space-y-2 flex-1">
+                          <div className="flex items-baseline justify-between gap-3 text-[11px] uppercase tracking-[0.1em] text-[#6E5B4A] tabular-nums">
+                            <span className="truncate">
+                              {String(deckPos + 1).padStart(2, '0')} · {item.kind}
+                              {item.creator ? ` · ${item.creator}` : ''}
+                            </span>
+                            <span className="normal-case tracking-normal shrink-0 text-[#8B7460]">
+                              {isFront ? 'Featured' : `Queue #${slot}`}
+                            </span>
+                          </div>
+                          <h2 className="font-serif text-2xl lg:text-[28px] leading-tight text-[#232323]">
+                            {item.title}
+                          </h2>
+                          {item.associatedMemory && (
+                            <p className="text-xs lg:text-[13.5px] text-[#4A4640] leading-relaxed line-clamp-2">
+                              {item.associatedMemory}
+                            </p>
+                          )}
+                          {item.reasonAdded && (
+                            <p className="text-xs font-serif italic text-[#685545] line-clamp-1">
+                              {item.reasonAdded}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="pt-3 mt-4 border-t border-[#E4DDD1] flex items-center justify-between gap-3 text-xs">
+                          {hasExternal ? (
+                            <a
+                              href={safeUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1.5 text-[#232323] underline underline-offset-4 hover:text-[#445648]"
+                            >
+                              Open external source <ExternalLink className="w-3 h-3" />
+                            </a>
+                          ) : (
+                            <span className="text-[#6E675E]">
+                              {isFront ? 'Catalogued entry' : 'Click card to bring forward'}
+                            </span>
+                          )}
+                          <span className="text-[11px] text-[#8B7460] tabular-nums shrink-0">
+                            {String(deckPos + 1).padStart(2, '0')} / {String(deckLength).padStart(2, '0')}
+                          </span>
+                        </div>
+
+                        {isFront && isAutoPlaying && (
+                          <motion.div
+                            key={`progress-${item.id}-${safeHead}-${queueOrder}-${kind}`}
+                            initial={{ scaleX: 0 }}
+                            animate={{ scaleX: 1 }}
+                            transition={{ duration: FAV_ROTATE_MS / 1000, ease: 'linear' }}
+                            className="absolute inset-x-0 bottom-0 h-[2px] bg-[#445648] origin-left"
+                          />
+                        )}
+                      </motion.div>
+                    );
+                  })}
+                </AnimatePresence>
+              </div>
+            </div>
+
+            {/* Mobile Compact Physical Chain */}
+            <div className="md:hidden relative pb-10 pr-5">
+              <div className="relative w-full min-h-[420px]">
+                <AnimatePresence initial={false} custom={lastStep}>
+                  {chainItems.slice(0, 3).map(({ item, slot, deckPos }) => {
+                    const target = FAV_MOBILE_SLOTS[slot] || FAV_MOBILE_SLOTS[2];
+                    const isFront = slot === 0;
+                    const safeUrl = sanitizeUrl(item.sourceUrl);
+                    const hasExternal = Boolean(safeUrl && safeUrl.startsWith('https://'));
+                    return (
+                      <motion.div
+                        key={item.id}
+                        custom={lastStep}
+                        initial={getFavEnterPose(false, lastStep)}
+                        animate={target}
+                        exit={getFavExitPose(false, lastStep)}
+                        transition={{
+                          type: 'spring',
+                          stiffness: 220,
+                          damping: 26,
+                          mass: 0.85,
+                        }}
+                        style={{ transformOrigin: 'top left', zIndex: target.zIndex }}
+                        role={isFront ? undefined : 'button'}
+                        tabIndex={isFront ? undefined : 0}
+                        onClick={() => {
+                          if (!isFront) stepChain(1);
+                        }}
+                        onKeyDown={(e) => {
+                          if (!isFront && (e.key === 'Enter' || e.key === ' ')) {
+                            e.preventDefault();
+                            stepChain(1);
+                          }
+                        }}
+                        className={`absolute left-0 top-0 w-[88%] bg-[#FAF7F2] border border-[#D8D1C6] p-3.5 shadow-[0_18px_36px_-22px_rgba(35,35,35,0.34)] overflow-hidden ${
+                          isFront ? '' : 'cursor-pointer'
+                        }`}
+                      >
+                        {item.relatedMediaUrl ? (
+                          <div className="relative aspect-[16/9] w-full overflow-hidden border border-[#E4DDD1] bg-[#E9E1D5]">
+                            <ArchiveImage
+                              src={item.relatedMediaUrl}
+                              alt={item.title}
+                              fallbackTitle={item.title}
+                              loading={isFront ? 'eager' : 'lazy'}
+                              className="w-full h-full object-cover object-top"
+                            />
+                          </div>
+                        ) : (
+                          <div className="relative aspect-[16/9] w-full overflow-hidden border border-[#E4DDD1] bg-[#EFE9DE] p-4 flex flex-col justify-between">
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-[10.5px] uppercase tracking-[0.12em] text-[#6E5B4A]">
+                                {item.kind}
+                              </span>
+                              <span className="font-serif text-4xl leading-none text-[#232323]/14 tabular-nums">
+                                {String(deckPos + 1).padStart(2, '0')}
+                              </span>
+                            </div>
+                            <p className="font-serif italic text-sm text-[#3E3A35] truncate border-t border-[#D8D1C6] pt-2">
+                              {item.creator || item.title}
+                            </p>
+                          </div>
+                        )}
+                        <div className="pt-3 space-y-1.5">
+                          <div className="flex items-baseline justify-between gap-2 text-[10.5px] uppercase tracking-[0.08em] text-[#6E5B4A] tabular-nums">
+                            <span className="truncate">
+                              {String(deckPos + 1).padStart(2, '0')} · {item.kind}
+                              {item.creator ? ` · ${item.creator}` : ''}
+                            </span>
+                            <span className="normal-case shrink-0">{isFront ? 'Now' : `#${slot}`}</span>
+                          </div>
+                          <h2 className="font-serif text-xl text-[#232323] leading-snug">
+                            {item.title}
+                          </h2>
+                          {item.associatedMemory && (
+                            <p className="text-xs text-[#4A4640] leading-relaxed line-clamp-2">
+                              {item.associatedMemory}
+                            </p>
+                          )}
+                          {item.reasonAdded && (
+                            <p className="text-[11px] font-serif italic text-[#685545] line-clamp-1">
+                              {item.reasonAdded}
+                            </p>
+                          )}
+                        </div>
+                        <div className="pt-3 mt-3 border-t border-[#E4DDD1] flex items-center justify-between text-xs">
+                          {hasExternal ? (
+                            <a
+                              href={safeUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1 text-[#232323] underline underline-offset-4"
+                            >
+                              External source <ExternalLink className="w-3 h-3" />
+                            </a>
+                          ) : (
+                            <span className="text-[#6E675E]">
+                              {isFront ? 'Catalogued entry' : 'Tap to view'}
+                            </span>
+                          )}
+                          <span className="text-[10.5px] text-[#8B7460] tabular-nums">
+                            {String(deckPos + 1).padStart(2, '0')} / {String(deckLength).padStart(2, '0')}
+                          </span>
+                        </div>
+                        {isFront && isAutoPlaying && (
+                          <motion.div
+                            key={`m-progress-${item.id}-${safeHead}-${queueOrder}-${kind}`}
+                            initial={{ scaleX: 0 }}
+                            animate={{ scaleX: 1 }}
+                            transition={{ duration: FAV_ROTATE_MS / 1000, ease: 'linear' }}
+                            className="absolute inset-x-0 bottom-0 h-[2px] bg-[#445648] origin-left"
+                          />
+                        )}
+                      </motion.div>
+                    );
+                  })}
+                </AnimatePresence>
+              </div>
+            </div>
+
+            {/* Direct Numbered Jump Index — one click to pull any entry straight to front */}
+            {deckLength > 1 && (
+              <div className="mt-4 pt-5 border-t border-[#D8D1C6] flex flex-wrap items-center gap-x-5 gap-y-2.5">
+                {filtered.map((entry, idx) => {
+                  const isActive = idx === safeHead;
+                  return (
+                    <button
+                      key={`fav-jump-${entry.id}`}
+                      type="button"
+                      onClick={() => jumpToItem(idx)}
+                      className={`relative pb-1.5 text-xs transition-colors cursor-pointer whitespace-nowrap tabular-nums max-w-[200px] truncate ${
+                        isActive
+                          ? 'text-[#232323] font-medium'
+                          : 'text-[#6E675E] hover:text-[#232323]'
+                      }`}
+                    >
+                      <span className="text-[#8B7460] mr-1">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <span>{entry.title}</span>
+                      {isActive && (
+                        <motion.span
+                          layoutId="favorite-index-rail"
+                          transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                          className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[#445648]"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// Places & Experiences (Interactive SVG coordinate map canvas)
+// -----------------------------------------------------------------------------
+export function PlacesSection({
+  places,
+  onNavigate,
+  onSearchPerson,
+}: {
+  places: PlaceMemory[];
+  onNavigate: (section: SectionId) => void;
+  onSearchPerson: (name: string) => void;
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = places.find((p) => p.id === selectedId) || places[0] || null;
+
+  // Compute equirectangular coordinates (centered cleanly with padding)
+  const project = (lat: number, lng: number) => {
+    const x = ((lng + 180) / 360) * 1000;
+    const y = ((90 - lat) / 180) * 480;
+    return { x, y };
+  };
+
+  return (
+    <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
+      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="space-y-3 max-w-2xl">
+            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+              Places & Experiences
+            </p>
+            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
+              Where Stories Happened
+            </h1>
+            <p className="font-serif italic text-xl text-[#685545]">
+              Public landmarks, cities, journeys, and meaningful gathering places. Private home addresses are intentionally excluded.
+            </p>
+          </div>
+          <p className="text-xs text-[#5E584F] tabular-nums">{places.length} mapped places</p>
+        </div>
+      </section>
+
+      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12 space-y-10">
+        {places.length === 0 ? (
+          <ArchiveEmptyState
+            title="Atlas ready for meaningful places & journeys"
+            body="Add cities, campuses, trails, cafes, or travel destinations with approximate coordinates, visit dates, photographs, and notes. Avoid entering private residential addresses."
+            actionLabel="Manage Places & Experiences"
+            onAction={() => onNavigate('admin')}
+          />
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-8 border border-[#D8D1C6] bg-[#EAE3D6] p-4 md:p-6">
+              <svg
+                viewBox="0 0 1000 480"
+                className="w-full h-auto block bg-[#EFE9DD] border border-[#D8D1C6]"
+                role="img"
+                aria-label="Coordinate map of preserved places"
+              >
+                {/* Graticule lines */}
+                {[120, 240, 360].map((y) => (
+                  <line key={`lat-${y}`} x1="0" y1={y} x2="1000" y2={y} stroke="#DDD5C6" strokeWidth="1" />
+                ))}
+                {[200, 400, 500, 600, 800].map((x) => (
+                  <line key={`lng-${x}`} x1={x} y1="0" x2={x} y2="480" stroke="#DDD5C6" strokeWidth="1" />
+                ))}
+                <text x="16" y="26" fill="#8B7460" fontSize="11" letterSpacing="1.4">
+                  WORLD COORDINATE PROJECTION
+                </text>
+                {places.map((p) => {
+                  const { x, y } = project(p.lat, p.lng);
+                  const active = selected?.id === p.id;
+                  return (
+                    <g
+                      key={p.id}
+                      onClick={() => setSelectedId(p.id)}
+                      className="cursor-pointer"
+                    >
+                      {active && (
+                        <circle cx={x} cy={y} r="15" fill="#617565" fillOpacity="0.2" />
+                      )}
+                      <circle
+                        cx={x}
+                        cy={y}
+                        r={active ? 7 : 5}
+                        fill={active ? '#445648' : '#8B7460'}
+                        stroke="#FAF7F2"
+                        strokeWidth="2"
+                      />
+                      <text
+                        x={Math.min(860, x + 10)}
+                        y={Math.max(18, y + 4)}
+                        fill="#232323"
+                        fontSize="12"
+                        fontFamily="Georgia, serif"
+                      >
+                        {p.name}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-4">
+                {places.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSelectedId(p.id)}
+                    className={`p-3 text-left border transition-colors cursor-pointer ${
+                      selected?.id === p.id
+                        ? 'border-[#445648] bg-[#FAF7F2]'
+                        : 'border-[#D8D1C6] bg-[#F5F1E9] hover:border-[#8B7460]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs text-[#445648]">
+                      <MapPin className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate font-serif text-base text-[#232323]">{p.name}</span>
+                    </div>
+                    <div className="text-[11px] text-[#6E675E] mt-1 tabular-nums">
+                      {p.visitDate || 'Date unknown'}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {selected && (
+              <aside className="lg:col-span-4 border border-[#D8D1C6] bg-[#FAF7F2] p-6 space-y-4">
+                {selected.photoUrl && (
+                  <div className="aspect-[4/3] overflow-hidden bg-[#E9E1D5] border border-[#E4DDD1]">
+                    <ArchiveImage
+                      src={selected.photoUrl}
+                      alt={selected.name}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+                <div className="space-y-1">
+                  <div className="text-[11px] uppercase tracking-[0.1em] text-[#6E5B4A] tabular-nums">
+                    {selected.visitDate || 'Date unknown'} · {selected.lat.toFixed(2)}, {selected.lng.toFixed(2)}
+                  </div>
+                  <h2 className="font-serif text-3xl">{selected.name}</h2>
+                </div>
+                {selected.description && (
+                  <p className="text-sm text-[#4A4640] leading-relaxed">{selected.description}</p>
+                )}
+                {selected.memoryNotes && (
+                  <p className="text-xs font-serif italic text-[#685545] pt-2 border-t border-[#E4DDD1]">
+                    {selected.memoryNotes}
+                  </p>
+                )}
+                {selected.relatedPeople.length > 0 && (
+                  <div className="text-xs text-[#5E584F] flex flex-wrap gap-2 pt-2 border-t border-[#E4DDD1]">
+                    <span>People:</span>
+                    {selected.relatedPeople.map((person) => (
+                      <button
+                        key={person}
+                        type="button"
+                        onClick={() => onSearchPerson(person)}
+                        className="underline underline-offset-4 hover:text-[#232323] cursor-pointer"
+                      >
+                        {person}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {sanitizeUrl(selected.mapsUrl).startsWith('https://') && (
+                  <a
+                    href={sanitizeUrl(selected.mapsUrl)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs text-[#232323] underline underline-offset-4 pt-1"
+                  >
+                    Open in external map <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </aside>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// Personal Documents & Collections
+// -----------------------------------------------------------------------------
+const DOC_TYPES: { id: DocumentCollectionType | 'all'; label: string }[] = [
+  { id: 'all', label: 'All collections' },
+  { id: 'education', label: 'Education' },
+  { id: 'writing', label: 'Writing & Notes' },
+  { id: 'achievement', label: 'Achievements' },
+  { id: 'travel', label: 'Travel & Tickets' },
+  { id: 'object', label: 'Keepsakes & Objects' },
+];
+
+export function DocumentsSection({
+  documents,
+  onNavigate,
+}: {
+  documents: PersonalDocument[];
+  onNavigate: (section: SectionId) => void;
+}) {
+  const [filter, setFilter] = useState<DocumentCollectionType | 'all'>('all');
+
+  const filtered = useMemo(
+    () => (filter === 'all' ? documents : documents.filter((d) => d.collectionType === filter)),
+    [documents, filter],
+  );
+
+  return (
+    <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
+      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="space-y-3 max-w-2xl">
+            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+              Personal Documents & Collections
+            </p>
+            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
+              Papers, Keepsakes & Traces
+            </h1>
+            <p className="font-serif italic text-xl text-[#685545]">
+              School records, handwritten notes, achievements, travel ephemera, and treasured objects kept with their story.
+            </p>
+          </div>
+          <p className="text-xs text-[#5E584F] tabular-nums">{documents.length} items</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-8">
+          {DOC_TYPES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setFilter(t.id)}
+              className={`px-4 py-2 text-xs whitespace-nowrap cursor-pointer ${
+                filter === t.id
+                  ? 'bg-[#232323] text-[#F5F1E9]'
+                  : 'border border-[#D8D1C6] text-[#5E584F] hover:border-[#232323]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12">
+        {filtered.length === 0 ? (
+          <ArchiveEmptyState
+            title="Collections cabinet ready for personal documents"
+            body="Catalogue certificates, essays, letters, tickets, drawings, or photographs of physical keepsakes — with privacy review so sensitive identification numbers are never exposed."
+            actionLabel="Manage Documents & Collections"
+            onAction={() => onNavigate('admin')}
+          />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+            {filtered.map((doc) => (
+              <article key={doc.id} className="border border-[#D8D1C6] bg-[#FAF7F2] flex flex-col">
+                {doc.mediaUrl && (
+                  <div className="aspect-[4/3] overflow-hidden bg-[#E9E1D5] border-b border-[#E4DDD1]">
+                    <ArchiveImage src={doc.mediaUrl} alt={doc.title} className="w-full h-full object-cover" />
+                  </div>
+                )}
+                <div className="p-6 space-y-2.5 flex-1">
+                  <div className="text-[11px] uppercase tracking-[0.1em] text-[#6E5B4A] tabular-nums">
+                    {doc.collectionType} · {doc.originalDate || 'Date unknown'}
+                    {doc.datePrecision === 'approximate' ? ' (approx.)' : ''}
+                  </div>
+                  <h2 className="font-serif text-2xl">{doc.title}</h2>
+                  {doc.description && (
+                    <p className="text-sm text-[#4A4640] leading-relaxed">{doc.description}</p>
+                  )}
+                  {doc.relatedNote && (
+                    <p className="text-xs font-serif italic text-[#685545] pt-2 border-t border-[#E4DDD1]">
+                      {doc.relatedNote}
+                    </p>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// People & Relationships
+// -----------------------------------------------------------------------------
+const PERSON_CATEGORIES: { id: PersonCategory | 'all'; label: string }[] = [
+  { id: 'all', label: 'Everyone' },
+  { id: 'family', label: 'Family' },
+  { id: 'childhood', label: 'Childhood' },
+  { id: 'school', label: 'School' },
+  { id: 'college', label: 'College' },
+  { id: 'work', label: 'Work' },
+  { id: 'neighbour', label: 'Neighbours' },
+  { id: 'other', label: 'Other' },
+];
+
+export function PeopleSection({
+  people,
+  onNavigate,
+  onSearchPerson,
+}: {
+  people: PersonProfile[];
+  onNavigate: (section: SectionId) => void;
+  onSearchPerson: (name: string) => void;
+}) {
+  const [category, setCategory] = useState<PersonCategory | 'all'>('all');
+
+  const filtered = useMemo(
+    () => (category === 'all' ? people : people.filter((p) => p.category === category)),
+    [people, category],
+  );
+
+  return (
+    <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
+      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="space-y-3 max-w-2xl">
+            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+              People & Relationships
+            </p>
+            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
+              Lives Intertwined
+            </h1>
+            <p className="font-serif italic text-xl text-[#685545]">
+              Consent-based profiles connecting family, classmates, colleagues, and friends to shared archive records.
+            </p>
+          </div>
+          <p className="text-xs text-[#5E584F] tabular-nums">{people.length} profiles</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-8">
+          {PERSON_CATEGORIES.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setCategory(c.id)}
+              className={`px-4 py-2 text-xs whitespace-nowrap cursor-pointer ${
+                category === c.id
+                  ? 'bg-[#232323] text-[#F5F1E9]'
+                  : 'border border-[#D8D1C6] text-[#5E584F] hover:border-[#232323]'
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12">
+        {filtered.length === 0 ? (
+          <ArchiveEmptyState
+            title="Directory ready for consent-based profiles"
+            body="Add family members, friends, mentors, and peers who gave permission to be listed here. Selecting any person searches across conversations, photographs, places, and shared memories."
+            actionLabel="Manage People & Relationships"
+            onAction={() => onNavigate('admin')}
+          />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+            {filtered.map((person) => (
+              <article
+                key={person.id}
+                className="border border-[#D8D1C6] bg-[#FAF7F2] p-6 flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start gap-4">
+                    {person.photoUrl && (
+                      <ArchiveImage
+                        src={person.photoUrl}
+                        alt={person.displayName}
+                        className="w-16 h-16 object-cover border border-[#D8D1C6] shrink-0"
+                      />
+                    )}
+                    <div>
+                      <div className="text-[11px] uppercase tracking-[0.1em] text-[#6E5B4A]">
+                        {person.category} · {person.relationship}
+                      </div>
+                      <h2 className="font-serif text-2xl">{person.displayName}</h2>
+                    </div>
+                  </div>
+                  {person.description && (
+                    <p className="text-sm text-[#4A4640] leading-relaxed">{person.description}</p>
+                  )}
+                  {person.sharedMemoriesNote && (
+                    <p className="text-xs font-serif italic text-[#685545]">
+                      {person.sharedMemoriesNote}
+                    </p>
+                  )}
+                </div>
+                <div className="pt-3 border-t border-[#E4DDD1] flex items-center justify-between text-xs">
+                  <span className="text-[#6E675E]">
+                    {person.consentRecorded ? 'Consent recorded' : 'Curator-listed'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onSearchPerson(person.displayName)}
+                    className="inline-flex items-center gap-1.5 text-[#232323] underline underline-offset-4 cursor-pointer"
+                  >
+                    <Search className="w-3 h-3" /> Find mentions
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// Shared Quiet Empty State
+// -----------------------------------------------------------------------------
+function ArchiveEmptyState({
+  title,
+  body,
+  actionLabel,
+  onAction,
+}: {
+  title: string;
+  body: string;
+  actionLabel: string;
+  onAction: () => void;
+}) {
+  return (
+    <div className="border border-[#D8D1C6] bg-[#FAF7F2] p-10 md:p-14 text-center space-y-4">
+      <h2 className="font-serif text-3xl text-[#232323]">{title}</h2>
+      <p className="text-sm text-[#5E584F] max-w-xl mx-auto leading-relaxed">{body}</p>
+      <button
+        type="button"
+        onClick={onAction}
+        className="px-5 py-2.5 bg-[#232323] text-[#F5F1E9] text-sm cursor-pointer hover:bg-[#3A3834] transition-colors"
+      >
+        {actionLabel}
+      </button>
+    </div>
+  );
+}

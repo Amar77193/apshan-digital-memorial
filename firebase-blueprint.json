@@ -1,0 +1,856 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized memorial administrator record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "curator"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt"]
+    },
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Editable memorial profile, headings, narrative copy, and closing message.",
+      "type": "object",
+      "properties": {
+        "siteTitle": { "type": "string", "maxLength": 100 },
+        "siteTagline": { "type": "string", "maxLength": 200 },
+        "personFullName": { "type": "string", "maxLength": 140 },
+        "lifeDatesLabel": { "type": "string", "maxLength": 80 },
+        "portraitUrl": { "type": "string", "maxLength": 500 },
+        "heroIntro": { "type": "string", "maxLength": 1200 },
+        "biography": { "type": "string", "maxLength": 4000 },
+        "interestsNote": { "type": "string", "maxLength": 1200 },
+        "centralPhilosophy": { "type": "string", "maxLength": 800 },
+        "aboutPurpose": { "type": "string", "maxLength": 2000 },
+        "contributorsNote": { "type": "string", "maxLength": 1200 },
+        "closingMessage": { "type": "string", "maxLength": 2400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "siteTitle",
+        "siteTagline",
+        "personFullName",
+        "lifeDatesLabel",
+        "portraitUrl",
+        "heroIntro",
+        "biography",
+        "interestsNote",
+        "centralPhilosophy",
+        "aboutPurpose",
+        "contributorsNote",
+        "closingMessage",
+        "updatedAt"
+      ]
+    },
+    "MuseumRoom": {
+      "title": "MuseumRoom",
+      "description": "Exhibition room inside The Museum of a Life.",
+      "type": "object",
+      "properties": {
+        "roomKey": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "subtitle": { "type": "string", "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "orderIndex": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomKey", "title", "subtitle", "description", "orderIndex", "isPublic", "createdAt", "updatedAt"]
+    },
+    "MuseumItem": {
+      "title": "MuseumItem",
+      "description": "Curated photograph, video, personal object, milestone, relationship, or aspiration.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["milestone", "object", "person", "dream", "photo", "video"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "subtitle": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 3000 },
+        "category": { "type": "string", "maxLength": 80 },
+        "dateLabel": { "type": "string", "maxLength": 80 },
+        "mediaUrl": { "type": "string", "maxLength": 500 },
+        "objectIcon": { "type": "string", "maxLength": 40 },
+        "orderIndex": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomId",
+        "kind",
+        "title",
+        "subtitle",
+        "description",
+        "category",
+        "dateLabel",
+        "mediaUrl",
+        "objectIcon",
+        "orderIndex",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AudioRecording": {
+      "title": "AudioRecording",
+      "description": "Categorized oral history recording or moderated visitor voice contribution.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "contributorName": { "type": "string", "maxLength": 100 },
+        "isAnonymous": { "type": "boolean" },
+        "category": {
+          "type": "string",
+          "enum": ["friends", "family", "funny", "remembered", "personal", "music"]
+        },
+        "description": { "type": "string", "maxLength": 1200 },
+        "durationSeconds": { "type": "number" },
+        "audioUrl": { "type": "string", "maxLength": 500 },
+        "relatedPhotoUrl": { "type": "string", "maxLength": 500 },
+        "transcript": { "type": "string", "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isPrivate": { "type": "boolean" },
+        "consentGiven": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "contributorName",
+        "isAnonymous",
+        "category",
+        "description",
+        "durationSeconds",
+        "audioUrl",
+        "relatedPhotoUrl",
+        "transcript",
+        "status",
+        "isPrivate",
+        "consentGiven",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MemoryEntry": {
+      "title": "MemoryEntry",
+      "description": "Visitor or curated story submitted to The Memory Collection.",
+      "type": "object",
+      "properties": {
+        "promptKey": {
+          "type": "string",
+          "enum": ["remember_most", "never_forget", "made_you_smile", "others_remember", "general"]
+        },
+        "format": { "type": "string", "enum": ["text", "photo", "video", "audio", "note"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 4000 },
+        "contributorName": { "type": "string", "maxLength": 100 },
+        "isAnonymous": { "type": "boolean" },
+        "category": { "type": "string", "maxLength": 60 },
+        "mediaUrl": { "type": "string", "maxLength": 500 },
+        "dateLabel": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isPrivate": { "type": "boolean" },
+        "consentGiven": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "promptKey",
+        "format",
+        "title",
+        "body",
+        "contributorName",
+        "isAnonymous",
+        "category",
+        "mediaUrl",
+        "dateLabel",
+        "status",
+        "isPrivate",
+        "consentGiven",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QuiltTile": {
+      "title": "QuiltTile",
+      "description": "Individual square patch in The Quilt of Memories collaborative canvas.",
+      "type": "object",
+      "properties": {
+        "slotIndex": { "type": "number" },
+        "tileType": { "type": "string", "enum": ["photo", "memory", "word", "illustration", "handwritten"] },
+        "title": { "type": "string", "maxLength": 100 },
+        "memoryText": { "type": "string", "maxLength": 800 },
+        "meaningfulWord": { "type": "string", "maxLength": 40 },
+        "contributorName": { "type": "string", "maxLength": 100 },
+        "isAnonymous": { "type": "boolean" },
+        "mediaUrl": { "type": "string", "maxLength": 500 },
+        "textureTheme": { "type": "string", "enum": ["ivory", "cream", "forest", "earth", "stone", "charcoal"] },
+        "illustrationKey": { "type": "string", "enum": ["none", "leaf", "horizon", "wave", "branch", "compass", "star"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isPrivate": { "type": "boolean" },
+        "consentGiven": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "slotIndex",
+        "tileType",
+        "title",
+        "memoryText",
+        "meaningfulWord",
+        "contributorName",
+        "isAnonymous",
+        "mediaUrl",
+        "textureTheme",
+        "illustrationKey",
+        "status",
+        "isPrivate",
+        "consentGiven",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GardenPlant": {
+      "title": "GardenPlant",
+      "description": "Dedicated digital plant or tree in The Garden We Keep.",
+      "type": "object",
+      "properties": {
+        "species": { "type": "string", "enum": ["olive", "cypress", "oak", "fern", "wildflower", "sage"] },
+        "posX": { "type": "number" },
+        "posY": { "type": "number" },
+        "dedication": { "type": "string", "maxLength": 180 },
+        "memoryText": { "type": "string", "maxLength": 1600 },
+        "contributorName": { "type": "string", "maxLength": 100 },
+        "isAnonymous": { "type": "boolean" },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "plantingDate": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isPrivate": { "type": "boolean" },
+        "consentGiven": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "species",
+        "posX",
+        "posY",
+        "dedication",
+        "memoryText",
+        "contributorName",
+        "isAnonymous",
+        "photoUrl",
+        "plantingDate",
+        "status",
+        "isPrivate",
+        "consentGiven",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GardenEvent": {
+      "title": "GardenEvent",
+      "description": "Real-world tree-planting or gardening event documentation.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "dateLabel": { "type": "string", "maxLength": 60 },
+        "location": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "progressReport": { "type": "string", "maxLength": 1200 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "dateLabel", "location", "description", "progressReport", "photoUrl", "isPublic", "createdAt", "updatedAt"]
+    },
+    "LegacyInitiative": {
+      "title": "LegacyInitiative",
+      "description": "Community service or charitable legacy initiative.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 60 },
+        "purpose": { "type": "string", "maxLength": 300 },
+        "description": { "type": "string", "maxLength": 2400 },
+        "location": { "type": "string", "maxLength": 160 },
+        "plannedDate": { "type": "string", "maxLength": 80 },
+        "progressPercent": { "type": "number" },
+        "statusLabel": { "type": "string", "maxLength": 60 },
+        "completedActivities": { "type": "string", "maxLength": 1600 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "category",
+        "purpose",
+        "description",
+        "location",
+        "plannedDate",
+        "progressPercent",
+        "statusLabel",
+        "completedActivities",
+        "photoUrl",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VolunteerSubmission": {
+      "title": "VolunteerSubmission",
+      "description": "Private volunteer sign-up, interest note, suggestion, or completion photo submission.",
+      "type": "object",
+      "properties": {
+        "initiativeId": { "type": "string", "maxLength": 128 },
+        "submissionType": { "type": "string", "enum": ["volunteer", "interest", "suggestion", "completion"] },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "consentGiven": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["initiativeId", "submissionType", "name", "email", "message", "photoUrl", "consentGiven", "createdAt"]
+    },
+    "TableEntry": {
+      "title": "TableEntry",
+      "description": "Intimate story left at The Table of Memories.",
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string",
+          "enum": ["funny", "conversation", "unforgettable", "unsaid", "appreciated", "future"]
+        },
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 3000 },
+        "contributorName": { "type": "string", "maxLength": 100 },
+        "isAnonymous": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isPrivate": { "type": "boolean" },
+        "consentGiven": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "category",
+        "title",
+        "body",
+        "contributorName",
+        "isAnonymous",
+        "status",
+        "isPrivate",
+        "consentGiven",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ConsentRecord": {
+      "title": "ConsentRecord",
+      "description": "Audit record capturing contributor consent before storing public or private memories.",
+      "type": "object",
+      "properties": {
+        "submissionType": { "type": "string", "maxLength": 60 },
+        "submissionRefId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contributorLabel": { "type": "string", "maxLength": 120 },
+        "consentStatement": { "type": "string", "maxLength": 400 },
+        "isPrivate": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["submissionType", "submissionRefId", "contributorLabel", "consentStatement", "isPrivate", "createdAt"]
+    },
+    "ReflectionPassage": {
+      "title": "ReflectionPassage",
+      "description": "Editable philosophical reflection passage on human life and remembrance.",
+      "type": "object",
+      "properties": {
+        "orderIndex": { "type": "number" },
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 2400 },
+        "pauseNote": { "type": "string", "maxLength": 240 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderIndex", "title", "body", "pauseNote", "isPublic", "createdAt", "updatedAt"]
+    },
+    "ArchivedConversation": {
+      "title": "ArchivedConversation",
+      "description": "Archived conversation thread from Messenger, WhatsApp, Viber, Instagram DM, or SMS.",
+      "type": "object",
+      "properties": {
+        "platform": { "type": "string", "enum": ["messenger", "whatsapp", "viber", "instagram", "sms", "other"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "groupType": { "type": "string", "enum": ["private", "group", "school", "college", "personal", "planning"] },
+        "participants": { "type": "array" },
+        "sourceLabel": { "type": "string", "maxLength": 160 },
+        "dateStart": { "type": "string", "maxLength": 60 },
+        "dateEnd": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "messageCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isPrivate": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["platform", "title", "groupType", "participants", "sourceLabel", "dateStart", "dateEnd", "description", "messageCount", "status", "isPrivate", "createdAt", "updatedAt"]
+    },
+    "ArchivedMessage": {
+      "title": "ArchivedMessage",
+      "description": "Single preserved message inside a conversation thread.",
+      "type": "object",
+      "properties": {
+        "senderName": { "type": "string", "maxLength": 120 },
+        "text": { "type": "string", "maxLength": 4000 },
+        "timestampLabel": { "type": "string", "maxLength": 80 },
+        "sortOrder": { "type": "number" },
+        "attachmentUrl": { "type": "string", "maxLength": 500 },
+        "attachmentType": { "type": "string", "enum": ["none", "image", "video", "audio", "file", "link"] },
+        "reactionLabel": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderName", "text", "timestampLabel", "sortOrder", "attachmentUrl", "attachmentType", "reactionLabel", "createdAt"]
+    },
+    "SocialPost": {
+      "title": "SocialPost",
+      "description": "Archived social media post or link entry.",
+      "type": "object",
+      "properties": {
+        "platform": { "type": "string", "enum": ["facebook", "instagram", "tiktok", "youtube", "other"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "originalUrl": { "type": "string", "maxLength": 500 },
+        "publicationDate": { "type": "string", "maxLength": 60 },
+        "datePrecision": { "type": "string", "enum": ["exact", "approximate", "unknown"] },
+        "caption": { "type": "string", "maxLength": 3000 },
+        "mediaUrl": { "type": "string", "maxLength": 500 },
+        "commentsContext": { "type": "string", "maxLength": 2000 },
+        "sourceLabel": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isPrivate": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["platform", "title", "originalUrl", "publicationDate", "datePrecision", "caption", "mediaUrl", "commentsContext", "sourceLabel", "status", "isPrivate", "createdAt", "updatedAt"]
+    },
+    "SharedLink": {
+      "title": "SharedLink",
+      "description": "Archived link shared in conversations or posts.",
+      "type": "object",
+      "properties": {
+        "url": { "type": "string", "maxLength": 500 },
+        "platform": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "maxLength": 180 },
+        "previewUrl": { "type": "string", "maxLength": 500 },
+        "sharedDate": { "type": "string", "maxLength": 60 },
+        "datePrecision": { "type": "string", "enum": ["exact", "approximate", "unknown"] },
+        "sharedBy": { "type": "string", "maxLength": 100 },
+        "conversationRef": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1600 },
+        "availability": { "type": "string", "enum": ["live", "unavailable", "archived_copy"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isPrivate": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["url", "platform", "title", "previewUrl", "sharedDate", "datePrecision", "sharedBy", "conversationRef", "description", "availability", "status", "isPrivate", "createdAt", "updatedAt"]
+    },
+    "MediaItem": {
+      "title": "MediaItem",
+      "description": "Photograph or video inside the expanded visual archive.",
+      "type": "object",
+      "properties": {
+        "mediaType": { "type": "string", "enum": ["photo", "video"] },
+        "album": { "type": "string", "maxLength": 80 },
+        "source": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 160 },
+        "caption": { "type": "string", "maxLength": 2000 },
+        "originalDate": { "type": "string", "maxLength": 60 },
+        "datePrecision": { "type": "string", "enum": ["exact", "approximate", "unknown"] },
+        "locationName": { "type": "string", "maxLength": 160 },
+        "peopleTags": { "type": "array" },
+        "mediaUrl": { "type": "string", "maxLength": 500 },
+        "isFeatured": { "type": "boolean" },
+        "isSharedFromChat": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isPrivate": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mediaType", "album", "source", "title", "caption", "originalDate", "datePrecision", "locationName", "peopleTags", "mediaUrl", "isFeatured", "isSharedFromChat", "status", "isPrivate", "createdAt", "updatedAt"]
+    },
+    "FavoriteItem": {
+      "title": "FavoriteItem",
+      "description": "Music, movie, show, game, or sport interest entry.",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["song", "playlist", "artist", "movie", "show", "game", "sport", "other"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "creator": { "type": "string", "maxLength": 140 },
+        "sourceUrl": { "type": "string", "maxLength": 500 },
+        "associatedMemory": { "type": "string", "maxLength": 1600 },
+        "reasonAdded": { "type": "string", "maxLength": 600 },
+        "relatedMediaUrl": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isPrivate": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kind", "title", "creator", "sourceUrl", "associatedMemory", "reasonAdded", "relatedMediaUrl", "status", "isPrivate", "createdAt", "updatedAt"]
+    },
+    "PlaceMemory": {
+      "title": "PlaceMemory",
+      "description": "Geographical memory entry without private home addresses.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 160 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "visitDate": { "type": "string", "maxLength": 60 },
+        "datePrecision": { "type": "string", "enum": ["exact", "approximate", "unknown"] },
+        "description": { "type": "string", "maxLength": 1600 },
+        "memoryNotes": { "type": "string", "maxLength": 1600 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "mapsUrl": { "type": "string", "maxLength": 500 },
+        "relatedPeople": { "type": "array" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isPrivate": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "lat", "lng", "visitDate", "datePrecision", "description", "memoryNotes", "photoUrl", "mapsUrl", "relatedPeople", "status", "isPrivate", "createdAt", "updatedAt"]
+    },
+    "PersonalDocument": {
+      "title": "PersonalDocument",
+      "description": "Preserved education, writing, achievement, travel, or personal object entry.",
+      "type": "object",
+      "properties": {
+        "collectionType": { "type": "string", "enum": ["education", "writing", "achievement", "travel", "object"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2400 },
+        "originalDate": { "type": "string", "maxLength": 60 },
+        "datePrecision": { "type": "string", "enum": ["exact", "approximate", "unknown"] },
+        "mediaUrl": { "type": "string", "maxLength": 500 },
+        "relatedNote": { "type": "string", "maxLength": 1200 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isPrivate": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["collectionType", "title", "description", "originalDate", "datePrecision", "mediaUrl", "relatedNote", "status", "isPrivate", "createdAt", "updatedAt"]
+    },
+    "PersonProfile": {
+      "title": "PersonProfile",
+      "description": "Consent-based relationship profile linking memories across the archive.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string", "maxLength": 120 },
+        "relationship": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["family", "childhood", "school", "college", "work", "neighbour", "other"] },
+        "description": { "type": "string", "maxLength": 1600 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "sharedMemoriesNote": { "type": "string", "maxLength": 1600 },
+        "consentRecorded": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isPrivate": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["displayName", "relationship", "category", "description", "photoUrl", "sharedMemoriesNote", "consentRecorded", "status", "isPrivate", "createdAt", "updatedAt"]
+    },
+    "PrivateArchiveRecord": {
+      "title": "PrivateArchiveRecord",
+      "description": "Original private preservation layer metadata (admin-only).",
+      "type": "object",
+      "properties": {
+        "sourceType": { "type": "string", "maxLength": 80 },
+        "filename": { "type": "string", "maxLength": 200 },
+        "platform": { "type": "string", "maxLength": 80 },
+        "byteSize": { "type": "number" },
+        "recordCount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sourceType", "filename", "platform", "byteSize", "recordCount", "notes", "createdAt"]
+    },
+    "UploadedMedia": {
+      "title": "UploadedMedia",
+      "description": "Compressed image stored in Firestore for free Spark-plan admin uploads, referenced via fsmedia:<id>.",
+      "type": "object",
+      "properties": {
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/webp", "image/png"] },
+        "dataUrl": { "type": "string", "maxLength": 800000 },
+        "fileName": { "type": "string", "maxLength": 160 },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "byteSize": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mimeType", "dataUrl", "fileName", "width", "height", "byteSize", "isPublic", "createdAt"]
+    },
+    "MemoryLink": {
+      "title": "MemoryLink",
+      "description": "Administrator-curated relationship connecting two archive records.",
+      "type": "object",
+      "properties": {
+        "sourceKey": { "type": "string", "maxLength": 160, "pattern": "^[a-z]+:[a-zA-Z0-9_\\-]+$" },
+        "targetKey": { "type": "string", "maxLength": 160, "pattern": "^[a-z]+:[a-zA-Z0-9_\\-]+$" },
+        "note": { "type": "string", "maxLength": 300 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sourceKey", "targetKey", "note", "isPublic", "createdAt"]
+    },
+    "CompanionConfig": {
+      "title": "CompanionConfig",
+      "description": "Administrator configuration controlling The Memory Companion AI guide scope and model.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "modelName": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9._\\-]+$" },
+        "includedCategories": { "type": "array" },
+        "excludedKeys": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "modelName", "includedCategories", "excludedKeys", "updatedAt"]
+    },
+    "LifeChapter": {
+      "title": "Life Chapter",
+      "description": "An editable biographical chapter dividing the living chronology of a human life.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "subtitle": { "type": "string", "maxLength": 220 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "orderIndex": { "type": "number", "minimum": 0, "maximum": 500 },
+        "startYearHint": { "type": "number", "minimum": 0, "maximum": 2200 },
+        "endYearHint": { "type": "number", "minimum": 0, "maximum": 2200 },
+        "accentColor": { "type": "string", "maxLength": 24 },
+        "isPublic": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "subtitle", "description", "orderIndex",
+        "startYearHint", "endYearHint", "accentColor", "isPublic",
+        "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "LifeEvent": {
+      "title": "Life Event",
+      "description": "A purely biographical milestone or long-running life period on the living timeline. Contains no media.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "life_beginning", "childhood", "education", "career", "achievements",
+            "experiences", "relationships", "personal_milestone", "other", "end_of_life", "custom"
+          ]
+        },
+        "customCategoryLabel": { "type": "string", "maxLength": 60 },
+        "accentColor": { "type": "string", "maxLength": 24 },
+        "importance": { "type": "string", "enum": ["major", "important", "minor"] },
+        "dateStart": { "type": "string", "maxLength": 40 },
+        "dateEnd": { "type": "string", "maxLength": 40 },
+        "datePrecision": {
+          "type": "string",
+          "enum": ["exact", "month_year", "year", "approximate", "range", "unknown"]
+        },
+        "isDateApproximate": { "type": "boolean" },
+        "isOpenEnded": { "type": "boolean" },
+        "isLifePeriod": { "type": "boolean" },
+        "chapterId": { "type": "string", "maxLength": 128 },
+        "location": { "type": "string", "maxLength": 200 },
+        "sourceType": {
+          "type": "string",
+          "enum": [
+            "family", "personal_document", "educational_record", "official_record",
+            "friend_recollection", "public_source", "other"
+          ]
+        },
+        "sourceDescription": { "type": "string", "maxLength": 1000 },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["verified", "partially_verified", "awaiting_verification"]
+        },
+        "visibility": { "type": "string", "enum": ["public", "private", "admin_only"] },
+        "displayOrder": { "type": "number", "minimum": 0, "maximum": 10000 },
+        "archiveLinkLabel": { "type": "string", "maxLength": 120 },
+        "archiveLinkQuery": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "description", "category", "customCategoryLabel", "accentColor",
+        "importance", "dateStart", "dateEnd", "datePrecision", "isDateApproximate",
+        "isOpenEnded", "isLifePeriod", "chapterId", "location", "sourceType",
+        "sourceDescription", "verificationStatus", "visibility", "displayOrder",
+        "archiveLinkLabel", "archiveLinkQuery", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "LifeEventAdminNote": {
+      "title": "Life Event Admin Note",
+      "description": "Internal administrator-only verification and research notes kept strictly outside public life event records.",
+      "type": "object",
+      "properties": {
+        "note": { "type": "string", "maxLength": 2000 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["note", "updatedBy", "updatedAt"]
+    },
+    "LifeCategoryAppearance": {
+      "title": "Life Category Appearance Settings",
+      "description": "Persistent administrator-configured colors, labels, geometric shapes, icons, and custom categories for A Life in Time.",
+      "type": "object",
+      "properties": {
+        "categoriesJson": { "type": "string", "maxLength": 12000 },
+        "customCategoriesJson": { "type": "string", "maxLength": 12000 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoriesJson", "customCategoriesJson", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized memorial administrator accounts."
+    },
+    "/siteConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Global editable memorial configuration and profile (uses document ID 'main')."
+    },
+    "/museumRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/MuseumRoom" },
+      "description": "Exhibition rooms in The Museum of a Life."
+    },
+    "/museumItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MuseumItem" },
+      "description": "Artifacts, photographs, videos, people, milestones, and dreams in the museum."
+    },
+    "/audioRecordings/{recordingId}": {
+      "schema": { "$ref": "#/entities/AudioRecording" },
+      "description": "Oral history recordings and moderated voice archive contributions."
+    },
+    "/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryEntry" },
+      "description": "Collaborative memory collection submissions."
+    },
+    "/quiltTiles/{tileId}": {
+      "schema": { "$ref": "#/entities/QuiltTile" },
+      "description": "Individual patches in The Quilt of Memories."
+    },
+    "/gardenPlants/{plantId}": {
+      "schema": { "$ref": "#/entities/GardenPlant" },
+      "description": "Dedicated digital plants and trees in The Garden We Keep."
+    },
+    "/gardenEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/GardenEvent" },
+      "description": "Real-world planting and garden stewardship events."
+    },
+    "/legacyInitiatives/{initiativeId}": {
+      "schema": { "$ref": "#/entities/LegacyInitiative" },
+      "description": "Community legacy projects."
+    },
+    "/volunteerSubmissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/VolunteerSubmission" },
+      "description": "Private volunteer registrations, suggestions, and completion photos (admin-only read)."
+    },
+    "/tableEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/TableEntry" },
+      "description": "Intimate stories placed on The Table of Memories."
+    },
+    "/consentRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/ConsentRecord" },
+      "description": "Contributor consent log (admin-only read)."
+    },
+    "/reflections/{reflectionId}": {
+      "schema": { "$ref": "#/entities/ReflectionPassage" },
+      "description": "Editable philosophical reflection passages."
+    },
+    "/conversations/{convId}": {
+      "schema": { "$ref": "#/entities/ArchivedConversation" },
+      "description": "Archived conversation threads from messaging platforms."
+    },
+    "/conversations/{convId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/ArchivedMessage" },
+      "description": "Preserved message items inside a conversation thread."
+    },
+    "/socialPosts/{postId}": {
+      "schema": { "$ref": "#/entities/SocialPost" },
+      "description": "Archived social media posts and link references."
+    },
+    "/sharedLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/SharedLink" },
+      "description": "Shared links and digital footprints."
+    },
+    "/mediaItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MediaItem" },
+      "description": "Expanded photographs and videos library."
+    },
+    "/favorites/{favId}": {
+      "schema": { "$ref": "#/entities/FavoriteItem" },
+      "description": "Music, films, shows, games, and sports."
+    },
+    "/places/{placeId}": {
+      "schema": { "$ref": "#/entities/PlaceMemory" },
+      "description": "Geographical memory markers."
+    },
+    "/documents/{docId}": {
+      "schema": { "$ref": "#/entities/PersonalDocument" },
+      "description": "Personal documents, writing, achievements, and objects."
+    },
+    "/people/{personId}": {
+      "schema": { "$ref": "#/entities/PersonProfile" },
+      "description": "Consent-based relationship profiles."
+    },
+    "/privateArchive/{recordId}": {
+      "schema": { "$ref": "#/entities/PrivateArchiveRecord" },
+      "description": "Original private preservation layer metadata (admin-only)."
+    },
+    "/uploadedMedia/{mediaId}": {
+      "schema": { "$ref": "#/entities/UploadedMedia" },
+      "description": "Compressed admin-uploaded photos referenced by fsmedia:<id> strings."
+    },
+    "/memoryLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/MemoryLink" },
+      "description": "Administrator-curated explicit links connecting two memories."
+    },
+    "/companionConfig/{configId}": {
+      "schema": { "$ref": "#/entities/CompanionConfig" },
+      "description": "Configuration for The Memory Companion AI guide (uses document ID 'main')."
+    },
+    "/lifeChapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/LifeChapter" },
+      "description": "Editable biographical chapters organizing A Life in Time."
+    },
+    "/lifeEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/LifeEvent" },
+      "description": "Purely biographical milestones and life periods (no media)."
+    },
+    "/lifeEvents/{eventId}/adminMeta/{metaId}": {
+      "schema": { "$ref": "#/entities/LifeEventAdminNote" },
+      "description": "Strictly administrator-only notes attached to a life event (doc ID 'notes')."
+    },
+    "/lifeCategoryAppearance/{configId}": {
+      "schema": { "$ref": "#/entities/LifeCategoryAppearance" },
+      "description": "Persistent category color palette, shapes, icons, and custom categories for A Life in Time (uses document ID 'main')."
+    }
+  }
+}

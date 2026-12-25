@@ -1,0 +1,722 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowUp,
+  BookOpen,
+  ExternalLink,
+  Maximize2,
+  MessageSquare,
+  Minimize2,
+  RotateCcw,
+  Sparkles,
+  Square,
+  X,
+} from 'lucide-react';
+import { ArchiveImage } from './ArchiveImage';
+import { fetchCompanionStatus, streamCompanionMessage } from '../lib/companionService';
+import { sanitizeUrl } from '../lib/firebase';
+import type { WallMemoryItem } from '../lib/memoryWall';
+import type {
+  CompanionCategoryKey,
+  CompanionChatMessage,
+  CompanionSource,
+  CompanionStatus,
+  SectionId,
+} from '../types/memorial';
+
+interface MemoryCompanionProps {
+  personName: string;
+  activeSection: SectionId;
+  allWallItems: WallMemoryItem[];
+  contextItem: WallMemoryItem | null;
+  onDismissContext: () => void;
+  onOpenMemoryKey: (key: string, fallbackSection: SectionId) => void;
+  onNavigate: (section: SectionId) => void;
+}
+
+function renderInlineBold(text: string): React.ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-[#252525]">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
+function FormattedReply({ text, streaming }: { text: string; streaming?: boolean }) {
+  const blocks = text.split(/\n{2,}/).filter((b) => b.trim());
+  return (
+    <div className="space-y-2.5 text-[13.5px] leading-[1.62] text-[#33302B]">
+      {blocks.map((block, bIdx) => {
+        const lines = block.split('\n').filter((l) => l.trim());
+        const isList = lines.every((l) => /^\s*[-*•]\s+/.test(l));
+        const isLastBlock = bIdx === blocks.length - 1;
+        if (isList) {
+          return (
+            <ul key={bIdx} className="space-y-1.5 pl-4 list-disc marker:text-[#9A846E]">
+              {lines.map((line, lIdx) => (
+                <li key={lIdx}>
+                  {renderInlineBold(line.replace(/^\s*[-*•]\s+/, ''))}
+                  {streaming && isLastBlock && lIdx === lines.length - 1 && (
+                    <span className="inline-block w-1.5 h-3.5 ml-1 bg-[#9A846E] align-middle animate-pulse" />
+                  )}
+                </li>
+              ))}
+            </ul>
+          );
+        }
+        return (
+          <p key={bIdx} className="whitespace-pre-line">
+            {renderInlineBold(block)}
+            {streaming && isLastBlock && (
+              <span className="inline-block w-1.5 h-3.5 ml-1 bg-[#9A846E] align-middle animate-pulse" />
+            )}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+function buildDynamicSuggestions(
+  personName: string,
+  available: CompanionCategoryKey[],
+  wallItems: WallMemoryItem[],
+): string[] {
+  const shortName = personName?.trim() ? personName.trim().split(' ')[0] : 'him';
+  const has = (k: CompanionCategoryKey) =>
+    available.includes(k) ||
+    wallItems.some((it) => {
+      if (k === 'media') return it.sourceCollection === 'media';
+      if (k === 'conversations') return it.sourceCollection === 'conversation';
+      if (k === 'audio') return it.sourceCollection === 'audio';
+      if (k === 'favorites') return it.sourceCollection === 'favorite';
+      if (k === 'places') return it.sourceCollection === 'place';
+      if (k === 'documents') return it.sourceCollection === 'document';
+      if (k === 'people') return it.sourceCollection === 'person';
+      if (k === 'memories') return it.sourceCollection === 'memory';
+      if (k === 'social') return it.sourceCollection === 'social';
+      if (k === 'links') return it.sourceCollection === 'link';
+      if (k === 'museum') return it.sourceCollection === 'museum';
+      return false;
+    });
+
+  const out: string[] = [];
+  if (has('profile')) out.push(`Tell me about ${shortName}'s life from the archive.`);
+  if (has('media')) out.push('What photographs or videos are preserved here?');
+  if (has('conversations')) out.push('What conversations have been archived?');
+  if (has('favorites')) out.push(`Show songs, films, or favorites saved for ${shortName}.`);
+  if (has('places')) out.push('Which places and travel memories are recorded?');
+  if (has('audio')) out.push('Are there voice recordings or transcripts I can explore?');
+  if (has('memories')) out.push('What memories have friends and family shared?');
+  if (has('documents')) out.push('What personal documents or writings are archived?');
+  if (out.length === 0) {
+    out.push('What is currently in this archive?');
+  }
+  return out.slice(0, 4);
+}
+
+const SECTION_LABELS: Partial<Record<SectionId, string>> = {
+  wall: 'Memory Wall',
+  conversations: 'Conversations',
+  media: 'Media Library',
+  voices: 'Voice Archive',
+  favorites: 'Music & Entertainment',
+  social: 'Social Media',
+  links: 'Shared Links',
+  documents: 'Personal Documents',
+  places: 'Places & Travel',
+  people: 'People',
+  timeline: 'Life Timeline',
+  museum: 'The Museum',
+  memories: 'Shared Memories',
+  table: 'Table of Memories',
+};
+
+export function MemoryCompanion({
+  personName,
+  activeSection,
+  allWallItems,
+  contextItem,
+  onDismissContext,
+  onOpenMemoryKey,
+  onNavigate,
+}: MemoryCompanionProps) {
+  const [open, setOpen] = useState(false);
+  const [fullScreen, setFullScreen] = useState(false);
+  const [status, setStatus] = useState<CompanionStatus | null>(null);
+  const [messages, setMessages] = useState<CompanionChatMessage[]>([]);
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const scrollEndRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchCompanionStatus()
+      .then((s) => {
+        if (active) setStatus(s);
+      })
+      .catch(() => {
+        // Leave null silently; panel handles errors on interaction
+      });
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    scrollEndRef.current?.scrollIntoView({ behavior: sending ? 'auto' : 'smooth' });
+  }, [messages, sending, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const suggestions = useMemo(
+    () => buildDynamicSuggestions(personName, status?.availableCategories || [], allWallItems),
+    [personName, status?.availableCategories, allWallItems],
+  );
+
+  // Hide floating button inside admin workspace or if explicitly disabled
+  if (activeSection === 'admin' && !open) return null;
+  if (status && !status.enabled && !open) return null;
+
+  const stopGeneration = () => {
+    abortRef.current?.abort();
+  };
+
+  const submitPrompt = async (promptText: string, replaceAssistantId?: string) => {
+    const clean = promptText.trim();
+    if (!clean || sending) return;
+
+    const historyForApi = messages
+      .filter((m) => !m.error && !m.streaming && m.id !== replaceAssistantId && m.text.trim())
+      .slice(-6)
+      .map((m) => ({ role: m.role, text: m.text }));
+
+    const assistantId = replaceAssistantId || `a_${Date.now()}`;
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    if (replaceAssistantId) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === replaceAssistantId
+            ? {
+                ...m,
+                text: '',
+                sources: undefined,
+                error: false,
+                stopped: false,
+                streaming: true,
+                statusLabel: 'Searching the archive...',
+                retryPrompt: clean,
+              }
+            : m,
+        ),
+      );
+    } else {
+      const now = Date.now();
+      const userMsg: CompanionChatMessage = {
+        id: `u_${now}`,
+        role: 'user',
+        text: clean,
+        createdAt: new Date(now).toISOString(),
+      };
+      const placeholderMsg: CompanionChatMessage = {
+        id: assistantId,
+        role: 'assistant',
+        text: '',
+        createdAt: new Date(now).toISOString(),
+        streaming: true,
+        statusLabel: 'Searching the archive...',
+        retryPrompt: clean,
+      };
+      setMessages((prev) => [...prev, userMsg, placeholderMsg]);
+      setInput('');
+    }
+
+    setSending(true);
+    let accumulated = '';
+
+    try {
+      await streamCompanionMessage(
+        {
+          message: clean,
+          history: historyForApi,
+          context: {
+            activeSection,
+            selectedMemoryKey: contextItem?.key,
+            selectedConversationId:
+              contextItem?.sourceCollection === 'conversation' ? contextItem.sourceId : undefined,
+          },
+        },
+        {
+          onStatus: ({ label }) => {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === assistantId ? { ...m, statusLabel: label } : m)),
+            );
+          },
+          onSources: ({ sources }) => {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === assistantId ? { ...m, sources } : m)),
+            );
+          },
+          onDelta: (delta) => {
+            accumulated += delta;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId
+                  ? { ...m, text: accumulated, statusLabel: undefined }
+                  : m,
+              ),
+            );
+          },
+          onDone: ({ sources }) => {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId
+                  ? {
+                      ...m,
+                      text: accumulated || 'I could not find matching details in the approved archive.',
+                      sources,
+                      streaming: false,
+                      statusLabel: undefined,
+                    }
+                  : m,
+              ),
+            );
+          },
+        },
+        controller.signal,
+      );
+
+      // Ensure streaming flag clears even if server ended without explicit done event
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantId && m.streaming
+            ? {
+                ...m,
+                text: accumulated || m.text || 'I could not find matching details in the approved archive.',
+                streaming: false,
+                statusLabel: undefined,
+              }
+            : m,
+        ),
+      );
+    } catch (err) {
+      if (controller.signal.aborted) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? {
+                  ...m,
+                  text: accumulated,
+                  streaming: false,
+                  stopped: true,
+                  statusLabel: undefined,
+                  retryPrompt: clean,
+                }
+              : m,
+          ),
+        );
+      } else {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? {
+                  ...m,
+                  text:
+                    err instanceof Error
+                      ? err.message
+                      : 'Unable to reach The Memory Companion right now.',
+                  error: true,
+                  streaming: false,
+                  statusLabel: undefined,
+                  retryPrompt: clean,
+                }
+              : m,
+          ),
+        );
+      }
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
+      setSending(false);
+    }
+  };
+
+  const handleOpenSource = (src: CompanionSource) => {
+    const existsOnWall = allWallItems.some((it) => it.key === src.key);
+    if (existsOnWall) {
+      onOpenMemoryKey(src.key, src.targetSection);
+    } else if (src.targetSection) {
+      setOpen(false);
+      onNavigate(src.targetSection);
+    }
+  };
+
+  const contextLabel = contextItem
+    ? `${contextItem.typeLabel} · ${contextItem.title}`
+    : SECTION_LABELS[activeSection];
+
+  return (
+    <>
+      {/* Subtle Floating Trigger Button */}
+      {!open && (
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+            window.setTimeout(() => inputRef.current?.focus(), 120);
+          }}
+          aria-label="Open The Memory Companion"
+          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2.5 px-4 py-3 bg-[#252525] text-[#F5F2EC] border border-[#3C3933] shadow-lg hover:bg-[#3A3732] transition-colors cursor-pointer whitespace-nowrap"
+        >
+          <MessageSquare className="w-4 h-4 text-[#D8C5AE]" strokeWidth={1.6} />
+          <span className="text-xs font-medium tracking-[0.02em]">Ask About His Life</span>
+        </button>
+      )}
+
+      {/* Companion Chat Drawer / Full-Screen Mode */}
+      {open && (
+        <div
+          role="dialog"
+          aria-modal={fullScreen ? 'true' : 'false'}
+          aria-label="The Memory Companion"
+          className={
+            fullScreen
+              ? 'fixed inset-0 z-50 bg-[#F5F2EC] flex flex-col'
+              : 'fixed inset-0 md:inset-auto md:bottom-5 md:right-5 z-50 md:w-[440px] md:h-[650px] md:max-h-[84vh] bg-[#F5F2EC] border border-[#DDD7CB] md:shadow-2xl flex flex-col overflow-hidden'
+          }
+        >
+          {/* Header */}
+          <div className="px-5 py-4 bg-[#FFFFFF] border-b border-[#E4E0D8] flex items-center justify-between gap-3 shrink-0">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#9A846E] shrink-0" strokeWidth={1.6} />
+                <h2 className="font-serif text-[1.35rem] leading-none text-[#252525] truncate">
+                  The Memory Companion
+                </h2>
+              </div>
+              <p className="text-[11px] text-[#77736C] mt-1 truncate">
+                Ask about a life. Discover the memories. Explore the stories.
+              </p>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              {messages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    abortRef.current?.abort();
+                    setMessages([]);
+                  }}
+                  title="Clear conversation"
+                  aria-label="Clear conversation"
+                  className="p-2 text-[#77736C] hover:text-[#252525] hover:bg-[#F5F2EC] cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setFullScreen((f) => !f)}
+                title={fullScreen ? 'Compact panel' : 'Full-screen view'}
+                aria-label={fullScreen ? 'Exit full screen' : 'Expand to full screen'}
+                className="hidden md:flex p-2 text-[#77736C] hover:text-[#252525] hover:bg-[#F5F2EC] cursor-pointer"
+              >
+                {fullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close The Memory Companion"
+                className="p-2 text-[#77736C] hover:text-[#252525] hover:bg-[#F5F2EC] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Context Awareness Strip */}
+          {contextLabel && (
+            <div className="px-5 py-2 bg-[#EFECE5] border-b border-[#E4E0D8] flex items-center justify-between gap-2 text-[11px] text-[#5C574F] shrink-0">
+              <span className="truncate">
+                Context: <strong className="font-medium text-[#252525]">{contextLabel}</strong>
+              </span>
+              {contextItem && (
+                <button
+                  type="button"
+                  onClick={onDismissContext}
+                  aria-label="Clear memory context"
+                  className="text-[#77736C] hover:text-[#252525] cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Conversation Canvas */}
+          <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
+            <div className={fullScreen ? 'max-w-3xl mx-auto space-y-5' : 'space-y-5'}>
+              {messages.length === 0 ? (
+                <div className="py-6 space-y-6">
+                  <div className="space-y-2 text-center">
+                    <div className="w-10 h-10 mx-auto border border-[#DDD7CB] bg-[#FFFFFF] flex items-center justify-center text-[#9A846E]">
+                      <BookOpen className="w-4 h-4" strokeWidth={1.5} />
+                    </div>
+                    <h3 className="font-serif text-2xl md:text-3xl text-[#252525] leading-tight">
+                      Explore a life through its memories.
+                    </h3>
+                    <p className="text-xs text-[#77736C] leading-relaxed max-w-sm mx-auto">
+                      Ask in English, Nepali, or Romanized Nepali. Every answer draws only from approved public records in this archive.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="text-[11px] uppercase tracking-[0.12em] text-[#77736C]">
+                      Suggested questions
+                    </div>
+                    <div className="grid grid-cols-1 gap-2">
+                      {suggestions.map((prompt) => (
+                        <button
+                          key={prompt}
+                          type="button"
+                          onClick={() => submitPrompt(prompt)}
+                          className="w-full text-left px-3.5 py-2.5 bg-[#FFFFFF] border border-[#E4E0D8] hover:border-[#9A846E] text-xs text-[#33302B] leading-snug transition-colors cursor-pointer"
+                        >
+                          {prompt}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'} space-y-2`}
+                  >
+                    <div
+                      className={`max-w-[90%] px-4 py-3 border ${
+                        msg.role === 'user'
+                          ? 'bg-[#252525] text-[#F5F2EC] border-[#252525] text-[13.5px] leading-relaxed'
+                          : msg.error
+                            ? 'bg-[#F7E8E4] text-[#7D2614] border-[#D8B4AB] text-xs leading-relaxed'
+                            : 'bg-[#FFFFFF] text-[#252525] border-[#E4E0D8]'
+                      }`}
+                    >
+                      {msg.role === 'assistant' && !msg.error ? (
+                        msg.text ? (
+                          <>
+                            <FormattedReply text={msg.text} streaming={msg.streaming} />
+                            {msg.stopped && (
+                              <div className="mt-2 pt-2 border-t border-[#ECE7DD] flex items-center justify-between gap-2 text-[11px] text-[#77736C]">
+                                <span>Response stopped.</span>
+                                {msg.retryPrompt && !sending && (
+                                  <button
+                                    type="button"
+                                    onClick={() => submitPrompt(msg.retryPrompt!, msg.id)}
+                                    className="underline underline-offset-4 text-[#252525] hover:text-[#9A846E] cursor-pointer"
+                                  >
+                                    Retry
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </>
+                        ) : msg.streaming ? (
+                          <p className="text-xs text-[#77736C] italic">
+                            {msg.statusLabel || 'Searching the archive...'}
+                          </p>
+                        ) : msg.stopped ? (
+                          <div className="flex items-center gap-3 text-xs text-[#77736C]">
+                            <span>Response stopped.</span>
+                            {msg.retryPrompt && !sending && (
+                              <button
+                                type="button"
+                                onClick={() => submitPrompt(msg.retryPrompt!, msg.id)}
+                                className="underline underline-offset-4 text-[#252525] hover:text-[#9A846E] cursor-pointer"
+                              >
+                                Retry
+                              </button>
+                            )}
+                          </div>
+                        ) : null
+                      ) : msg.error ? (
+                        <div className="space-y-2">
+                          <p className="whitespace-pre-wrap">{msg.text}</p>
+                          {msg.retryPrompt && !sending && (
+                            <button
+                              type="button"
+                              onClick={() => submitPrompt(msg.retryPrompt!, msg.id)}
+                              className="inline-flex items-center gap-1 text-[11px] font-medium underline underline-offset-4 text-[#7D2614] hover:opacity-80 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              Try again
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="whitespace-pre-wrap">{msg.text}</p>
+                      )}
+                    </div>
+
+                    {/* Supporting Memory Citation Cards */}
+                    {msg.role === 'assistant' && msg.sources && msg.sources.length > 0 && (
+                      <div className="w-full space-y-2 pt-1">
+                        <div className="text-[10.5px] uppercase tracking-[0.12em] text-[#77736C]">
+                          Supporting memories ({msg.sources.length})
+                        </div>
+                        <div
+                          className={`grid gap-2 ${
+                            fullScreen ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
+                          }`}
+                        >
+                          {msg.sources.map((src) => {
+                            const safeExt = sanitizeUrl(src.externalUrl);
+                            return (
+                              <div
+                                key={src.key}
+                                className="flex items-stretch gap-2.5 p-2 bg-[#FFFFFF] border border-[#E4E0D8] hover:border-[#788574] transition-colors"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenSource(src)}
+                                  className="flex items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer"
+                                >
+                                  {src.thumbnailUrl ? (
+                                    <div className="w-12 h-12 shrink-0 overflow-hidden bg-[#ECE7DD]">
+                                      <ArchiveImage
+                                        src={src.thumbnailUrl}
+                                        alt={src.title}
+                                        loading="lazy"
+                                        className="w-full h-full object-cover object-top"
+                                      />
+                                    </div>
+                                  ) : (
+                                    <div className="w-12 h-12 shrink-0 bg-[#EFECE5] border border-[#E4E0D8] flex items-center justify-center text-[10px] text-[#77736C] px-1 text-center leading-tight">
+                                      {src.category.slice(0, 5)}
+                                    </div>
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-[10px] text-[#788574] truncate">
+                                      {src.typeLabel}
+                                      {src.dateLabel ? ` · ${src.dateLabel}` : ''}
+                                    </div>
+                                    <div className="font-serif text-[15px] text-[#252525] leading-tight truncate">
+                                      {src.title}
+                                    </div>
+                                    {src.snippet && (
+                                      <p className="text-[11px] text-[#77736C] truncate mt-0.5">
+                                        {src.snippet}
+                                      </p>
+                                    )}
+                                  </div>
+                                </button>
+                                {safeExt && (
+                                  <a
+                                    href={safeExt}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label={`Open external link for ${src.title}`}
+                                    className="p-1.5 self-center text-[#77736C] hover:text-[#252525] shrink-0"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                  </a>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+
+              <div ref={scrollEndRef} />
+            </div>
+          </div>
+
+          {/* Input Composer */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (sending) {
+                stopGeneration();
+              } else {
+                submitPrompt(input);
+              }
+            }}
+            className="p-4 bg-[#FFFFFF] border-t border-[#E4E0D8] shrink-0"
+          >
+            <div className={fullScreen ? 'max-w-3xl mx-auto' : ''}>
+              <div className="flex items-end gap-2 border border-[#D8D1C6] bg-[#FAF8F4] focus-within:border-[#9A846E] px-3 py-2">
+                <textarea
+                  ref={inputRef}
+                  rows={1}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      if (!sending) submitPrompt(input);
+                    }
+                  }}
+                  maxLength={1500}
+                  placeholder="Ask about a memory, conversation, song, or place..."
+                  className="flex-1 bg-transparent text-sm text-[#252525] placeholder:text-[#8E887E] resize-none focus:outline-none max-h-28 leading-snug"
+                />
+                {sending ? (
+                  <button
+                    type="button"
+                    onClick={stopGeneration}
+                    aria-label="Stop generating"
+                    title="Stop response"
+                    className="w-9 h-9 bg-[#7D2614] text-[#F5F2EC] flex items-center justify-center shrink-0 hover:bg-[#611D0E] cursor-pointer"
+                  >
+                    <Square className="w-3.5 h-3.5 fill-current" />
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={!input.trim()}
+                    aria-label="Send question"
+                    className="w-9 h-9 bg-[#252525] text-[#F5F2EC] flex items-center justify-center shrink-0 hover:bg-[#3B3833] disabled:opacity-40 cursor-pointer"
+                  >
+                    <ArrowUp className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+              <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-[#8E887E]">
+                <span>Grounded in public approved records</span>
+                <span>English · नेपाली</span>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,1349 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net — default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Primitives
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isSafeUrl(url) {
+      return url is string
+        && url.size() <= 2000
+        && (
+          url == ''
+          || (url.size() >= 8 && url[0:8] == 'https://')
+          || (url.size() >= 12 && url[0:12] == '/src/assets/')
+          || (url.size() >= 8 && url[0:8] == '/assets/')
+          || url.matches('^fsmedia:[a-zA-Z0-9_-]+$')
+        );
+    }
+
+    function isBootstrappedOwner() {
+      return isVerified() && request.auth.token.email == 'amarrana8008@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedOwner()
+        || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (synchronized with firebase-blueprint.json)
+    // -------------------------------------------------------------------------
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.role in ['owner', 'curator']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll([
+          'siteTitle', 'siteTagline', 'personFullName', 'lifeDatesLabel',
+          'portraitUrl', 'heroIntro', 'biography', 'interestsNote',
+          'centralPhilosophy', 'aboutPurpose', 'contributorsNote',
+          'closingMessage', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'siteTitle', 'siteTagline', 'personFullName', 'lifeDatesLabel',
+          'portraitUrl', 'heroIntro', 'biography', 'interestsNote',
+          'centralPhilosophy', 'aboutPurpose', 'contributorsNote',
+          'closingMessage', 'updatedAt'
+        ])
+        && data.siteTitle is string && data.siteTitle.size() >= 1 && data.siteTitle.size() <= 100
+        && data.siteTagline is string && data.siteTagline.size() <= 200
+        && data.personFullName is string && data.personFullName.size() <= 140
+        && data.lifeDatesLabel is string && data.lifeDatesLabel.size() <= 80
+        && isSafeUrl(data.portraitUrl)
+        && data.heroIntro is string && data.heroIntro.size() <= 1200
+        && data.biography is string && data.biography.size() <= 4000
+        && data.interestsNote is string && data.interestsNote.size() <= 1200
+        && data.centralPhilosophy is string && data.centralPhilosophy.size() <= 800
+        && data.aboutPurpose is string && data.aboutPurpose.size() <= 2000
+        && data.contributorsNote is string && data.contributorsNote.size() <= 1200
+        && data.closingMessage is string && data.closingMessage.size() <= 2400
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMuseumRoom(data) {
+      return data.keys().hasAll(['roomKey', 'title', 'subtitle', 'description', 'orderIndex', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['roomKey', 'title', 'subtitle', 'description', 'orderIndex', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.roomKey is string && data.roomKey.size() >= 1 && data.roomKey.size() <= 64 && data.roomKey.matches('^[a-zA-Z0-9_-]+$')
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.subtitle is string && data.subtitle.size() <= 240
+        && data.description is string && data.description.size() <= 1200
+        && data.orderIndex is number && data.orderIndex >= 0 && data.orderIndex <= 1000
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMuseumItem(data) {
+      return data.keys().hasAll([
+          'roomId', 'kind', 'title', 'subtitle', 'description',
+          'category', 'dateLabel', 'mediaUrl', 'objectIcon',
+          'orderIndex', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId', 'kind', 'title', 'subtitle', 'description',
+          'category', 'dateLabel', 'mediaUrl', 'objectIcon',
+          'orderIndex', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.roomId)
+        && data.kind in ['milestone', 'object', 'person', 'dream', 'photo', 'video']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.subtitle is string && data.subtitle.size() <= 200
+        && data.description is string && data.description.size() <= 3000
+        && data.category is string && data.category.size() <= 80
+        && data.dateLabel is string && data.dateLabel.size() <= 80
+        && isSafeUrl(data.mediaUrl)
+        && data.objectIcon is string && data.objectIcon.size() <= 40
+        && data.orderIndex is number && data.orderIndex >= 0 && data.orderIndex <= 5000
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAudioRecording(data) {
+      return data.keys().hasAll([
+          'title', 'contributorName', 'isAnonymous', 'category',
+          'description', 'durationSeconds', 'audioUrl', 'relatedPhotoUrl',
+          'transcript', 'status', 'isPrivate', 'consentGiven',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'contributorName', 'isAnonymous', 'category',
+          'description', 'durationSeconds', 'audioUrl', 'relatedPhotoUrl',
+          'transcript', 'status', 'isPrivate', 'consentGiven',
+          'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.contributorName is string && data.contributorName.size() <= 100
+        && data.isAnonymous is bool
+        && data.category in ['friends', 'family', 'funny', 'remembered', 'personal', 'music']
+        && data.description is string && data.description.size() <= 1200
+        && data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 7200
+        && isSafeUrl(data.audioUrl)
+        && isSafeUrl(data.relatedPhotoUrl)
+        && data.transcript is string && data.transcript.size() <= 4000
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.isPrivate is bool
+        && data.consentGiven is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMemoryEntry(data) {
+      return data.keys().hasAll([
+          'promptKey', 'format', 'title', 'body', 'contributorName',
+          'isAnonymous', 'category', 'mediaUrl', 'dateLabel',
+          'status', 'isPrivate', 'consentGiven', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'promptKey', 'format', 'title', 'body', 'contributorName',
+          'isAnonymous', 'category', 'mediaUrl', 'dateLabel',
+          'status', 'isPrivate', 'consentGiven', 'createdAt', 'updatedAt'
+        ])
+        && data.promptKey in ['remember_most', 'never_forget', 'made_you_smile', 'others_remember', 'general']
+        && data.format in ['text', 'photo', 'video', 'audio', 'note']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 4000
+        && data.contributorName is string && data.contributorName.size() <= 100
+        && data.isAnonymous is bool
+        && data.category is string && data.category.size() <= 60
+        && isSafeUrl(data.mediaUrl)
+        && data.dateLabel is string && data.dateLabel.size() <= 60
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.isPrivate is bool
+        && data.consentGiven is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuiltTile(data) {
+      return data.keys().hasAll([
+          'slotIndex', 'tileType', 'title', 'memoryText', 'meaningfulWord',
+          'contributorName', 'isAnonymous', 'mediaUrl', 'textureTheme',
+          'illustrationKey', 'status', 'isPrivate', 'consentGiven',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'slotIndex', 'tileType', 'title', 'memoryText', 'meaningfulWord',
+          'contributorName', 'isAnonymous', 'mediaUrl', 'textureTheme',
+          'illustrationKey', 'status', 'isPrivate', 'consentGiven',
+          'createdAt', 'updatedAt'
+        ])
+        && data.slotIndex is number && data.slotIndex >= 0 && data.slotIndex < 144
+        && data.tileType in ['photo', 'memory', 'word', 'illustration', 'handwritten']
+        && data.title is string && data.title.size() <= 100
+        && data.memoryText is string && data.memoryText.size() <= 800
+        && data.meaningfulWord is string && data.meaningfulWord.size() <= 40
+        && data.contributorName is string && data.contributorName.size() <= 100
+        && data.isAnonymous is bool
+        && isSafeUrl(data.mediaUrl)
+        && data.textureTheme in ['ivory', 'cream', 'forest', 'earth', 'stone', 'charcoal']
+        && data.illustrationKey in ['none', 'leaf', 'horizon', 'wave', 'branch', 'compass', 'star']
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.isPrivate is bool
+        && data.consentGiven is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGardenPlant(data) {
+      return data.keys().hasAll([
+          'species', 'posX', 'posY', 'dedication', 'memoryText',
+          'contributorName', 'isAnonymous', 'photoUrl', 'plantingDate',
+          'status', 'isPrivate', 'consentGiven', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'species', 'posX', 'posY', 'dedication', 'memoryText',
+          'contributorName', 'isAnonymous', 'photoUrl', 'plantingDate',
+          'status', 'isPrivate', 'consentGiven', 'createdAt', 'updatedAt'
+        ])
+        && data.species in ['olive', 'cypress', 'oak', 'fern', 'wildflower', 'sage']
+        && data.posX is number && data.posX >= 4 && data.posX <= 96
+        && data.posY is number && data.posY >= 12 && data.posY <= 92
+        && data.dedication is string && data.dedication.size() >= 1 && data.dedication.size() <= 180
+        && data.memoryText is string && data.memoryText.size() <= 1600
+        && data.contributorName is string && data.contributorName.size() <= 100
+        && data.isAnonymous is bool
+        && isSafeUrl(data.photoUrl)
+        && data.plantingDate is string && data.plantingDate.size() <= 40
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.isPrivate is bool
+        && data.consentGiven is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGardenEvent(data) {
+      return data.keys().hasAll(['title', 'dateLabel', 'location', 'description', 'progressReport', 'photoUrl', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'dateLabel', 'location', 'description', 'progressReport', 'photoUrl', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.dateLabel is string && data.dateLabel.size() <= 60
+        && data.location is string && data.location.size() <= 160
+        && data.description is string && data.description.size() <= 2000
+        && data.progressReport is string && data.progressReport.size() <= 1200
+        && isSafeUrl(data.photoUrl)
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLegacyInitiative(data) {
+      return data.keys().hasAll([
+          'title', 'category', 'purpose', 'description', 'location',
+          'plannedDate', 'progressPercent', 'statusLabel', 'completedActivities',
+          'photoUrl', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'category', 'purpose', 'description', 'location',
+          'plannedDate', 'progressPercent', 'statusLabel', 'completedActivities',
+          'photoUrl', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.category is string && data.category.size() <= 60
+        && data.purpose is string && data.purpose.size() <= 300
+        && data.description is string && data.description.size() <= 2400
+        && data.location is string && data.location.size() <= 160
+        && data.plannedDate is string && data.plannedDate.size() <= 80
+        && data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100
+        && data.statusLabel is string && data.statusLabel.size() <= 60
+        && data.completedActivities is string && data.completedActivities.size() <= 1600
+        && isSafeUrl(data.photoUrl)
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVolunteerSubmission(data) {
+      return data.keys().hasAll(['initiativeId', 'submissionType', 'name', 'email', 'message', 'photoUrl', 'consentGiven', 'createdAt'])
+        && data.keys().hasOnly(['initiativeId', 'submissionType', 'name', 'email', 'message', 'photoUrl', 'consentGiven', 'createdAt'])
+        && data.initiativeId is string && data.initiativeId.size() <= 128
+        && data.submissionType in ['volunteer', 'interest', 'suggestion', 'completion']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() <= 200
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 2000
+        && isSafeUrl(data.photoUrl)
+        && data.consentGiven is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTableEntry(data) {
+      return data.keys().hasAll([
+          'category', 'title', 'body', 'contributorName', 'isAnonymous',
+          'status', 'isPrivate', 'consentGiven', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'category', 'title', 'body', 'contributorName', 'isAnonymous',
+          'status', 'isPrivate', 'consentGiven', 'createdAt', 'updatedAt'
+        ])
+        && data.category in ['funny', 'conversation', 'unforgettable', 'unsaid', 'appreciated', 'future']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 3000
+        && data.contributorName is string && data.contributorName.size() <= 100
+        && data.isAnonymous is bool
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.isPrivate is bool
+        && data.consentGiven is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConsentRecord(data) {
+      return data.keys().hasAll(['submissionType', 'submissionRefId', 'contributorLabel', 'consentStatement', 'isPrivate', 'createdAt'])
+        && data.keys().hasOnly(['submissionType', 'submissionRefId', 'contributorLabel', 'consentStatement', 'isPrivate', 'createdAt'])
+        && data.submissionType is string && data.submissionType.size() >= 1 && data.submissionType.size() <= 60
+        && isValidId(data.submissionRefId)
+        && data.contributorLabel is string && data.contributorLabel.size() <= 120
+        && data.consentStatement is string && data.consentStatement.size() >= 1 && data.consentStatement.size() <= 400
+        && data.isPrivate is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReflectionPassage(data) {
+      return data.keys().hasAll(['orderIndex', 'title', 'body', 'pauseNote', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orderIndex', 'title', 'body', 'pauseNote', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.orderIndex is number && data.orderIndex >= 0 && data.orderIndex <= 200
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 2400
+        && data.pauseNote is string && data.pauseNote.size() <= 240
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isAdmin() || (isVerified() && request.auth.uid == adminUid));
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid)
+        && isBootstrappedOwner()
+        && isValidAdminUser(incoming())
+        && incoming().uid == adminUid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(adminUid)
+        && isBootstrappedOwner()
+        && isValidAdminUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role']);
+      allow delete: if isValidId(adminUid) && isBootstrappedOwner() && adminUid != request.auth.uid;
+    }
+
+    match /siteConfig/{configId} {
+      allow get: if isValidId(configId) && (configId == 'main' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(configId)
+        && isAdmin()
+        && isValidSiteConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId)
+        && isAdmin()
+        && isValidSiteConfig(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'siteTitle', 'siteTagline', 'personFullName', 'lifeDatesLabel',
+          'portraitUrl', 'heroIntro', 'biography', 'interestsNote',
+          'centralPhilosophy', 'aboutPurpose', 'contributorsNote',
+          'closingMessage', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /museumRooms/{roomId} {
+      allow get: if isValidId(roomId) && (existing().isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isAdmin();
+      allow create: if isValidId(roomId)
+        && isAdmin()
+        && isValidMuseumRoom(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(roomId)
+        && isAdmin()
+        && isValidMuseumRoom(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['roomKey', 'title', 'subtitle', 'description', 'orderIndex', 'isPublic', 'updatedAt']);
+      allow delete: if isValidId(roomId) && isAdmin();
+    }
+
+    match /museumItems/{itemId} {
+      allow get: if isValidId(itemId) && (existing().isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isAdmin();
+      allow create: if isValidId(itemId)
+        && isAdmin()
+        && isValidMuseumItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId)
+        && isAdmin()
+        && isValidMuseumItem(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'roomId', 'kind', 'title', 'subtitle', 'description',
+          'category', 'dateLabel', 'mediaUrl', 'objectIcon',
+          'orderIndex', 'isPublic', 'updatedAt'
+        ]);
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    match /audioRecordings/{recordingId} {
+      allow get: if isValidId(recordingId) && ((existing().status == 'approved' && existing().isPrivate == false) || isAdmin());
+      allow list: if (resource.data.status == 'approved' && resource.data.isPrivate == false) || isAdmin();
+      allow create: if isValidId(recordingId)
+        && isValidAudioRecording(incoming())
+        && incoming().consentGiven == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().status == 'pending' || isAdmin());
+      allow update: if isValidId(recordingId)
+        && isAdmin()
+        && isValidAudioRecording(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'contributorName', 'isAnonymous', 'category',
+          'description', 'durationSeconds', 'audioUrl', 'relatedPhotoUrl',
+          'transcript', 'status', 'isPrivate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(recordingId) && isAdmin();
+    }
+
+    match /memories/{memoryId} {
+      allow get: if isValidId(memoryId) && ((existing().status == 'approved' && existing().isPrivate == false) || isAdmin());
+      allow list: if (resource.data.status == 'approved' && resource.data.isPrivate == false) || isAdmin();
+      allow create: if isValidId(memoryId)
+        && isValidMemoryEntry(incoming())
+        && incoming().consentGiven == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().status == 'pending' || isAdmin());
+      allow update: if isValidId(memoryId)
+        && isAdmin()
+        && isValidMemoryEntry(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'promptKey', 'format', 'title', 'body', 'contributorName',
+          'isAnonymous', 'category', 'mediaUrl', 'dateLabel',
+          'status', 'isPrivate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(memoryId) && isAdmin();
+    }
+
+    match /quiltTiles/{tileId} {
+      allow get: if isValidId(tileId) && ((existing().status == 'approved' && existing().isPrivate == false) || isAdmin());
+      allow list: if (resource.data.status == 'approved' && resource.data.isPrivate == false) || isAdmin();
+      allow create: if isValidId(tileId)
+        && isValidQuiltTile(incoming())
+        && incoming().consentGiven == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().status == 'pending' || isAdmin());
+      allow update: if isValidId(tileId)
+        && isAdmin()
+        && isValidQuiltTile(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'slotIndex', 'tileType', 'title', 'memoryText', 'meaningfulWord',
+          'contributorName', 'isAnonymous', 'mediaUrl', 'textureTheme',
+          'illustrationKey', 'status', 'isPrivate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(tileId) && isAdmin();
+    }
+
+    match /gardenPlants/{plantId} {
+      allow get: if isValidId(plantId) && ((existing().status == 'approved' && existing().isPrivate == false) || isAdmin());
+      allow list: if (resource.data.status == 'approved' && resource.data.isPrivate == false) || isAdmin();
+      allow create: if isValidId(plantId)
+        && isValidGardenPlant(incoming())
+        && incoming().consentGiven == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().status == 'pending' || isAdmin());
+      allow update: if isValidId(plantId)
+        && isAdmin()
+        && isValidGardenPlant(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'species', 'posX', 'posY', 'dedication', 'memoryText',
+          'contributorName', 'isAnonymous', 'photoUrl', 'plantingDate',
+          'status', 'isPrivate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(plantId) && isAdmin();
+    }
+
+    match /gardenEvents/{eventId} {
+      allow get: if isValidId(eventId) && (existing().isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isAdmin();
+      allow create: if isValidId(eventId)
+        && isAdmin()
+        && isValidGardenEvent(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(eventId)
+        && isAdmin()
+        && isValidGardenEvent(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'dateLabel', 'location', 'description', 'progressReport', 'photoUrl', 'isPublic', 'updatedAt']);
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    match /legacyInitiatives/{initiativeId} {
+      allow get: if isValidId(initiativeId) && (existing().isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isAdmin();
+      allow create: if isValidId(initiativeId)
+        && isAdmin()
+        && isValidLegacyInitiative(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(initiativeId)
+        && isAdmin()
+        && isValidLegacyInitiative(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'purpose', 'description', 'location',
+          'plannedDate', 'progressPercent', 'statusLabel', 'completedActivities',
+          'photoUrl', 'isPublic', 'updatedAt'
+        ]);
+      allow delete: if isValidId(initiativeId) && isAdmin();
+    }
+
+    // PII-isolated: public may submit, only verified admins may read or manage
+    match /volunteerSubmissions/{submissionId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(submissionId)
+        && isValidVolunteerSubmission(incoming())
+        && incoming().consentGiven == true
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(submissionId) && isAdmin();
+    }
+
+    match /tableEntries/{entryId} {
+      allow get: if isValidId(entryId) && ((existing().status == 'approved' && existing().isPrivate == false) || isAdmin());
+      allow list: if (resource.data.status == 'approved' && resource.data.isPrivate == false) || isAdmin();
+      allow create: if isValidId(entryId)
+        && isValidTableEntry(incoming())
+        && incoming().consentGiven == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().status == 'pending' || isAdmin());
+      allow update: if isValidId(entryId)
+        && isAdmin()
+        && isValidTableEntry(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'category', 'title', 'body', 'contributorName', 'isAnonymous',
+          'status', 'isPrivate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    // Admin-only read audit log for contributor consent
+    match /consentRecords/{recordId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(recordId)
+        && isValidConsentRecord(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(recordId) && isAdmin();
+    }
+
+    match /reflections/{reflectionId} {
+      allow get: if isValidId(reflectionId) && (existing().isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isAdmin();
+      allow create: if isValidId(reflectionId)
+        && isAdmin()
+        && isValidReflectionPassage(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reflectionId)
+        && isAdmin()
+        && isValidReflectionPassage(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['orderIndex', 'title', 'body', 'pauseNote', 'isPublic', 'updatedAt']);
+      allow delete: if isValidId(reflectionId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // A Life, Preserved — Extended Archive Validators & Rules
+    // -------------------------------------------------------------------------
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 120));
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll([
+          'platform', 'title', 'groupType', 'participants', 'sourceLabel',
+          'dateStart', 'dateEnd', 'description', 'messageCount', 'status',
+          'isPrivate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'platform', 'title', 'groupType', 'participants', 'sourceLabel',
+          'dateStart', 'dateEnd', 'description', 'messageCount', 'status',
+          'isPrivate', 'createdAt', 'updatedAt'
+        ])
+        && data.platform in ['messenger', 'whatsapp', 'viber', 'instagram', 'sms', 'other']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.groupType in ['private', 'group', 'school', 'college', 'personal', 'planning']
+        && isBoundedStringList(data.participants, 20)
+        && data.sourceLabel is string && data.sourceLabel.size() <= 160
+        && data.dateStart is string && data.dateStart.size() <= 60
+        && data.dateEnd is string && data.dateEnd.size() <= 60
+        && data.description is string && data.description.size() <= 1200
+        && data.messageCount is number && data.messageCount >= 0 && data.messageCount <= 50000
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.isPrivate is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll([
+          'senderName', 'text', 'timestampLabel', 'sortOrder',
+          'attachmentUrl', 'attachmentType', 'reactionLabel', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'senderName', 'text', 'timestampLabel', 'sortOrder',
+          'attachmentUrl', 'attachmentType', 'reactionLabel', 'createdAt'
+        ])
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120
+        && data.text is string && data.text.size() <= 4000
+        && data.timestampLabel is string && data.timestampLabel.size() <= 80
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100000
+        && isSafeUrl(data.attachmentUrl)
+        && data.attachmentType in ['none', 'image', 'video', 'audio', 'file', 'link']
+        && data.reactionLabel is string && data.reactionLabel.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSocialPost(data) {
+      return data.keys().hasAll([
+          'platform', 'title', 'originalUrl', 'publicationDate', 'datePrecision',
+          'caption', 'mediaUrl', 'commentsContext', 'sourceLabel', 'status',
+          'isPrivate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'platform', 'title', 'originalUrl', 'publicationDate', 'datePrecision',
+          'caption', 'mediaUrl', 'commentsContext', 'sourceLabel', 'status',
+          'isPrivate', 'createdAt', 'updatedAt'
+        ])
+        && data.platform in ['facebook', 'instagram', 'tiktok', 'youtube', 'other']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && isSafeUrl(data.originalUrl)
+        && data.publicationDate is string && data.publicationDate.size() <= 60
+        && data.datePrecision in ['exact', 'approximate', 'unknown']
+        && data.caption is string && data.caption.size() <= 3000
+        && isSafeUrl(data.mediaUrl)
+        && data.commentsContext is string && data.commentsContext.size() <= 2000
+        && data.sourceLabel is string && data.sourceLabel.size() <= 160
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.isPrivate is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedLink(data) {
+      return data.keys().hasAll([
+          'url', 'platform', 'title', 'previewUrl', 'sharedDate', 'datePrecision',
+          'sharedBy', 'conversationRef', 'description', 'availability', 'status',
+          'isPrivate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'url', 'platform', 'title', 'previewUrl', 'sharedDate', 'datePrecision',
+          'sharedBy', 'conversationRef', 'description', 'availability', 'status',
+          'isPrivate', 'createdAt', 'updatedAt'
+        ])
+        && isSafeUrl(data.url) && data.url.size() >= 8
+        && data.platform is string && data.platform.size() <= 80
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && isSafeUrl(data.previewUrl)
+        && data.sharedDate is string && data.sharedDate.size() <= 60
+        && data.datePrecision in ['exact', 'approximate', 'unknown']
+        && data.sharedBy is string && data.sharedBy.size() <= 100
+        && data.conversationRef is string && data.conversationRef.size() <= 160
+        && data.description is string && data.description.size() <= 1600
+        && data.availability in ['live', 'unavailable', 'archived_copy']
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.isPrivate is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMediaItem(data) {
+      return data.keys().hasAll([
+          'mediaType', 'album', 'source', 'title', 'caption', 'originalDate',
+          'datePrecision', 'locationName', 'peopleTags', 'mediaUrl',
+          'isFeatured', 'isSharedFromChat', 'status', 'isPrivate',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'mediaType', 'album', 'source', 'title', 'caption', 'originalDate',
+          'datePrecision', 'locationName', 'peopleTags', 'mediaUrl',
+          'isFeatured', 'isSharedFromChat', 'status', 'isPrivate',
+          'createdAt', 'updatedAt'
+        ])
+        && data.mediaType in ['photo', 'video']
+        && data.album is string && data.album.size() <= 80
+        && data.source is string && data.source.size() <= 120
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.caption is string && data.caption.size() <= 2000
+        && data.originalDate is string && data.originalDate.size() <= 60
+        && data.datePrecision in ['exact', 'approximate', 'unknown']
+        && data.locationName is string && data.locationName.size() <= 160
+        && isBoundedStringList(data.peopleTags, 12)
+        && isSafeUrl(data.mediaUrl)
+        && data.isFeatured is bool
+        && data.isSharedFromChat is bool
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.isPrivate is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavoriteItem(data) {
+      return data.keys().hasAll([
+          'kind', 'title', 'creator', 'sourceUrl', 'associatedMemory',
+          'reasonAdded', 'relatedMediaUrl', 'status', 'isPrivate',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'kind', 'title', 'creator', 'sourceUrl', 'associatedMemory',
+          'reasonAdded', 'relatedMediaUrl', 'status', 'isPrivate',
+          'createdAt', 'updatedAt'
+        ])
+        && data.kind in ['song', 'playlist', 'artist', 'movie', 'show', 'game', 'sport', 'other']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.creator is string && data.creator.size() <= 140
+        && isSafeUrl(data.sourceUrl)
+        && data.associatedMemory is string && data.associatedMemory.size() <= 1600
+        && data.reasonAdded is string && data.reasonAdded.size() <= 600
+        && isSafeUrl(data.relatedMediaUrl)
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.isPrivate is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlaceMemory(data) {
+      return data.keys().hasAll([
+          'name', 'lat', 'lng', 'visitDate', 'datePrecision', 'description',
+          'memoryNotes', 'photoUrl', 'mapsUrl', 'relatedPeople', 'status',
+          'isPrivate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'lat', 'lng', 'visitDate', 'datePrecision', 'description',
+          'memoryNotes', 'photoUrl', 'mapsUrl', 'relatedPeople', 'status',
+          'isPrivate', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.visitDate is string && data.visitDate.size() <= 60
+        && data.datePrecision in ['exact', 'approximate', 'unknown']
+        && data.description is string && data.description.size() <= 1600
+        && data.memoryNotes is string && data.memoryNotes.size() <= 1600
+        && isSafeUrl(data.photoUrl)
+        && isSafeUrl(data.mapsUrl)
+        && isBoundedStringList(data.relatedPeople, 12)
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.isPrivate is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPersonalDocument(data) {
+      return data.keys().hasAll([
+          'collectionType', 'title', 'description', 'originalDate',
+          'datePrecision', 'mediaUrl', 'relatedNote', 'status',
+          'isPrivate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'collectionType', 'title', 'description', 'originalDate',
+          'datePrecision', 'mediaUrl', 'relatedNote', 'status',
+          'isPrivate', 'createdAt', 'updatedAt'
+        ])
+        && data.collectionType in ['education', 'writing', 'achievement', 'travel', 'object']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.description is string && data.description.size() <= 2400
+        && data.originalDate is string && data.originalDate.size() <= 60
+        && data.datePrecision in ['exact', 'approximate', 'unknown']
+        && isSafeUrl(data.mediaUrl)
+        && data.relatedNote is string && data.relatedNote.size() <= 1200
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.isPrivate is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPersonProfile(data) {
+      return data.keys().hasAll([
+          'displayName', 'relationship', 'category', 'description',
+          'photoUrl', 'sharedMemoriesNote', 'consentRecorded', 'status',
+          'isPrivate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'displayName', 'relationship', 'category', 'description',
+          'photoUrl', 'sharedMemoriesNote', 'consentRecorded', 'status',
+          'isPrivate', 'createdAt', 'updatedAt'
+        ])
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.relationship is string && data.relationship.size() <= 120
+        && data.category in ['family', 'childhood', 'school', 'college', 'work', 'neighbour', 'other']
+        && data.description is string && data.description.size() <= 1600
+        && isSafeUrl(data.photoUrl)
+        && data.sharedMemoriesNote is string && data.sharedMemoriesNote.size() <= 1600
+        && data.consentRecorded is bool
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.isPrivate is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateArchiveRecord(data) {
+      return data.keys().hasAll(['sourceType', 'filename', 'platform', 'byteSize', 'recordCount', 'notes', 'createdAt'])
+        && data.keys().hasOnly(['sourceType', 'filename', 'platform', 'byteSize', 'recordCount', 'notes', 'createdAt'])
+        && data.sourceType is string && data.sourceType.size() >= 1 && data.sourceType.size() <= 80
+        && data.filename is string && data.filename.size() >= 1 && data.filename.size() <= 200
+        && data.platform is string && data.platform.size() <= 80
+        && data.byteSize is number && data.byteSize >= 0
+        && data.recordCount is number && data.recordCount >= 0
+        && data.notes is string && data.notes.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    function isParentConversationPublic(convId) {
+      let parent = get(/databases/$(database)/documents/conversations/$(convId)).data;
+      return parent.status == 'approved' && parent.isPrivate == false;
+    }
+
+    match /conversations/{convId} {
+      allow get: if isValidId(convId) && ((existing().status == 'approved' && existing().isPrivate == false) || isAdmin());
+      allow list: if (resource.data.status == 'approved' && resource.data.isPrivate == false) || isAdmin();
+      allow create: if isValidId(convId)
+        && isAdmin()
+        && isValidConversation(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(convId)
+        && isAdmin()
+        && isValidConversation(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'platform', 'title', 'groupType', 'participants', 'sourceLabel',
+          'dateStart', 'dateEnd', 'description', 'messageCount', 'status',
+          'isPrivate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(convId) && isAdmin();
+
+      match /messages/{msgId} {
+        allow get: if isValidId(convId) && isValidId(msgId) && (isParentConversationPublic(convId) || isAdmin());
+        allow list: if isValidId(convId) && (isParentConversationPublic(convId) || isAdmin());
+        allow create: if isValidId(convId)
+          && isValidId(msgId)
+          && isAdmin()
+          && isValidMessage(incoming())
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(convId)
+          && isValidId(msgId)
+          && isAdmin()
+          && isValidMessage(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'senderName', 'text', 'timestampLabel', 'sortOrder',
+            'attachmentUrl', 'attachmentType', 'reactionLabel'
+          ]);
+        allow delete: if isValidId(convId) && isValidId(msgId) && isAdmin();
+      }
+    }
+
+    match /socialPosts/{postId} {
+      allow get: if isValidId(postId) && ((existing().status == 'approved' && existing().isPrivate == false) || isAdmin());
+      allow list: if (resource.data.status == 'approved' && resource.data.isPrivate == false) || isAdmin();
+      allow create: if isValidId(postId)
+        && isAdmin()
+        && isValidSocialPost(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(postId)
+        && isAdmin()
+        && isValidSocialPost(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'platform', 'title', 'originalUrl', 'publicationDate', 'datePrecision',
+          'caption', 'mediaUrl', 'commentsContext', 'sourceLabel', 'status',
+          'isPrivate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(postId) && isAdmin();
+    }
+
+    match /sharedLinks/{linkId} {
+      allow get: if isValidId(linkId) && ((existing().status == 'approved' && existing().isPrivate == false) || isAdmin());
+      allow list: if (resource.data.status == 'approved' && resource.data.isPrivate == false) || isAdmin();
+      allow create: if isValidId(linkId)
+        && isAdmin()
+        && isValidSharedLink(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(linkId)
+        && isAdmin()
+        && isValidSharedLink(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'url', 'platform', 'title', 'previewUrl', 'sharedDate', 'datePrecision',
+          'sharedBy', 'conversationRef', 'description', 'availability', 'status',
+          'isPrivate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(linkId) && isAdmin();
+    }
+
+    match /mediaItems/{itemId} {
+      allow get: if isValidId(itemId) && ((existing().status == 'approved' && existing().isPrivate == false) || isAdmin());
+      allow list: if (resource.data.status == 'approved' && resource.data.isPrivate == false) || isAdmin();
+      allow create: if isValidId(itemId)
+        && isAdmin()
+        && isValidMediaItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId)
+        && isAdmin()
+        && isValidMediaItem(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'mediaType', 'album', 'source', 'title', 'caption', 'originalDate',
+          'datePrecision', 'locationName', 'peopleTags', 'mediaUrl',
+          'isFeatured', 'isSharedFromChat', 'status', 'isPrivate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    match /favorites/{favId} {
+      allow get: if isValidId(favId) && ((existing().status == 'approved' && existing().isPrivate == false) || isAdmin());
+      allow list: if (resource.data.status == 'approved' && resource.data.isPrivate == false) || isAdmin();
+      allow create: if isValidId(favId)
+        && isAdmin()
+        && isValidFavoriteItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(favId)
+        && isAdmin()
+        && isValidFavoriteItem(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'kind', 'title', 'creator', 'sourceUrl', 'associatedMemory',
+          'reasonAdded', 'relatedMediaUrl', 'status', 'isPrivate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(favId) && isAdmin();
+    }
+
+    match /places/{placeId} {
+      allow get: if isValidId(placeId) && ((existing().status == 'approved' && existing().isPrivate == false) || isAdmin());
+      allow list: if (resource.data.status == 'approved' && resource.data.isPrivate == false) || isAdmin();
+      allow create: if isValidId(placeId)
+        && isAdmin()
+        && isValidPlaceMemory(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(placeId)
+        && isAdmin()
+        && isValidPlaceMemory(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'lat', 'lng', 'visitDate', 'datePrecision', 'description',
+          'memoryNotes', 'photoUrl', 'mapsUrl', 'relatedPeople', 'status',
+          'isPrivate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(placeId) && isAdmin();
+    }
+
+    match /documents/{docId} {
+      allow get: if isValidId(docId) && ((existing().status == 'approved' && existing().isPrivate == false) || isAdmin());
+      allow list: if (resource.data.status == 'approved' && resource.data.isPrivate == false) || isAdmin();
+      allow create: if isValidId(docId)
+        && isAdmin()
+        && isValidPersonalDocument(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId)
+        && isAdmin()
+        && isValidPersonalDocument(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'collectionType', 'title', 'description', 'originalDate',
+          'datePrecision', 'mediaUrl', 'relatedNote', 'status',
+          'isPrivate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /people/{personId} {
+      allow get: if isValidId(personId) && ((existing().status == 'approved' && existing().isPrivate == false) || isAdmin());
+      allow list: if (resource.data.status == 'approved' && resource.data.isPrivate == false) || isAdmin();
+      allow create: if isValidId(personId)
+        && isAdmin()
+        && isValidPersonProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(personId)
+        && isAdmin()
+        && isValidPersonProfile(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'relationship', 'category', 'description',
+          'photoUrl', 'sharedMemoriesNote', 'consentRecorded', 'status',
+          'isPrivate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(personId) && isAdmin();
+    }
+
+    // Layer A: Original Private Archive (STRICTLY ADMIN ONLY — never public)
+    match /privateArchive/{recordId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(recordId)
+        && isAdmin()
+        && isValidPrivateArchiveRecord(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(recordId) && isAdmin();
+    }
+
+    // Free-tier Spark plan compressed image storage (referenced via fsmedia:<id>, never embedded in main list docs)
+    function isValidUploadedMedia(data) {
+      return data.keys().hasAll([
+          'mimeType', 'dataUrl', 'fileName', 'width', 'height', 'byteSize', 'isPublic', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'mimeType', 'dataUrl', 'fileName', 'width', 'height', 'byteSize', 'isPublic', 'createdAt'
+        ])
+        && data.mimeType in ['image/jpeg', 'image/webp', 'image/png']
+        && data.dataUrl is string
+        && data.dataUrl.size() >= 30
+        && data.dataUrl.size() <= 800000
+        && data.dataUrl.matches('^data:image/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$')
+        && data.fileName is string && data.fileName.size() <= 160
+        && data.width is number && data.width >= 1 && data.width <= 4096
+        && data.height is number && data.height >= 1 && data.height <= 4096
+        && data.byteSize is number && data.byteSize >= 1 && data.byteSize <= 800000
+        && data.isPublic is bool
+        && data.createdAt is timestamp;
+    }
+
+    match /uploadedMedia/{mediaId} {
+      allow get: if isValidId(mediaId) && (existing().isPublic == true || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(mediaId)
+        && isAdmin()
+        && isValidUploadedMedia(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(mediaId) && isAdmin();
+    }
+
+    // Administrator-curated Related Memory Connections
+    function isValidMemoryLink(data) {
+      return data.keys().hasAll(['sourceKey', 'targetKey', 'note', 'isPublic', 'createdAt'])
+        && data.keys().hasOnly(['sourceKey', 'targetKey', 'note', 'isPublic', 'createdAt'])
+        && data.sourceKey is string
+        && data.sourceKey.size() >= 3
+        && data.sourceKey.size() <= 160
+        && data.sourceKey.matches('^[a-z]+:[a-zA-Z0-9_-]+$')
+        && data.targetKey is string
+        && data.targetKey.size() >= 3
+        && data.targetKey.size() <= 160
+        && data.targetKey.matches('^[a-z]+:[a-zA-Z0-9_-]+$')
+        && data.sourceKey != data.targetKey
+        && data.note is string
+        && data.note.size() <= 300
+        && data.isPublic is bool
+        && data.createdAt is timestamp;
+    }
+
+    match /memoryLinks/{linkId} {
+      allow get: if isValidId(linkId) && (existing().isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isAdmin();
+      allow create: if isValidId(linkId)
+        && isAdmin()
+        && isValidMemoryLink(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(linkId)
+        && isAdmin()
+        && isValidMemoryLink(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().sourceKey == existing().sourceKey
+        && incoming().targetKey == existing().targetKey
+        && incoming().diff(existing()).affectedKeys().hasOnly(['note', 'isPublic']);
+      allow delete: if isValidId(linkId) && isAdmin();
+    }
+
+    // Administrator configuration for The Memory Companion AI guide
+    function isValidCompanionConfig(data) {
+      return data.keys().hasAll(['enabled', 'modelName', 'includedCategories', 'excludedKeys', 'updatedAt'])
+        && data.keys().hasOnly(['enabled', 'modelName', 'includedCategories', 'excludedKeys', 'updatedAt'])
+        && data.enabled is bool
+        && data.modelName is string
+        && data.modelName.size() >= 1
+        && data.modelName.size() <= 80
+        && data.modelName.matches('^[a-zA-Z0-9._-]+$')
+        && isBoundedStringList(data.includedCategories, 20)
+        && isBoundedStringList(data.excludedKeys, 200)
+        && data.updatedAt is timestamp;
+    }
+
+    match /companionConfig/{configId} {
+      allow get: if isValidId(configId) && (configId == 'main' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(configId)
+        && configId == 'main'
+        && isAdmin()
+        && isValidCompanionConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId)
+        && configId == 'main'
+        && isAdmin()
+        && isValidCompanionConfig(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'modelName', 'includedCategories', 'excludedKeys', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // A Life in Time — Purely Biographical Chapters, Events & Admin Notes
+    // -------------------------------------------------------------------------
+    function isValidHexAccent(color) {
+      return color is string
+        && (color == '' || color.matches('^#[0-9a-fA-F]{6}$'));
+    }
+
+    function isValidLifeDateString(value) {
+      return value is string
+        && value.size() <= 40
+        && (
+          value == ''
+          || value.matches('^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$')
+        );
+    }
+
+    function isValidLifeChapter(data) {
+      return data.keys().hasAll([
+          'title', 'subtitle', 'description', 'orderIndex',
+          'startYearHint', 'endYearHint', 'accentColor', 'isPublic',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'subtitle', 'description', 'orderIndex',
+          'startYearHint', 'endYearHint', 'accentColor', 'isPublic',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.subtitle is string && data.subtitle.size() <= 220
+        && data.description is string && data.description.size() <= 1200
+        && data.orderIndex is number && data.orderIndex >= 0 && data.orderIndex <= 500
+        && data.startYearHint is number && data.startYearHint >= 0 && data.startYearHint <= 2200
+        && data.endYearHint is number && data.endYearHint >= 0 && data.endYearHint <= 2200
+        && isValidHexAccent(data.accentColor)
+        && data.isPublic is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /lifeChapters/{chapterId} {
+      allow get: if isValidId(chapterId) && (existing().isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isAdmin();
+      allow create: if isValidId(chapterId)
+        && isAdmin()
+        && isValidLifeChapter(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(chapterId)
+        && isAdmin()
+        && isValidLifeChapter(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subtitle', 'description', 'orderIndex',
+          'startYearHint', 'endYearHint', 'accentColor', 'isPublic', 'updatedAt'
+        ]);
+      allow delete: if isValidId(chapterId) && isAdmin();
+    }
+
+    function isValidLifeEvent(data) {
+      return data.keys().hasAll([
+          'title', 'description', 'category', 'customCategoryLabel', 'accentColor',
+          'importance', 'dateStart', 'dateEnd', 'datePrecision', 'isDateApproximate',
+          'isOpenEnded', 'isLifePeriod', 'chapterId', 'location', 'sourceType',
+          'sourceDescription', 'verificationStatus', 'visibility', 'displayOrder',
+          'archiveLinkLabel', 'archiveLinkQuery', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'description', 'category', 'customCategoryLabel', 'accentColor',
+          'importance', 'dateStart', 'dateEnd', 'datePrecision', 'isDateApproximate',
+          'isOpenEnded', 'isLifePeriod', 'chapterId', 'location', 'sourceType',
+          'sourceDescription', 'verificationStatus', 'visibility', 'displayOrder',
+          'archiveLinkLabel', 'archiveLinkQuery', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.description is string && data.description.size() <= 4000
+        && data.category in [
+          'life_beginning', 'childhood', 'education', 'career', 'achievements',
+          'experiences', 'relationships', 'personal_milestone', 'other', 'end_of_life', 'custom'
+        ]
+        && data.customCategoryLabel is string && data.customCategoryLabel.size() <= 60
+        && isValidHexAccent(data.accentColor)
+        && data.importance in ['major', 'important', 'minor']
+        && isValidLifeDateString(data.dateStart)
+        && isValidLifeDateString(data.dateEnd)
+        && data.datePrecision in ['exact', 'month_year', 'year', 'approximate', 'range', 'unknown']
+        && data.isDateApproximate is bool
+        && data.isOpenEnded is bool
+        && data.isLifePeriod is bool
+        && data.chapterId is string && (data.chapterId == '' || isValidId(data.chapterId))
+        && data.location is string && data.location.size() <= 200
+        && data.sourceType in [
+          'family', 'personal_document', 'educational_record', 'official_record',
+          'friend_recollection', 'public_source', 'other'
+        ]
+        && data.sourceDescription is string && data.sourceDescription.size() <= 1000
+        && data.verificationStatus in ['verified', 'partially_verified', 'awaiting_verification']
+        && data.visibility in ['public', 'private', 'admin_only']
+        && data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 10000
+        && data.archiveLinkLabel is string && data.archiveLinkLabel.size() <= 120
+        && data.archiveLinkQuery is string && data.archiveLinkQuery.size() <= 120
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /lifeEvents/{eventId} {
+      allow get: if isValidId(eventId) && (existing().visibility == 'public' || isAdmin());
+      allow list: if resource.data.visibility == 'public' || isAdmin();
+      allow create: if isValidId(eventId)
+        && isAdmin()
+        && isValidLifeEvent(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(eventId)
+        && isAdmin()
+        && isValidLifeEvent(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'category', 'customCategoryLabel', 'accentColor',
+          'importance', 'dateStart', 'dateEnd', 'datePrecision', 'isDateApproximate',
+          'isOpenEnded', 'isLifePeriod', 'chapterId', 'location', 'sourceType',
+          'sourceDescription', 'verificationStatus', 'visibility', 'displayOrder',
+          'archiveLinkLabel', 'archiveLinkQuery', 'updatedAt'
+        ]);
+      allow delete: if isValidId(eventId) && isAdmin();
+
+      function isValidLifeEventAdminNote(data) {
+        return data.keys().hasAll(['note', 'updatedBy', 'updatedAt'])
+          && data.keys().hasOnly(['note', 'updatedBy', 'updatedAt'])
+          && data.note is string && data.note.size() <= 2000
+          && isValidId(data.updatedBy)
+          && data.updatedAt is timestamp;
+      }
+
+      match /adminMeta/{metaId} {
+        allow get: if isValidId(eventId) && isValidId(metaId) && metaId == 'notes' && isAdmin();
+        allow list: if isAdmin();
+        allow create, update: if isValidId(eventId)
+          && isValidId(metaId)
+          && metaId == 'notes'
+          && isAdmin()
+          && isValidLifeEventAdminNote(incoming())
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(eventId) && isValidId(metaId) && metaId == 'notes' && isAdmin();
+      }
+    }
+
+    function isValidLifeCategoryAppearance(data) {
+      return data.keys().hasAll(['categoriesJson', 'customCategoriesJson', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['categoriesJson', 'customCategoriesJson', 'updatedBy', 'updatedAt'])
+        && data.categoriesJson is string
+        && data.categoriesJson.size() >= 2
+        && data.categoriesJson.size() <= 12000
+        && data.customCategoriesJson is string
+        && data.customCategoriesJson.size() >= 2
+        && data.customCategoriesJson.size() <= 12000
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    match /lifeCategoryAppearance/{configId} {
+      allow get: if isValidId(configId) && (configId == 'main' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(configId)
+        && configId == 'main'
+        && isAdmin()
+        && isValidLifeCategoryAppearance(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId)
+        && configId == 'main'
+        && isAdmin()
+        && isValidLifeCategoryAppearance(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'categoriesJson', 'customCategoriesJson', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}
+
+
