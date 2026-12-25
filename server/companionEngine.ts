@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
 
 // -----------------------------------------------------------------------------
@@ -266,7 +267,9 @@ function recordPerf(entry: RequestTiming) {
 
 function readFirebaseConfig(): FirebaseAppletConfig {
   if (cachedFirebaseConfig) return cachedFirebaseConfig;
-  const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+  const cwdPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+  const modulePath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../firebase-applet-config.json');
+  const configPath = fs.existsSync(cwdPath) ? cwdPath : modulePath;
   const raw = JSON.parse(fs.readFileSync(configPath, 'utf-8')) as Partial<FirebaseAppletConfig>;
   if (!raw.projectId || !raw.apiKey || !raw.firestoreDatabaseId) {
     throw new Error('Firebase configuration is incomplete on the server.');
