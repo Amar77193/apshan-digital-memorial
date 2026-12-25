@@ -916,30 +916,30 @@ export function MediaLibrarySection({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.22 }}
-            className="fixed inset-0 z-50 bg-[#141412]/96 text-[#F5F1E9] flex flex-col backdrop-blur-sm"
+            className="fixed inset-0 h-dvh z-50 bg-[#141412]/96 text-[#F5F1E9] flex flex-col backdrop-blur-sm pb-safe"
           >
-            <div className="px-6 h-16 border-b border-[#2C2B27] flex items-center justify-between gap-4">
-              <div className="flex items-baseline gap-3 min-w-0">
+            <div className="px-3.5 sm:px-6 pt-safe min-h-[56px] border-b border-[#2C2B27] flex items-center justify-between gap-2 sm:gap-4 shrink-0">
+              <div className="flex items-baseline gap-2 sm:gap-3 min-w-0">
                 <span className="text-[11px] text-[#B8A98E] tabular-nums shrink-0">
                   {String((lightboxIdx ?? 0) + 1).padStart(2, '0')} / {String(displayed.length).padStart(2, '0')}
                 </span>
-                <span className="font-serif text-xl truncate">{active.title}</span>
+                <span className="font-serif text-lg sm:text-xl truncate">{active.title}</span>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setZoom((z) => Math.max(1, z - 0.35))}
                   aria-label="Zoom out"
-                  className="p-2 hover:bg-[#2A2925] cursor-pointer"
+                  className="min-w-[38px] min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
                 >
                   <Minus className="w-4 h-4" />
                 </button>
-                <span className="text-xs tabular-nums w-12 text-center">{Math.round(zoom * 100)}%</span>
+                <span className="hidden sm:inline-block text-xs tabular-nums w-12 text-center">{Math.round(zoom * 100)}%</span>
                 <button
                   type="button"
                   onClick={() => setZoom((z) => Math.min(3, z + 0.35))}
                   aria-label="Zoom in"
-                  className="p-2 hover:bg-[#2A2925] cursor-pointer"
+                  className="min-w-[38px] min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -947,7 +947,7 @@ export function MediaLibrarySection({
                   type="button"
                   onClick={() => setZoom(1)}
                   aria-label="Reset zoom"
-                  className="p-2 hover:bg-[#2A2925] cursor-pointer"
+                  className="min-w-[38px] min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
                 </button>
@@ -955,7 +955,7 @@ export function MediaLibrarySection({
                   type="button"
                   onClick={() => setLightboxIdx(null)}
                   aria-label="Close viewer"
-                  className="p-2 hover:bg-[#2A2925] ml-2 cursor-pointer"
+                  className="min-w-[42px] min-h-[42px] flex items-center justify-center hover:bg-[#2A2925] sm:ml-2 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1021,7 +1021,7 @@ export function MediaLibrarySection({
               </AnimatePresence>
             </div>
 
-            <div className="px-6 md:px-10 py-5 border-t border-[#2C2B27] bg-[#181816] space-y-2">
+            <div className="px-4 sm:px-6 md:px-10 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-[#2C2B27] bg-[#181816] space-y-2 shrink-0">
               <div className="text-xs text-[#C9BEA9] tabular-nums">
                 {active.album} · Source: {active.source || 'Archive'} · {active.originalDate || 'Date unknown'}
                 {active.locationName ? ` · ${active.locationName}` : ''}

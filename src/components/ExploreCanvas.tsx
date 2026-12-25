@@ -544,7 +544,7 @@ export function ExploreCanvas({
     <div
       ref={rootRef}
       className={`relative border overflow-hidden select-none ${surfaceBg} ${
-        isFullscreen ? 'fixed inset-0 z-50 h-screen w-screen border-0' : 'h-[72vh] min-h-[500px] max-h-[820px]'
+        isFullscreen ? 'fixed inset-0 z-50 h-dvh w-screen border-0' : 'h-[70dvh] min-h-[420px] max-h-[820px]'
       }`}
     >
       {/* Subtle Spatial Canvas Grid Background */}

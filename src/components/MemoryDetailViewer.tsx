@@ -643,7 +643,7 @@ export function MemoryDetailViewer({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-5xl max-h-[92vh] md:max-h-[90vh] overflow-hidden flex flex-col border ${
+        className={`w-full max-w-5xl max-h-[92dvh] md:max-h-[90dvh] overflow-hidden flex flex-col border pb-safe ${
           dark
             ? 'bg-[#171614] text-[#F5F2EC] border-[#302E29]'
             : 'bg-[#FFFFFF] text-[#252525] border-[#E4E0D8]'
@@ -651,7 +651,7 @@ export function MemoryDetailViewer({
       >
         {/* Top bar */}
         <div
-          className={`px-5 py-3.5 border-b flex items-center justify-between gap-4 shrink-0 ${
+          className={`px-4 sm:px-5 py-3 border-b flex items-center justify-between gap-3 shrink-0 ${
             dark ? 'border-[#2E2C27]' : 'border-[#E4E0D8]'
           }`}
         >
@@ -667,7 +667,7 @@ export function MemoryDetailViewer({
               <span className="opacity-70 whitespace-nowrap">(approx.)</span>
             )}
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {onHighlightRelated && (
               <button
                 type="button"
@@ -685,7 +685,7 @@ export function MemoryDetailViewer({
               type="button"
               onClick={onClose}
               aria-label="Close memory viewer"
-              className={`p-1.5 min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer ${
+              className={`min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] flex items-center justify-center cursor-pointer ${
                 dark ? 'hover:bg-[#2A2823]' : 'hover:bg-[#F1ECE3]'
               }`}
             >

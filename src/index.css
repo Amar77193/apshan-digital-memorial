@@ -22,18 +22,52 @@
     background-color: #F5F1E9;
     color: #232323;
     font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
-    overflow-x: hidden;
+    overflow-x: clip;
     background-color: #F5F1E9;
     color: #232323;
+    -webkit-tap-highlight-color: transparent;
   }
 
   h1, h2, h3, h4, .font-editorial {
     font-family: "Cormorant Garamond", Georgia, serif;
     text-wrap: balance;
   }
+
+  button, a, [role="button"] {
+    touch-action: manipulation;
+  }
+
+  /* Prevent iOS Safari forced auto-zoom when tapping form controls without disabling pinch-zoom */
+  @media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
+  }
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.px-safe {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+.touch-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 .tabular-nums {
@@ -43,6 +77,7 @@
 .editorial-prose {
   max-width: 66ch;
   line-height: 1.78;
+  overflow-wrap: break-word;
 }
 
 @media (prefers-reduced-motion: reduce) {

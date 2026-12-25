@@ -221,7 +221,7 @@ export function VisitorLogsTab() {
             No visitor logs recorded under this filter yet.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto touch-scroll">
             <table className="w-full text-xs">
               <thead className="bg-[#EFECE5] text-[#5C574F] text-left border-b border-[#D8D1C6]">
                 <tr>

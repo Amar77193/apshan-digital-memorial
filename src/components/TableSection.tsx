@@ -160,27 +160,32 @@ export function TableSection({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setSelectedCat(null)}
-            className="fixed inset-0 z-50 bg-[#181816]/65 backdrop-blur-[2px] flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-[#181816]/65 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-2 sm:p-4"
           >
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-2xl bg-[#F5F1E9] border border-[#D8D1C6] max-h-[92vh] overflow-y-auto"
+              className="w-full max-w-2xl bg-[#F5F1E9] border border-[#D8D1C6] max-h-[92dvh] overflow-y-auto touch-scroll pb-safe"
             >
-              <div className="px-6 md:px-8 py-5 border-b border-[#D8D1C6] flex items-start justify-between gap-4">
-                <div>
+              <div className="px-4 sm:px-6 md:px-8 py-4 sm:py-5 border-b border-[#D8D1C6] flex items-start justify-between gap-3">
+                <div className="min-w-0">
                   <p className="text-xs text-[#6E5B4A]">{activeCategoryMeta.objectLabel}</p>
-                  <h3 className="font-serif text-3xl mt-0.5">{activeCategoryMeta.label}</h3>
+                  <h3 className="font-serif text-2xl sm:text-3xl mt-0.5 leading-tight">{activeCategoryMeta.label}</h3>
                   <p className="text-xs text-[#5E584F] mt-1">{activeCategoryMeta.prompt}</p>
                 </div>
-                <button type="button" onClick={() => setSelectedCat(null)} className="p-2 hover:bg-[#E9E1D5] cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCat(null)}
+                  aria-label="Close table category"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
+                >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="p-6 md:p-8 space-y-8">
+              <div className="p-4 sm:p-6 md:p-8 space-y-8">
                 {categoryEntries.length > 0 && (
                   <div className="space-y-4">
                     <h4 className="text-xs uppercase tracking-[0.12em] text-[#6E5B4A]">

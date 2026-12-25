@@ -301,17 +301,17 @@ export function CompanionAdminTab() {
         {/* Excluded Specific Keys */}
         <div className="space-y-2">
           <div className="text-xs font-medium text-[#232323]">Exclude specific archive keys (optional)</div>
-          <div className="flex gap-2">
+          <div className="flex flex-col sm:flex-row gap-2">
             <input
               value={excludeInput}
               onChange={(e) => setExcludeInput(e.target.value)}
               placeholder="e.g. conversation:conv_123 or media:med_456"
-              className="flex-1 bg-[#FFFFFF] border border-[#D8D1C6] px-3 py-2 text-xs"
+              className="flex-1 min-w-0 bg-[#FFFFFF] border border-[#D8D1C6] px-3 py-2 text-xs"
             />
             <button
               type="button"
               onClick={handleAddExcluded}
-              className="px-4 py-2 border border-[#B8B3AA] text-xs hover:border-[#232323] cursor-pointer"
+              className="px-4 py-2 min-h-[40px] border border-[#B8B3AA] text-xs hover:border-[#232323] cursor-pointer whitespace-nowrap"
             >
               Add
             </button>

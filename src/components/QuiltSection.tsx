@@ -213,24 +213,24 @@ export function QuiltSection({ tiles }: QuiltSectionProps) {
         }`}
       >
         {/* Canvas Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 sm:gap-4">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.75, z - 0.15))}
               aria-label="Zoom out quilt"
-              className="p-2 border border-[#D8D1C6] bg-[#FAF7F2] hover:border-[#232323] cursor-pointer"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center border border-[#D8D1C6] bg-[#FAF7F2] hover:border-[#232323] cursor-pointer"
             >
               <Minus className="w-4 h-4" />
             </button>
-            <span className="text-xs tabular-nums w-12 text-center text-[#5E584F]">
+            <span className="text-xs tabular-nums w-11 text-center text-[#5E584F]">
               {Math.round(zoom * 100)}%
             </span>
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(2.1, z + 0.15))}
               aria-label="Zoom in quilt"
-              className="p-2 border border-[#D8D1C6] bg-[#FAF7F2] hover:border-[#232323] cursor-pointer"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center border border-[#D8D1C6] bg-[#FAF7F2] hover:border-[#232323] cursor-pointer"
             >
               <Plus className="w-4 h-4" />
             </button>
@@ -238,14 +238,14 @@ export function QuiltSection({ tiles }: QuiltSectionProps) {
               type="button"
               onClick={handleResetView}
               aria-label="Reset quilt view"
-              className="p-2 border border-[#D8D1C6] bg-[#FAF7F2] hover:border-[#232323] cursor-pointer"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center border border-[#D8D1C6] bg-[#FAF7F2] hover:border-[#232323] cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={handleToggleFullscreen}
-              className="inline-flex items-center gap-1.5 px-3 py-2 border border-[#D8D1C6] bg-[#FAF7F2] text-xs hover:border-[#232323] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 min-h-[40px] border border-[#D8D1C6] bg-[#FAF7F2] text-xs hover:border-[#232323] cursor-pointer"
             >
               {fullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
               <span>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</span>
@@ -255,7 +255,7 @@ export function QuiltSection({ tiles }: QuiltSectionProps) {
             value={contributorFilter}
             onChange={(e) => setContributorFilter(e.target.value)}
             placeholder="Highlight contributor..."
-            className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs text-[#232323] w-56"
+            className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs text-[#232323] w-full sm:w-56"
           />
         </div>
 
@@ -280,7 +280,7 @@ export function QuiltSection({ tiles }: QuiltSectionProps) {
               transformOrigin: 'center center',
               transition: dragging ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
             }}
-            className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-2.5 sm:gap-3 max-w-[1120px] mx-auto"
+            className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-8 gap-2 sm:gap-3 max-w-[1120px] mx-auto"
           >
             {Array.from({ length: TOTAL_SLOTS }).map((_, idx) => {
               const tile = tilesBySlot.get(idx);
@@ -353,18 +353,18 @@ export function QuiltSection({ tiles }: QuiltSectionProps) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setComposerSlot(null)}
-            className="fixed inset-0 z-50 bg-[#181816]/65 backdrop-blur-[2px] flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-[#181816]/65 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-2 sm:p-4"
           >
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-2xl bg-[#F5F1E9] border border-[#D8D1C6] max-h-[92vh] overflow-y-auto"
+              className="w-full max-w-2xl bg-[#F5F1E9] border border-[#D8D1C6] max-h-[92dvh] overflow-y-auto touch-scroll pb-safe"
             >
-              <div className="px-6 py-5 border-b border-[#D8D1C6] flex items-center justify-between">
-                <div>
-                  <h2 className="font-serif text-3xl">Compose patch #{composerSlot + 1}</h2>
+              <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-[#D8D1C6] flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="font-serif text-2xl sm:text-3xl leading-tight">Compose patch #{composerSlot + 1}</h2>
                   <p className="text-xs text-[#635D54] mt-0.5">
                     Joins the collective quilt once approved by the curator.
                   </p>
@@ -372,13 +372,14 @@ export function QuiltSection({ tiles }: QuiltSectionProps) {
                 <button
                   type="button"
                   onClick={() => setComposerSlot(null)}
-                  className="p-2 hover:bg-[#E9E1D5] cursor-pointer"
+                  aria-label="Close patch composer"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <form onSubmit={handleSubmit} className="p-6 space-y-5">
+              <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5">
                 {/* Live Patch Preview */}
                 <div className="flex flex-col sm:flex-row items-center gap-6 p-4 border border-[#E4DDD1] bg-[#FAF7F2]">
                   <div
@@ -543,25 +544,30 @@ export function QuiltSection({ tiles }: QuiltSectionProps) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setSelectedTile(null)}
-            className="fixed inset-0 z-50 bg-[#181816]/70 backdrop-blur-[2px] flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-[#181816]/70 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-3 sm:p-4"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.96 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg bg-[#F5F1E9] border border-[#D8D1C6] p-7 space-y-5"
+              className="w-full max-w-lg bg-[#F5F1E9] border border-[#D8D1C6] p-5 sm:p-7 space-y-5 max-h-[90dvh] overflow-y-auto touch-scroll pb-[max(1.25rem,env(safe-area-inset-bottom))]"
             >
-              <div className="flex items-start justify-between gap-4">
-                <div>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
                   <p className="text-xs text-[#6E5B4A] tabular-nums">
                     Patch #{selectedTile.slotIndex + 1} · {formatTimestamp(selectedTile.createdAt)}
                   </p>
-                  <h3 className="font-serif text-3xl mt-1">
+                  <h3 className="font-serif text-2xl sm:text-3xl mt-1 break-words">
                     {selectedTile.title || selectedTile.meaningfulWord || 'Shared patch'}
                   </h3>
                 </div>
-                <button type="button" onClick={() => setSelectedTile(null)} className="p-2 hover:bg-[#E9E1D5] cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => setSelectedTile(null)}
+                  aria-label="Close patch viewer"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
+                >
                   <X className="w-5 h-5" />
                 </button>
               </div>

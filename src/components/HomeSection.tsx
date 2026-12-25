@@ -465,18 +465,18 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
       {/* Opening Editorial Hero — Layered Archive Photo Collage */}
       <section
         ref={heroRef}
-        className="paper-grain relative max-w-[1320px] mx-auto px-5 md:px-10 pt-8 pb-16 md:pt-14 md:pb-24"
+        className="paper-grain relative max-w-[1320px] mx-auto px-4 sm:px-5 md:px-10 pt-6 sm:pt-8 pb-14 md:pt-14 md:pb-24 overflow-x-clip"
       >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 xl:gap-14 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-10 xl:gap-14 items-center">
           {/* Left Editorial Spine */}
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.72, ease: [0.16, 1, 0.3, 1] }}
-            className="lg:col-span-5 flex flex-col justify-between space-y-9"
+            className="lg:col-span-5 flex flex-col justify-between space-y-7 sm:space-y-9 min-w-0"
           >
-            <div className="space-y-6">
-              <div className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+            <div className="space-y-5 sm:space-y-6">
+              <div className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase break-words">
                 {config.personFullName}
                 {config.lifeDatesLabel && (
                   <>
@@ -486,11 +486,11 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
                 )}
               </div>
 
-              <div className="space-y-4">
-                <h1 className="font-serif text-[clamp(2.9rem,5.2vw,4.75rem)] leading-[0.99] tracking-[-0.025em] text-[#232323] text-balance">
+              <div className="space-y-3.5 sm:space-y-4">
+                <h1 className="font-serif text-[clamp(2.25rem,8.8vw,4.75rem)] leading-[1.01] tracking-[-0.025em] text-[#232323] text-balance">
                   A LIFE, PRESERVED
                 </h1>
-                <p className="font-serif italic text-xl md:text-[26px] text-[#685545] leading-[1.3] max-w-[34ch]">
+                <p className="font-serif italic text-[1.2rem] sm:text-xl md:text-[26px] text-[#685545] leading-[1.32] max-w-[34ch]">
                   A collection of moments, conversations, experiences and memories.
                 </p>
               </div>
@@ -501,11 +501,11 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
             </div>
 
             <div className="space-y-6">
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => onNavigate('wall')}
-                  className="inline-flex items-center gap-2.5 px-6 py-3.5 bg-[#232323] text-[#F5F1E9] text-sm font-medium hover:bg-[#445648] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2.5 px-6 min-h-[46px] py-3.5 bg-[#232323] text-[#F5F1E9] text-sm font-medium hover:bg-[#445648] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Compass className="w-4 h-4" strokeWidth={1.5} />
                   <span>Explore Memory Wall</span>
@@ -513,7 +513,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
                 <button
                   type="button"
                   onClick={onOpenContribute}
-                  className="px-5 py-3.5 border border-[#B8B3AA] bg-[#FAF7F2]/60 text-[#232323] text-sm hover:border-[#232323] hover:bg-[#EDE6D9] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-5 min-h-[46px] py-3.5 border border-[#B8B3AA] bg-[#FAF7F2]/60 text-[#232323] text-sm hover:border-[#232323] hover:bg-[#EDE6D9] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Share a memory
                 </button>
@@ -645,8 +645,8 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
             </motion.div>
 
             {/* Mobile Physical Chain Stack */}
-            <div className="sm:hidden relative pb-8 pr-6">
-              <div className="relative w-full aspect-[4/4.6]">
+            <div className="sm:hidden relative pb-8 pr-6 overflow-x-clip">
+              <div className="relative w-full aspect-[4/4.3]">
                 <AnimatePresence initial={false} custom={lastStep}>
                   {chainItems.map(({ item, slot, deckPos }) => {
                     const target = MOBILE_SLOTS[slot] || MOBILE_SLOTS[2];
@@ -763,16 +763,16 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
       </section>
 
       {/* Central Philosophy Band */}
-      <section className="border-y border-[#D8D1C6] bg-[#EDE6DA] py-14 md:py-20">
-        <div className="max-w-3xl mx-auto px-5 md:px-10 text-center space-y-5">
-          <p className="font-serif italic text-2xl md:text-[30px] leading-[1.35] text-[#232323]">
+      <section className="border-y border-[#D8D1C6] bg-[#EDE6DA] py-12 md:py-20">
+        <div className="max-w-3xl mx-auto px-4 sm:px-5 md:px-10 text-center space-y-5">
+          <p className="font-serif italic text-[1.35rem] sm:text-2xl md:text-[30px] leading-[1.38] text-[#232323]">
             “{config.centralPhilosophy}”
           </p>
-          <div className="flex items-center justify-center gap-3 text-xs text-[#6E5B4A]">
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs text-[#6E5B4A]">
             <button
               type="button"
               onClick={() => onNavigate('reflection')}
-              className="underline underline-offset-4 decoration-[#B8B3AA] hover:text-[#232323] transition-colors cursor-pointer"
+              className="py-1 underline underline-offset-4 decoration-[#B8B3AA] hover:text-[#232323] transition-colors cursor-pointer"
             >
               Read reflections on human life
             </button>
@@ -780,7 +780,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
             <button
               type="button"
               onClick={() => onNavigate('remembered')}
-              className="underline underline-offset-4 decoration-[#B8B3AA] hover:text-[#232323] transition-colors cursor-pointer"
+              className="py-1 underline underline-offset-4 decoration-[#B8B3AA] hover:text-[#232323] transition-colors cursor-pointer"
             >
               A life remembered
             </button>
@@ -789,7 +789,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
       </section>
 
       {/* 11 Archive Categories Library — Sequential FIFO / LIFO Chain */}
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-16 md:py-24">
+      <section className="max-w-[1320px] mx-auto px-4 sm:px-5 md:px-10 py-14 md:py-24 overflow-x-clip">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-8 border-b border-[#D8D1C6]">
           <div className="space-y-2">
             <p className="text-xs text-[#6E5B4A] tracking-[0.12em] uppercase">
@@ -1000,8 +1000,8 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
           </div>
 
           {/* Mobile Compact Chain */}
-          <div className="md:hidden relative pb-10 pr-5">
-            <div className="relative w-full min-h-[420px]">
+          <div className="md:hidden relative pb-10 pr-5 overflow-x-clip">
+            <div className="relative w-full min-h-[410px]">
               <AnimatePresence initial={false} custom={catLastStep}>
                 {catChainItems.slice(0, 3).map(({ cat, slot }) => {
                   const target = CAT_MOBILE_SLOTS[slot] || CAT_MOBILE_SLOTS[2];

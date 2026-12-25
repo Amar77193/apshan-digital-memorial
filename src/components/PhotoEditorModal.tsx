@@ -267,25 +267,25 @@ export function PhotoEditorModal({
 
   return (
     <div
-      className="fixed inset-0 z-[70] bg-[#141412]/95 text-[#F5F1E9] flex flex-col"
+      className="fixed inset-0 h-dvh z-[70] bg-[#141412]/95 text-[#F5F1E9] flex flex-col"
       role="dialog"
       aria-modal="true"
       aria-label="Edit photograph"
     >
       {/* Top Bar */}
-      <div className="px-5 md:px-8 h-16 border-b border-[#2F2D27] flex items-center justify-between gap-4 shrink-0">
-        <div>
-          <h2 className="font-serif text-xl md:text-2xl leading-none">Edit photograph</h2>
-          <p className="text-[11px] text-[#9E9587] mt-1">
+      <div className="px-3.5 sm:px-5 md:px-8 pt-safe min-h-[56px] border-b border-[#2F2D27] flex items-center justify-between gap-2 sm:gap-4 shrink-0">
+        <div className="min-w-0">
+          <h2 className="font-serif text-lg sm:text-xl md:text-2xl leading-none truncate">Edit photograph</h2>
+          <p className="hidden sm:block text-[11px] text-[#9E9587] mt-1">
             Crop, rotate, adjust tone, and save as a new archive copy.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             disabled={saving}
             onClick={() => setState(DEFAULT_STATE)}
-            className="px-3 py-1.5 text-xs border border-[#444038] text-[#D7CFC1] hover:border-[#C9BEA9] cursor-pointer disabled:opacity-50"
+            className="px-2.5 sm:px-3 min-h-[38px] text-xs border border-[#444038] text-[#D7CFC1] hover:border-[#C9BEA9] cursor-pointer disabled:opacity-50"
           >
             Reset
           </button>
@@ -293,17 +293,17 @@ export function PhotoEditorModal({
             type="button"
             disabled={saving || !img || Boolean(loadError)}
             onClick={handleSave}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium bg-[#617565] text-[#F5F1E9] hover:bg-[#516354] cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 sm:px-4 min-h-[38px] text-xs font-medium bg-[#617565] text-[#F5F1E9] hover:bg-[#516354] cursor-pointer disabled:opacity-50 whitespace-nowrap"
           >
             {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            {saving ? 'Saving...' : 'Save edited photo'}
+            <span>{saving ? 'Saving...' : 'Save copy'}</span>
           </button>
           <button
             type="button"
             disabled={saving}
             onClick={onClose}
             aria-label="Close editor"
-            className="p-2 text-[#B8B3AA] hover:text-[#F5F1E9] hover:bg-[#262520] cursor-pointer"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#B8B3AA] hover:text-[#F5F1E9] hover:bg-[#262520] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -350,7 +350,7 @@ export function PhotoEditorModal({
         </div>
 
         {/* Controls Sidebar */}
-        <aside className="w-full lg:w-[320px] shrink-0 border-t lg:border-t-0 lg:border-l border-[#2F2D27] bg-[#181816] p-5 space-y-6 lg:overflow-y-auto">
+        <aside className="w-full lg:w-[320px] shrink-0 border-t lg:border-t-0 lg:border-l border-[#2F2D27] bg-[#181816] px-4 sm:px-5 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-6 lg:overflow-y-auto touch-scroll">
           {/* Transform */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
@@ -360,7 +360,7 @@ export function PhotoEditorModal({
               <button
                 type="button"
                 onClick={() => setShowGrid((v) => !v)}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] border cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] border cursor-pointer ${
                   showGrid
                     ? 'border-[#C9BEA9] text-[#F5F1E9]'
                     : 'border-[#3E3C35] text-[#9E9587]'
@@ -369,7 +369,7 @@ export function PhotoEditorModal({
                 <Grid className="w-3 h-3" /> Grid
               </button>
             </div>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
                 type="button"
                 onClick={() => update('rotation', (state.rotation + 270) % 360)}
@@ -474,7 +474,7 @@ export function PhotoEditorModal({
             <h3 className="text-[11px] uppercase tracking-[0.14em] text-[#A89F90]">
               Tone & Finish
             </h3>
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               {(
                 [
                   { id: 'natural', label: 'Natural' },

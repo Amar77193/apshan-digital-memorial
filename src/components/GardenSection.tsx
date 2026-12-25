@@ -274,27 +274,32 @@ export function GardenSection({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setPlantingOpen(false)}
-            className="fixed inset-0 z-50 bg-[#181816]/65 backdrop-blur-[2px] flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-[#181816]/65 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-2 sm:p-4"
           >
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xl bg-[#F5F1E9] border border-[#D8D1C6] max-h-[92vh] overflow-y-auto"
+              className="w-full max-w-xl bg-[#F5F1E9] border border-[#D8D1C6] max-h-[92dvh] overflow-y-auto touch-scroll pb-safe"
             >
-              <div className="px-6 py-5 border-b border-[#D8D1C6] flex items-center justify-between">
-                <div>
-                  <h2 className="font-serif text-3xl">Dedicate a plant or tree</h2>
+              <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-[#D8D1C6] flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="font-serif text-2xl sm:text-3xl leading-tight">Dedicate a plant or tree</h2>
                   <p className="text-xs text-[#635D54] tabular-nums mt-0.5">
                     Selected placement: {posX}% across, {posY}% down
                   </p>
                 </div>
-                <button type="button" onClick={() => setPlantingOpen(false)} className="p-2 hover:bg-[#E9E1D5] cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => setPlantingOpen(false)}
+                  aria-label="Close dedication form"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
+                >
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <form onSubmit={handleSubmit} className="p-6 space-y-4">
+              <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4">
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {(Object.entries(SPECIES_LABELS) as [GardenSpecies, string][]).map(([key, label]) => (
                     <button
@@ -403,26 +408,31 @@ export function GardenSection({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setSelectedPlant(null)}
-            className="fixed inset-0 z-50 bg-[#181816]/65 backdrop-blur-[2px] flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-[#181816]/65 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-3 sm:p-4"
           >
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg bg-[#F5F1E9] border border-[#D8D1C6] p-7 space-y-4"
+              className="w-full max-w-lg bg-[#F5F1E9] border border-[#D8D1C6] p-5 sm:p-7 space-y-4 max-h-[90dvh] overflow-y-auto touch-scroll pb-[max(1.25rem,env(safe-area-inset-bottom))]"
             >
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex items-center gap-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                   <BotanicalGlyph species={selectedPlant.species} bloomStage={bloomStage} />
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-xs text-[#6E5B4A] tabular-nums">
                       {SPECIES_LABELS[selectedPlant.species]} · {selectedPlant.plantingDate}
                     </p>
-                    <h3 className="font-serif text-2xl">{selectedPlant.dedication}</h3>
+                    <h3 className="font-serif text-xl sm:text-2xl break-words">{selectedPlant.dedication}</h3>
                   </div>
                 </div>
-                <button type="button" onClick={() => setSelectedPlant(null)} className="p-2 hover:bg-[#E9E1D5] cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => setSelectedPlant(null)}
+                  aria-label="Close plant dedication"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
+                >
                   <X className="w-5 h-5" />
                 </button>
               </div>

@@ -577,7 +577,7 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
                     </button>
                   )}
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="text-xs text-[#5E584F] space-y-1">
                     <span>Room</span>
                     <select value={newItem.roomId} onChange={(e) => setNewItem({ ...newItem, roomId: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-2.5 py-2 text-xs">
@@ -597,7 +597,7 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
                 </div>
                 <input required placeholder="Title *" value={newItem.title} onChange={(e) => setNewItem({ ...newItem, title: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm" />
                 <input placeholder="Subtitle (optional)" value={newItem.subtitle} onChange={(e) => setNewItem({ ...newItem, subtitle: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm" />
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <input placeholder="Category (e.g. Family)" value={newItem.category} onChange={(e) => setNewItem({ ...newItem, category: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs" />
                   <input placeholder="Date label" value={newItem.dateLabel} onChange={(e) => setNewItem({ ...newItem, dateLabel: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs" />
                 </div>
@@ -895,7 +895,7 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
               </div>
               <input placeholder="Purpose statement" value={newInitiative.purpose} onChange={(e) => setNewInitiative({ ...newInitiative, purpose: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs" />
               <textarea required rows={3} placeholder="Description *" value={newInitiative.description} onChange={(e) => setNewInitiative({ ...newInitiative, description: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm" />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input type="number" min={0} max={100} placeholder="Progress %" value={newInitiative.progressPercent} onChange={(e) => setNewInitiative({ ...newInitiative, progressPercent: Number(e.target.value) })} className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs tabular-nums" />
                 <input placeholder="Status label" value={newInitiative.statusLabel} onChange={(e) => setNewInitiative({ ...newInitiative, statusLabel: e.target.value })} className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs" />
               </div>
@@ -959,9 +959,9 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
               className="border border-[#D8D1C6] bg-[#FAF7F2] p-6 space-y-3 max-w-3xl"
             >
               <h2 className="font-serif text-2xl">Add reflection passage</h2>
-              <div className="grid grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <input type="number" min={0} value={newReflection.orderIndex} onChange={(e) => setNewReflection({ ...newReflection, orderIndex: Number(e.target.value) })} className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs tabular-nums" />
-                <input required placeholder="Title *" value={newReflection.title} onChange={(e) => setNewReflection({ ...newReflection, title: e.target.value })} className="col-span-3 bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm" />
+                <input required placeholder="Title *" value={newReflection.title} onChange={(e) => setNewReflection({ ...newReflection, title: e.target.value })} className="sm:col-span-3 bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm" />
               </div>
               <textarea required rows={4} placeholder="Passage text *" value={newReflection.body} onChange={(e) => setNewReflection({ ...newReflection, body: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm" />
               <input placeholder="Pause note (optional italic line)" value={newReflection.pauseNote} onChange={(e) => setNewReflection({ ...newReflection, pauseNote: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs" />

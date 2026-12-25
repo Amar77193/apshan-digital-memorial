@@ -32,8 +32,8 @@ export interface GpsReading {
 }
 
 const SESSION_KEY = 'memorial_visitor_session_id';
-const LOGGED_KEY = 'memorial_visitor_logged_v1';
-const PROMPT_DECIDED_KEY = 'memorial_gps_prompt_decided_v1';
+const LOGGED_KEY = 'memorial_visitor_logged_v2';
+const PROMPT_DECIDED_KEY = 'memorial_gps_prompt_decided_v2';
 
 function clampNumber(value: unknown, min: number, max: number, fallback = 0): number {
   const n = typeof value === 'number' && Number.isFinite(value) ? value : fallback;
@@ -234,8 +234,9 @@ export async function recordVisitorLog(input: {
 
     await addDoc(collection(db, 'visitorLogs'), payload);
     return true;
-  } catch {
+  } catch (err) {
     // Non-fatal: logging must never block visitors from reading the memorial
+    console.warn('Visitor log save failed:', err instanceof Error ? err.message : String(err));
     return false;
   }
 }

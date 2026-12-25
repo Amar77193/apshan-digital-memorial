@@ -697,7 +697,7 @@ export function LifeInTimeSection({
       {/* ===================================================================== */}
       <header
         ref={openingRef}
-        className="relative max-w-4xl mx-auto px-4 sm:px-8 pt-24 sm:pt-32 pb-6 sm:pb-8 text-center"
+        className="relative max-w-4xl mx-auto px-4 sm:px-8 pt-10 sm:pt-20 md:pt-28 pb-6 sm:pb-8 text-center"
       >
         <motion.div
           initial={shouldReduceMotion ? undefined : { opacity: 0, y: -10 }}
@@ -755,7 +755,7 @@ export function LifeInTimeSection({
 
                   {headerColorOpen && (
                     <div
-                      className="absolute right-0 mt-2 w-72 bg-[#FAF7F2] border border-[#D8D1C6] rounded-[6px] shadow-xl p-4 text-left z-40"
+                      className="absolute right-0 mt-2 w-[min(18rem,calc(100vw-2.5rem))] bg-[#FAF7F2] border border-[#D8D1C6] rounded-[6px] shadow-xl p-4 text-left z-40"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div className="flex items-center justify-between gap-2 mb-2.5">
@@ -883,7 +883,7 @@ export function LifeInTimeSection({
                 Biographical Exhibition
               </p>
               <h1
-                className="font-serif text-5xl sm:text-6xl md:text-[4.75rem] font-normal tracking-[0.04em] leading-[1.04]"
+                className="font-serif text-[2.45rem] sm:text-6xl md:text-[4.75rem] font-normal tracking-[0.04em] leading-[1.04]"
                 style={{ color: headerBox.titleColor }}
               >
                 A LIFE IN TIME
@@ -998,7 +998,7 @@ export function LifeInTimeSection({
       {/* ===================================================================== */}
       <nav
         aria-label="Timeline navigation and filters"
-        className="sticky top-[68px] z-30 border-y border-[#DDD5C8] bg-[#F5F1E9]/94 backdrop-blur-md"
+        className="sticky top-14 md:top-16 z-30 border-y border-[#DDD5C8] bg-[#F5F1E9]/94 backdrop-blur-md"
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
           {/* Left: Chronological Jumps */}
@@ -2518,36 +2518,36 @@ export function LifeInTimeSection({
               role="dialog"
               aria-modal="true"
               aria-label={selectedEvent.title}
-              className="w-full sm:max-w-xl h-full bg-[#FAF7F2] border-l border-[#D8D1C6] shadow-2xl overflow-y-auto flex flex-col"
+              className="w-full sm:max-w-xl h-dvh bg-[#FAF7F2] border-l border-[#D8D1C6] shadow-2xl overflow-y-auto touch-scroll flex flex-col pb-safe"
             >
               {/* Drawer Header Bar */}
               {(() => {
                 const selectedMeta = getCategoryMeta(selectedEvent, appearance);
                 return (
                   <div
-                    className="sticky top-0 z-10 flex items-center justify-between gap-3 px-6 sm:px-8 py-4 bg-[#F5F1E9]/95 backdrop-blur-sm border-b border-[#E3DBD0]"
+                    className="sticky top-0 z-10 flex items-center justify-between gap-2 sm:gap-3 px-4 sm:px-8 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3.5 bg-[#F5F1E9]/95 backdrop-blur-sm border-b border-[#E3DBD0]"
                     style={{ borderTop: `3px solid ${selectedMeta.color}` }}
                   >
                     <span
-                      className="inline-flex items-center gap-1.5 text-xs font-medium"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium min-w-0 truncate"
                       style={{ color: selectedMeta.color }}
                     >
                       <LifeEventIcon
                         category={selectedEvent.category}
                         title={selectedEvent.title}
                         iconKey={selectedMeta.icon}
-                        className="w-3.5 h-3.5"
+                        className="w-3.5 h-3.5 shrink-0"
                       />
-                      {selectedMeta.label}
+                      <span className="truncate">{selectedMeta.label}</span>
                     </span>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
                     disabled={selectedDrawerIndex <= 0}
                     onClick={() => navigateDrawer(-1)}
                     aria-label="Previous event"
-                    className="p-2 text-[#5C554C] hover:text-[#232323] hover:bg-[#EAE3D8] rounded-[4px] disabled:opacity-30 cursor-pointer"
+                    className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#5C554C] hover:text-[#232323] hover:bg-[#EAE3D8] rounded-[4px] disabled:opacity-30 cursor-pointer"
                   >
                     <ArrowLeft className="w-4 h-4" />
                   </button>
@@ -2559,7 +2559,7 @@ export function LifeInTimeSection({
                     }
                     onClick={() => navigateDrawer(1)}
                     aria-label="Next event"
-                    className="p-2 text-[#5C554C] hover:text-[#232323] hover:bg-[#EAE3D8] rounded-[4px] disabled:opacity-30 cursor-pointer"
+                    className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#5C554C] hover:text-[#232323] hover:bg-[#EAE3D8] rounded-[4px] disabled:opacity-30 cursor-pointer"
                   >
                     <ArrowRight className="w-4 h-4" />
                   </button>
@@ -2567,7 +2567,7 @@ export function LifeInTimeSection({
                     type="button"
                     onClick={() => setSelectedEvent(null)}
                     aria-label="Close event details"
-                    className="p-2 text-[#6B645B] hover:text-[#232323] hover:bg-[#EAE3D8] rounded-[4px] transition-colors cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#6B645B] hover:text-[#232323] hover:bg-[#EAE3D8] rounded-[4px] transition-colors cursor-pointer"
                   >
                     <X className="w-5 h-5" />
                   </button>

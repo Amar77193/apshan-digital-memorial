@@ -146,8 +146,8 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
       </section>
 
       {/* Room Navigation Rail */}
-      <div className="border-b border-[#D8D1C6] bg-[#EFE9DE] sticky top-16 md:top-20 z-20">
-        <div className="max-w-[1320px] mx-auto px-5 md:px-10 overflow-x-auto">
+      <div className="border-b border-[#D8D1C6] bg-[#EFE9DE] sticky top-14 md:top-16 z-20">
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-5 md:px-10 overflow-x-auto touch-scroll">
           <div className="flex items-center gap-6 md:gap-8 py-3.5 min-w-max">
             {rooms.map((room, idx) => {
               const active = room.id === currentRoom?.id;
@@ -422,10 +422,10 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-2xl bg-[#F5F1E9] border border-[#D8D1C6] overflow-hidden max-h-[90vh] flex flex-col"
+              className="w-full max-w-2xl bg-[#F5F1E9] border border-[#D8D1C6] overflow-hidden max-h-[92dvh] flex flex-col"
             >
               {activeObject.mediaUrl && (
-                <div className="aspect-[16/9] bg-[#E9E1D5] overflow-hidden border-b border-[#D8D1C6]">
+                <div className="aspect-[16/9] bg-[#E9E1D5] overflow-hidden border-b border-[#D8D1C6] shrink-0">
                   <ArchiveImage
                     src={activeObject.mediaUrl}
                     alt={activeObject.title}
@@ -433,14 +433,14 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
                   />
                 </div>
               )}
-              <div className="p-7 md:p-9 space-y-4 overflow-y-auto">
+              <div className="p-5 sm:p-7 md:p-9 space-y-4 overflow-y-auto touch-scroll pb-[max(1.25rem,env(safe-area-inset-bottom))]">
                 <div className="flex items-start justify-between gap-4">
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-xs text-[#6E5B4A]">
                       {activeObject.category || 'Personal object'}
                       {activeObject.dateLabel ? ` · ${activeObject.dateLabel}` : ''}
                     </p>
-                    <h3 className="font-serif text-3xl text-[#232323] mt-1">
+                    <h3 className="font-serif text-2xl sm:text-3xl text-[#232323] mt-1 break-words">
                       {activeObject.title}
                     </h3>
                   </div>
@@ -448,7 +448,7 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
                     type="button"
                     onClick={() => setActiveObject(null)}
                     aria-label="Close object detail"
-                    className="p-2 hover:bg-[#E9E1D5] cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
                   >
                     <X className="w-5 h-5" strokeWidth={1.5} />
                   </button>
@@ -474,13 +474,13 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-[#141412] text-[#F5F1E9] flex flex-col"
+            className="fixed inset-0 h-dvh z-50 bg-[#141412] text-[#F5F1E9] flex flex-col"
           >
-            <div className="px-5 md:px-8 h-16 border-b border-[#2C2B27] flex items-center justify-between gap-4">
+            <div className="px-3.5 sm:px-5 md:px-8 pt-safe min-h-[56px] border-b border-[#2C2B27] flex items-center justify-between gap-2 sm:gap-4 shrink-0">
               <div className="min-w-0">
-                <span className="font-serif text-xl truncate block">{currentLightboxItem.title}</span>
+                <span className="font-serif text-lg sm:text-xl truncate block">{currentLightboxItem.title}</span>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
                 <button
                   type="button"
                   aria-label="Zoom out"
@@ -489,18 +489,18 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
                     setZoom(next);
                     if (next === 1) setPan({ x: 0, y: 0 });
                   }}
-                  className="p-2 hover:bg-[#2A2925] cursor-pointer"
+                  className="min-w-[38px] min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
                 >
                   <Minus className="w-4 h-4" />
                 </button>
-                <span className="text-xs tabular-nums w-12 text-center">
+                <span className="hidden sm:inline-block text-xs tabular-nums w-12 text-center">
                   {Math.round(zoom * 100)}%
                 </span>
                 <button
                   type="button"
                   aria-label="Zoom in"
                   onClick={() => setZoom((z) => Math.min(3, z + 0.35))}
-                  className="p-2 hover:bg-[#2A2925] cursor-pointer"
+                  className="min-w-[38px] min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -511,7 +511,7 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
                     setZoom(1);
                     setPan({ x: 0, y: 0 });
                   }}
-                  className="p-2 hover:bg-[#2A2925] cursor-pointer"
+                  className="min-w-[38px] min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
                 </button>
@@ -519,7 +519,7 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
                   type="button"
                   aria-label="Close lightbox"
                   onClick={() => setLightboxIndex(null)}
-                  className="p-2 hover:bg-[#2A2925] ml-2 cursor-pointer"
+                  className="min-w-[42px] min-h-[42px] flex items-center justify-center hover:bg-[#2A2925] sm:ml-2 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -601,7 +601,7 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
               </div>
             </div>
 
-            <div className="px-6 md:px-10 py-5 border-t border-[#2C2B27] bg-[#181816] flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="px-4 sm:px-6 md:px-10 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-[#2C2B27] bg-[#181816] flex flex-col md:flex-row md:items-center justify-between gap-4 shrink-0">
               <div className="space-y-1 max-w-3xl">
                 <p className="text-xs text-[#B8B3AA] tabular-nums">
                   {currentLightboxItem.dateLabel || 'Undated'}

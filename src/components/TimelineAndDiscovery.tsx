@@ -517,13 +517,13 @@ export function SearchAndDiscoverySection({
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6] space-y-6">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+      <section className="max-w-[1320px] mx-auto px-4 sm:px-5 md:px-10 pt-10 sm:pt-12 pb-8 sm:pb-10 border-b border-[#D8D1C6] space-y-6">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 sm:gap-6">
           <div className="space-y-3 max-w-2xl">
             <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
               Central Search & Discovery
             </p>
-            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
+            <h1 className="font-serif text-[clamp(2.15rem,7.2vw,3.75rem)] leading-[1.06]">
               Find Any Trace Across the Archive
             </h1>
           </div>
@@ -531,7 +531,7 @@ export function SearchAndDiscoverySection({
             type="button"
             onClick={pickRandom}
             disabled={index.length === 0}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#617565] text-[#F5F1E9] text-xs font-medium hover:bg-[#445648] disabled:opacity-40 cursor-pointer shrink-0 self-start lg:self-auto"
+            className="inline-flex items-center justify-center gap-2 px-5 min-h-[44px] py-2.5 bg-[#617565] text-[#F5F1E9] text-xs font-medium hover:bg-[#445648] disabled:opacity-40 cursor-pointer shrink-0 w-full sm:w-auto self-start lg:self-auto"
           >
             <Shuffle className="w-3.5 h-3.5" /> Discover another memory
           </button>

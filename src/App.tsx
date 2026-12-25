@@ -145,7 +145,7 @@ function MemorialShell() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className={`min-h-screen flex flex-col ${darkHeader ? 'bg-[#181816]' : 'bg-[#F5F1E9]'}`}>
+      <div className={`min-h-dvh flex flex-col overflow-x-clip ${darkHeader ? 'bg-[#181816]' : 'bg-[#F5F1E9]'}`}>
         <Navigation
           activeSection={activeSection}
           onNavigate={navigateTo}
@@ -323,39 +323,39 @@ function MemorialShell() {
               : 'bg-[#EDE6DA] border-[#D8D1C6] text-[#5E584F]'
           }`}
         >
-          <div className="max-w-[1320px] mx-auto px-5 md:px-10 py-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="max-w-[1320px] mx-auto px-4 sm:px-5 md:px-10 pt-10 pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.25rem))] md:pb-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-1">
               <div className={`font-serif text-xl ${darkHeader ? 'text-[#F5F1E9]' : 'text-[#232323]'}`}>
                 {archive.config.siteTitle}
               </div>
               <p className="font-serif italic text-sm">{archive.config.siteTagline}</p>
             </div>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
-              <button type="button" onClick={() => navigateTo('wall')} className="hover:underline cursor-pointer">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
+              <button type="button" onClick={() => navigateTo('wall')} className="py-1.5 hover:underline cursor-pointer">
                 Memory Wall
               </button>
-              <button type="button" onClick={() => navigateTo('timeline')} className="hover:underline cursor-pointer">
+              <button type="button" onClick={() => navigateTo('timeline')} className="py-1.5 hover:underline cursor-pointer">
                 Life Timeline
               </button>
-              <button type="button" onClick={() => navigateTo('search')} className="hover:underline cursor-pointer">
+              <button type="button" onClick={() => navigateTo('search')} className="py-1.5 hover:underline cursor-pointer">
                 Search Archive
               </button>
-              <button type="button" onClick={() => navigateTo('legacy')} className="hover:underline cursor-pointer">
+              <button type="button" onClick={() => navigateTo('legacy')} className="py-1.5 hover:underline cursor-pointer">
                 Legacy Project
               </button>
-              <button type="button" onClick={() => navigateTo('table')} className="hover:underline cursor-pointer">
+              <button type="button" onClick={() => navigateTo('table')} className="py-1.5 hover:underline cursor-pointer">
                 Table of Memories
               </button>
-              <button type="button" onClick={() => navigateTo('reflection')} className="hover:underline cursor-pointer">
+              <button type="button" onClick={() => navigateTo('reflection')} className="py-1.5 hover:underline cursor-pointer">
                 Reflections
               </button>
-              <button type="button" onClick={() => navigateTo('remembered')} className="hover:underline cursor-pointer">
+              <button type="button" onClick={() => navigateTo('remembered')} className="py-1.5 hover:underline cursor-pointer">
                 A Life Remembered
               </button>
-              <button type="button" onClick={() => navigateTo('about')} className="hover:underline cursor-pointer">
+              <button type="button" onClick={() => navigateTo('about')} className="py-1.5 hover:underline cursor-pointer">
                 About & Privacy
               </button>
-              <button type="button" onClick={() => navigateTo('admin')} className="hover:underline cursor-pointer">
+              <button type="button" onClick={() => navigateTo('admin')} className="py-1.5 hover:underline cursor-pointer">
                 Administrator
               </button>
             </div>

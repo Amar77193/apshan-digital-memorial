@@ -19,7 +19,7 @@ export function LifeRememberedSection({
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1160px] mx-auto px-5 md:px-10 py-14 md:py-22 space-y-16">
+      <section className="max-w-[1160px] mx-auto px-4 sm:px-5 md:px-10 py-12 md:py-22 space-y-14 sm:space-y-16">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           <div className="lg:col-span-5">
             <div className="aspect-[4/3] border border-[#D8D1C6] bg-[#E9E1D5] overflow-hidden">
@@ -100,7 +100,7 @@ export function LifeRememberedSection({
                 Open full quilt
               </button>
             </div>
-            <div className="grid grid-cols-4 sm:grid-cols-6 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
               {quiltPreview.map((tile) => {
                 const t = QUILT_TEXTURES[tile.textureTheme] || QUILT_TEXTURES.cream;
                 return (
@@ -156,7 +156,7 @@ export function AboutSection({
   const { config } = data;
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-3xl mx-auto px-5 md:px-10 py-14 md:py-22 space-y-12">
+      <section className="max-w-3xl mx-auto px-4 sm:px-5 md:px-10 py-12 md:py-22 space-y-12">
         <div className="space-y-3 border-b border-[#D8D1C6] pb-8">
           <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">About this memorial</p>
           <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
