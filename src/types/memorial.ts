@@ -459,6 +459,7 @@ export type ContributionTarget = 'memory' | 'voice' | 'quilt' | 'garden' | 'tabl
 
 export type CompanionCategoryKey =
   | 'profile'
+  | 'timeline'
   | 'media'
   | 'conversations'
   | 'audio'
@@ -470,7 +471,11 @@ export type CompanionCategoryKey =
   | 'people'
   | 'museum'
   | 'memories'
-  | 'table';
+  | 'quilt'
+  | 'garden'
+  | 'legacy'
+  | 'table'
+  | 'reflections';
 
 export interface CompanionConfig {
   enabled: boolean;
@@ -492,15 +497,19 @@ export interface CompanionSource {
   thumbnailUrl: string;
   externalUrl: string;
   targetSection: SectionId;
+  matchReason?: string;
 }
 
 export type CompanionQueryIntent =
+  | 'overview'
   | 'profile'
+  | 'timeline'
   | 'conversation'
   | 'photo'
   | 'video'
   | 'audio'
   | 'music_links'
+  | 'reflection'
   | 'date'
   | 'related'
   | 'complex'
@@ -510,7 +519,7 @@ export interface CompanionTiming {
   timestamp: string;
   intent: CompanionQueryIntent;
   modelName: string;
-  thinkingLevel: 'minimal' | 'low';
+  thinkingLevel: 'minimal' | 'low' | 'medium';
   cacheHit: boolean;
   sourceCount: number;
   classifyMs: number;
@@ -536,6 +545,8 @@ export interface CompanionPerformanceReport {
   cacheHitRate: number;
   indexBuildMs: number;
   queryCacheSize: number;
+  dossierActive?: boolean;
+  dossierChars?: number;
   byIntent: Record<string, { count: number; avgTtftMs: number; avgTotalMs: number }>;
   recent: CompanionTiming[];
 }
@@ -561,6 +572,9 @@ export interface CompanionStatus {
   lastIndexedAt: string | null;
   indexBuildMs?: number;
   totalIndexed: number;
+  totalMessagesCount?: number;
+  dossierActive?: boolean;
+  dossierChars?: number;
   countsByCategory: Record<string, number>;
   availableCategories: CompanionCategoryKey[];
   includedCategories: CompanionCategoryKey[];
@@ -721,4 +735,31 @@ export interface LifeCategoryAppearanceState {
   updatedBy?: string;
   updatedAt?: unknown;
 }
+
+export type VisitorEventType = 'visit' | 'gps_granted' | 'admin_login';
+
+export type VisitorGpsStatus = 'granted' | 'denied' | 'skipped' | 'unavailable';
+
+export interface VisitorLogEntry {
+  id: string;
+  sessionId: string;
+  eventType: VisitorEventType;
+  ip: string;
+  country: string;
+  countryCode: string;
+  region: string;
+  city: string;
+  timezone: string;
+  gpsStatus: VisitorGpsStatus;
+  hasGps: boolean;
+  gpsLat: number;
+  gpsLng: number;
+  gpsAccuracy: number;
+  authUid: string;
+  authEmail: string;
+  userAgent: string;
+  activeSection: string;
+  createdAt?: unknown;
+}
+
 

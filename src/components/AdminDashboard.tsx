@@ -5,6 +5,8 @@ import { ArchiveAdminPanel } from './ArchiveAdminPanel';
 import { ArchiveImage } from './ArchiveImage';
 import { CompanionAdminTab } from './CompanionAdminTab';
 import { MediaInput } from './MediaInput';
+import { VisitorLogsTab } from './VisitorLogsTab';
+import { queryGpsPermissionState, recordVisitorLog, requestBrowserGps } from '../lib/visitorLogService';
 import {
   addCuratorAudio,
   checkIsUserAdmin,
@@ -50,6 +52,7 @@ type AdminTab =
   | 'legacy'
   | 'reflections'
   | 'companion'
+  | 'visitors'
   | 'privacy';
 
 const TABS: { id: AdminTab; label: string }[] = [
@@ -63,6 +66,7 @@ const TABS: { id: AdminTab; label: string }[] = [
   { id: 'legacy', label: 'Legacy & Volunteers' },
   { id: 'reflections', label: 'Reflections' },
   { id: 'companion', label: 'Memory Companion' },
+  { id: 'visitors', label: 'Visitor Logs' },
   { id: 'privacy', label: 'Privacy & Admins' },
 ];
 
@@ -210,8 +214,47 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
   const handleSignIn = async () => {
     setErrorMsg('');
     try {
-      await signInWithPopup(auth, googleProvider);
+      const cred = await signInWithPopup(auth, googleProvider);
+      const signedUser = cred.user;
+      if (signedUser) {
+        const isAuthorized = await checkIsUserAdmin(
+          signedUser.uid,
+          signedUser.email,
+          signedUser.emailVerified,
+        );
+        if (isAuthorized) {
+          const perm = await queryGpsPermissionState();
+          const gps =
+            perm === 'granted'
+              ? await requestBrowserGps(6000)
+              : {
+                  status: (perm === 'denied' ? 'denied' : perm === 'unsupported' ? 'unavailable' : 'skipped') as
+                    | 'denied'
+                    | 'unavailable'
+                    | 'skipped',
+                  hasGps: false,
+                  lat: 0,
+                  lng: 0,
+                  accuracy: 0,
+                };
+          void recordVisitorLog({
+            eventType: 'admin_login',
+            gps,
+            activeSection: 'admin',
+            authUid: signedUser.uid,
+            authEmail: signedUser.email || '',
+          });
+        }
+      }
     } catch (err) {
+      const code = (err as { code?: unknown })?.code;
+      if (code === 'auth/unauthorized-domain') {
+        const host = window.location.hostname;
+        setErrorMsg(
+          `This domain (${host}) is not authorized for Google Sign-In. Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains, then try again.`,
+        );
+        return;
+      }
       setErrorMsg(err instanceof Error ? err.message : 'Sign-in was canceled or blocked.');
     }
   };
@@ -1071,6 +1114,8 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
         )}
 
         {activeTab === 'companion' && <CompanionAdminTab />}
+
+        {activeTab === 'visitors' && <VisitorLogsTab />}
       </section>
     </div>
   );

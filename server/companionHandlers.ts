@@ -449,13 +449,15 @@ export async function handleCompanionTestSearch(req: ApiRequest, res: ApiRespons
       {
         query,
         totalIndexed: idx.records.length,
-        results: hits.map(({ record, score }) => ({
+        results: hits.map(({ record, score, snippet, matchedFields }) => ({
           key: record.key,
           typeLabel: record.typeLabel,
           title: record.title,
           subtitle: record.subtitle,
           dateLabel: record.dateLabel,
           score: Number(score.toFixed(1)),
+          snippet,
+          matchedFields,
         })),
       },
       { noStore: true },

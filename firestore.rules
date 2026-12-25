@@ -1343,6 +1343,55 @@ service cloud.firestore {
         ]);
       allow delete: if false;
     }
+
+    function isValidVisitorLog(data) {
+      return data.keys().hasAll([
+          'sessionId', 'eventType', 'ip', 'country', 'countryCode',
+          'region', 'city', 'timezone', 'gpsStatus', 'hasGps',
+          'gpsLat', 'gpsLng', 'gpsAccuracy', 'authUid', 'authEmail',
+          'userAgent', 'activeSection', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'eventType', 'ip', 'country', 'countryCode',
+          'region', 'city', 'timezone', 'gpsStatus', 'hasGps',
+          'gpsLat', 'gpsLng', 'gpsAccuracy', 'authUid', 'authEmail',
+          'userAgent', 'activeSection', 'createdAt'
+        ])
+        && isValidId(data.sessionId)
+        && data.eventType in ['visit', 'gps_granted', 'admin_login']
+        && data.ip is string && data.ip.size() >= 1 && data.ip.size() <= 64
+        && data.country is string && data.country.size() <= 100
+        && data.countryCode is string && data.countryCode.size() <= 8
+        && data.region is string && data.region.size() <= 100
+        && data.city is string && data.city.size() <= 100
+        && data.timezone is string && data.timezone.size() <= 80
+        && data.gpsStatus in ['granted', 'denied', 'skipped', 'unavailable']
+        && data.hasGps is bool
+        && data.gpsLat is number && data.gpsLat >= -90 && data.gpsLat <= 90
+        && data.gpsLng is number && data.gpsLng >= -180 && data.gpsLng <= 180
+        && data.gpsAccuracy is number && data.gpsAccuracy >= 0 && data.gpsAccuracy <= 100000
+        && (data.hasGps == true || (data.gpsLat == 0 && data.gpsLng == 0 && data.gpsAccuracy == 0))
+        && (data.hasGps == false || data.gpsStatus == 'granted')
+        && data.authUid is string && data.authUid.size() <= 128
+        && data.authEmail is string && data.authEmail.size() <= 200
+        && data.userAgent is string && data.userAgent.size() <= 240
+        && data.activeSection is string && data.activeSection.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    match /visitorLogs/{logId} {
+      // Strict PII isolation: only verified administrators may read, list, or delete visitor logs.
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isValidVisitorLog(incoming())
+        && incoming().createdAt == request.time
+        && (incoming().authUid == '' || (isSignedIn() && incoming().authUid == request.auth.uid))
+        && (incoming().authEmail == '' || (isVerified() && incoming().authEmail == request.auth.token.email))
+        && (incoming().eventType != 'admin_login' || isAdmin());
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
   }
 }
 

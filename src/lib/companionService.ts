@@ -12,6 +12,7 @@ import type {
 
 export const ALL_COMPANION_CATEGORIES: { key: CompanionCategoryKey; label: string }[] = [
   { key: 'profile', label: 'Profile & Biography' },
+  { key: 'timeline', label: 'Life Timeline & Chapters' },
   { key: 'media', label: 'Photographs & Videos' },
   { key: 'conversations', label: 'Conversations & Messages' },
   { key: 'audio', label: 'Voice & Audio Recordings' },
@@ -21,9 +22,13 @@ export const ALL_COMPANION_CATEGORIES: { key: CompanionCategoryKey; label: strin
   { key: 'documents', label: 'Personal Documents' },
   { key: 'places', label: 'Places & Travel' },
   { key: 'people', label: 'People & Relationships' },
-  { key: 'museum', label: 'Museum Exhibits' },
+  { key: 'museum', label: 'Museum Rooms & Exhibits' },
   { key: 'memories', label: 'Shared Memories' },
+  { key: 'quilt', label: 'Memory Quilt Tiles' },
+  { key: 'garden', label: 'Remembrance Garden' },
+  { key: 'legacy', label: 'Living Legacy Initiatives' },
   { key: 'table', label: 'Table of Memories' },
+  { key: 'reflections', label: 'Reflections & Passages' },
 ];
 
 export const DEFAULT_COMPANION_CONFIG: CompanionConfig = {
@@ -357,6 +362,8 @@ export async function runAdminRetrievalTest(query: string): Promise<{
     title: string;
     subtitle: string;
     dateLabel: string;
+    snippet?: string;
+    matchedFields?: string[];
     score: number;
   }[];
 }> {

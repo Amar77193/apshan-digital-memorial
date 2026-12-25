@@ -725,6 +725,51 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["categoriesJson", "customCategoriesJson", "updatedBy", "updatedAt"]
+    },
+    "VisitorLog": {
+      "title": "VisitorLog",
+      "description": "Private, admin-readable log of visitor arrivals and admin logins with server-detected IP, country, timestamp, and optional GPS coordinates.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventType": { "type": "string", "enum": ["visit", "gps_granted", "admin_login"] },
+        "ip": { "type": "string", "maxLength": 64 },
+        "country": { "type": "string", "maxLength": 100 },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "region": { "type": "string", "maxLength": 100 },
+        "city": { "type": "string", "maxLength": 100 },
+        "timezone": { "type": "string", "maxLength": 80 },
+        "gpsStatus": { "type": "string", "enum": ["granted", "denied", "skipped", "unavailable"] },
+        "hasGps": { "type": "boolean" },
+        "gpsLat": { "type": "number" },
+        "gpsLng": { "type": "number" },
+        "gpsAccuracy": { "type": "number" },
+        "authUid": { "type": "string", "maxLength": 128 },
+        "authEmail": { "type": "string", "maxLength": 200 },
+        "userAgent": { "type": "string", "maxLength": 240 },
+        "activeSection": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sessionId",
+        "eventType",
+        "ip",
+        "country",
+        "countryCode",
+        "region",
+        "city",
+        "timezone",
+        "gpsStatus",
+        "hasGps",
+        "gpsLat",
+        "gpsLng",
+        "gpsAccuracy",
+        "authUid",
+        "authEmail",
+        "userAgent",
+        "activeSection",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -851,6 +896,10 @@
     "/lifeCategoryAppearance/{configId}": {
       "schema": { "$ref": "#/entities/LifeCategoryAppearance" },
       "description": "Persistent category color palette, shapes, icons, and custom categories for A Life in Time (uses document ID 'main')."
+    },
+    "/visitorLogs/{logId}": {
+      "schema": { "$ref": "#/entities/VisitorLog" },
+      "description": "Immutable visitor arrival and admin login records with IP, country, timestamp, and optional GPS coordinates (admin-only read/delete)."
     }
   }
 }

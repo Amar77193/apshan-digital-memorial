@@ -11,6 +11,7 @@ import {
   handleCompanionStatus,
   handleCompanionTestSearch,
 } from './server/companionHandlers.ts';
+import { handleVisitorInfo } from './server/visitorHandlers.ts';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -44,6 +45,11 @@ app.post('/api/companion/reindex', (req, res) => {
 
 app.post('/api/companion/test-search', (req, res) => {
   void handleCompanionTestSearch(req, res);
+});
+
+// Visitor network & geo info (shared with Vercel /api/visitor/info)
+app.get('/api/visitor/info', (req, res) => {
+  void handleVisitorInfo(req, res);
 });
 
 // -----------------------------------------------------------------------------

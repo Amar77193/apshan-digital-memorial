@@ -49,33 +49,77 @@ function renderInlineBold(text: string): React.ReactNode[] {
 
 function FormattedReply({ text, streaming }: { text: string; streaming?: boolean }) {
   const blocks = text.split(/\n{2,}/).filter((b) => b.trim());
+  const renderCursor = (show: boolean) =>
+    show ? (
+      <span className="inline-block w-1.5 h-3.5 ml-1 bg-[#9A846E] align-middle animate-pulse" />
+    ) : null;
+
   return (
     <div className="space-y-2.5 text-[13.5px] leading-[1.62] text-[#33302B]">
       {blocks.map((block, bIdx) => {
         const lines = block.split('\n').filter((l) => l.trim());
-        const isList = lines.every((l) => /^\s*[-*•]\s+/.test(l));
         const isLastBlock = bIdx === blocks.length - 1;
-        if (isList) {
-          return (
-            <ul key={bIdx} className="space-y-1.5 pl-4 list-disc marker:text-[#9A846E]">
-              {lines.map((line, lIdx) => (
+
+        if (lines.length === 1 && /^---+$/.test(lines[0].trim())) {
+          return <hr key={bIdx} className="border-[#E4E0D8] my-2" />;
+        }
+
+        const elements: React.ReactNode[] = [];
+        let listBuffer: string[] = [];
+
+        const flushList = (keySuffix: string, includeCursor: boolean) => {
+          if (listBuffer.length === 0) return;
+          const items = listBuffer;
+          listBuffer = [];
+          elements.push(
+            <ul key={`ul_${bIdx}_${keySuffix}`} className="space-y-1.5 pl-4 list-disc marker:text-[#9A846E]">
+              {items.map((item, lIdx) => (
                 <li key={lIdx}>
-                  {renderInlineBold(line.replace(/^\s*[-*•]\s+/, ''))}
-                  {streaming && isLastBlock && lIdx === lines.length - 1 && (
-                    <span className="inline-block w-1.5 h-3.5 ml-1 bg-[#9A846E] align-middle animate-pulse" />
-                  )}
+                  {renderInlineBold(item)}
+                  {renderCursor(includeCursor && lIdx === items.length - 1)}
                 </li>
               ))}
-            </ul>
+            </ul>,
           );
-        }
+        };
+
+        lines.forEach((rawLine, lIdx) => {
+          const line = rawLine.trim();
+          const isLastLine = isLastBlock && lIdx === lines.length - 1;
+          if (/^---+$/.test(line)) {
+            flushList(`hr_${lIdx}`, false);
+            elements.push(<hr key={`hr_${bIdx}_${lIdx}`} className="border-[#E4E0D8] my-2" />);
+          } else if (/^#{1,3}\s+/.test(line)) {
+            flushList(`h_${lIdx}`, false);
+            const headingText = line.replace(/^#{1,3}\s+/, '');
+            elements.push(
+              <h4
+                key={`h_${bIdx}_${lIdx}`}
+                className="font-serif text-[16px] leading-snug text-[#252525] pt-1"
+              >
+                {renderInlineBold(headingText)}
+                {renderCursor(isLastLine)}
+              </h4>,
+            );
+          } else if (/^[-*•]\s+/.test(rawLine.trimStart())) {
+            listBuffer.push(rawLine.trimStart().replace(/^[-*•]\s+/, ''));
+          } else {
+            flushList(`p_${lIdx}`, false);
+            elements.push(
+              <p key={`p_${bIdx}_${lIdx}`} className="whitespace-pre-line">
+                {renderInlineBold(rawLine)}
+                {renderCursor(isLastLine)}
+              </p>,
+            );
+          }
+        });
+
+        flushList('end', isLastBlock);
+
         return (
-          <p key={bIdx} className="whitespace-pre-line">
-            {renderInlineBold(block)}
-            {streaming && isLastBlock && (
-              <span className="inline-block w-1.5 h-3.5 ml-1 bg-[#9A846E] align-middle animate-pulse" />
-            )}
-          </p>
+          <div key={bIdx} className="space-y-1.5">
+            {elements}
+          </div>
         );
       })}
     </div>
@@ -106,14 +150,52 @@ function buildDynamicSuggestions(
     });
 
   const out: string[] = [];
-  if (has('profile')) out.push(`Tell me about ${shortName}'s life from the archive.`);
-  if (has('media')) out.push('What photographs or videos are preserved here?');
-  if (has('conversations')) out.push('What conversations have been archived?');
-  if (has('favorites')) out.push(`Show songs, films, or favorites saved for ${shortName}.`);
-  if (has('places')) out.push('Which places and travel memories are recorded?');
-  if (has('audio')) out.push('Are there voice recordings or transcripts I can explore?');
-  if (has('memories')) out.push('What memories have friends and family shared?');
-  if (has('documents')) out.push('What personal documents or writings are archived?');
+  if (has('profile') && has('timeline')) {
+    out.push(`Tell me everything about ${shortName}'s life and timeline.`);
+  } else if (has('profile')) {
+    out.push(`Tell me about ${shortName}'s life from the archive.`);
+  } else if (has('timeline')) {
+    out.push(`Walk me through the key moments in ${shortName}'s timeline.`);
+  }
+  if (has('favorites')) {
+    out.push(`Which songs, films, or favorites were saved for ${shortName}, and why?`);
+  }
+  if (has('conversations')) {
+    out.push('What happened in the archived conversations?');
+  }
+  if (has('museum')) {
+    out.push('What rooms and stories are in the museum?');
+  }
+  if (has('media')) {
+    out.push('What photographs or videos are preserved here?');
+  }
+  if (has('reflections')) {
+    out.push('What reflections have been shared in the archive?');
+  }
+  if (has('garden')) {
+    out.push('What has been planted in the remembrance garden?');
+  }
+  if (has('places')) {
+    out.push('Which places and travel memories are recorded?');
+  }
+  if (has('audio')) {
+    out.push('Are there voice recordings or transcripts I can explore?');
+  }
+  if (has('memories')) {
+    out.push('What memories have friends and family shared?');
+  }
+  if (has('quilt')) {
+    out.push('What stories appear on the memory quilt?');
+  }
+  if (has('legacy')) {
+    out.push('What living legacy initiatives are preserved here?');
+  }
+  if (has('documents')) {
+    out.push('What personal documents or writings are archived?');
+  }
+  if (has('table')) {
+    out.push('What entries sit at the Table of Memories?');
+  }
   if (out.length === 0) {
     out.push('What is currently in this archive?');
   }
@@ -134,7 +216,14 @@ const SECTION_LABELS: Partial<Record<SectionId, string>> = {
   timeline: 'Life Timeline',
   museum: 'The Museum',
   memories: 'Shared Memories',
+  quilt: 'Memory Quilt',
+  garden: 'Remembrance Garden',
+  legacy: 'Living Legacy',
   table: 'Table of Memories',
+  reflection: 'Reflections',
+  remembered: 'Remembered',
+  about: 'About',
+  search: 'Search',
 };
 
 export function MemoryCompanion({
@@ -631,6 +720,11 @@ export function MemoryCompanion({
                                       <p className="text-[11px] text-[#77736C] truncate mt-0.5">
                                         {src.snippet}
                                       </p>
+                                    )}
+                                    {src.matchReason && (
+                                      <div className="text-[10px] text-[#8B7460] truncate mt-0.5">
+                                        {src.matchReason}
+                                      </div>
                                     )}
                                   </div>
                                 </button>

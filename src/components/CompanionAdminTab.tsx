@@ -38,7 +38,17 @@ export function CompanionAdminTab() {
   const [testQuery, setTestQuery] = useState('');
   const [testing, setTesting] = useState(false);
   const [testResults, setTestResults] = useState<
-    { key: string; typeLabel: string; title: string; subtitle: string; dateLabel: string; score: number }[] | null
+    | {
+        key: string;
+        typeLabel: string;
+        title: string;
+        subtitle: string;
+        dateLabel: string;
+        score: number;
+        snippet?: string;
+        matchedFields?: string[];
+      }[]
+    | null
   >(null);
 
   const loadPerf = useCallback(async () => {
@@ -176,6 +186,11 @@ export function CompanionAdminTab() {
         <div className="border border-[#D8D1C6] bg-[#FAF7F2] p-4 space-y-1">
           <div className="text-[11px] uppercase tracking-[0.08em] text-[#77736C]">Indexed records</div>
           <div className="font-serif text-2xl tabular-nums">{status?.totalIndexed ?? 0}</div>
+          {typeof status?.totalMessagesCount === 'number' && status.totalMessagesCount > 0 && (
+            <div className="text-[11px] text-[#77736C] tabular-nums">
+              {status.totalMessagesCount} archived messages
+            </div>
+          )}
         </div>
         <div className="border border-[#D8D1C6] bg-[#FAF7F2] p-4 space-y-1">
           <div className="text-[11px] uppercase tracking-[0.08em] text-[#77736C]">Questions asked</div>
@@ -386,6 +401,20 @@ export function CompanionAdminTab() {
           </div>
         </div>
 
+        {(status?.dossierChars || perf?.dossierChars || status?.dossierActive || perf?.dossierActive) ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border border-[#E4E0D8] bg-[#FFFFFF] text-[11px] text-[#5C574F]">
+            <span>
+              Archive Dossier:{' '}
+              <strong className="font-medium text-[#252525]">
+                {(perf?.dossierActive ?? status?.dossierActive) ? 'Active' : 'Inactive'}
+              </strong>
+            </span>
+            <span className="tabular-nums text-[#77736C]">
+              {((perf?.dossierChars ?? status?.dossierChars ?? 0) / 1000).toFixed(1)}k chars
+            </span>
+          </div>
+        ) : null}
+
         {perf && Object.keys(perf.byIntent).length > 0 && (
           <div className="space-y-2">
             <div className="text-[11px] uppercase tracking-[0.08em] text-[#77736C]">By query intent</div>
@@ -492,13 +521,21 @@ export function CompanionAdminTab() {
               <p className="p-4 text-xs text-[#77736C]">No matching public records found for that phrase.</p>
             ) : (
               testResults.map((hit) => (
-                <div key={hit.key} className="p-3.5 flex items-center justify-between gap-4 text-xs">
-                  <div className="min-w-0">
+                <div key={hit.key} className="p-3.5 flex items-start justify-between gap-4 text-xs">
+                  <div className="min-w-0 space-y-0.5">
                     <div className="font-medium text-[#252525] truncate">{hit.title}</div>
                     <div className="text-[#77736C] truncate">
                       {hit.typeLabel} · {hit.key}
                       {hit.dateLabel ? ` · ${hit.dateLabel}` : ''}
                     </div>
+                    {hit.matchedFields && hit.matchedFields.length > 0 && (
+                      <div className="text-[10.5px] text-[#8B7460] truncate">
+                        matched: {hit.matchedFields.join(', ')}
+                      </div>
+                    )}
+                    {hit.snippet && (
+                      <p className="text-[11px] text-[#5E584F] line-clamp-2 pt-0.5">{hit.snippet}</p>
+                    )}
                   </div>
                   <span className="tabular-nums text-[11px] text-[#617565] shrink-0">
                     score {hit.score}

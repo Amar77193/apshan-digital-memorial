@@ -30,6 +30,7 @@ import { TableSection } from './components/TableSection';
 import { LifeInTimeSection } from './components/LifeInTimeSection';
 import { SearchAndDiscoverySection } from './components/TimelineAndDiscovery';
 import { VoiceArchiveSection } from './components/VoiceArchiveSection';
+import { VisitorLocationPrompt } from './components/VisitorLocationPrompt';
 import {
   DEFAULT_MUSEUM_ROOMS,
   DEFAULT_REFLECTIONS,
@@ -366,6 +367,8 @@ function MemorialShell() {
           onClose={() => setContributeOpen(false)}
           onChoose={handleChooseContribution}
         />
+
+        <VisitorLocationPrompt activeSection={activeSection} />
 
         <MemoryCompanion
           personName={archive.config.personFullName}
