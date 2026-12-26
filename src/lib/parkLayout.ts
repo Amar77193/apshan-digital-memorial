@@ -95,6 +95,7 @@ export const PARK_INSCRIPTIONS = {
   entranceTitle: 'APSHAN THAPA MAGAR',
   entranceSubtitle: 'MEMORIAL PARK',
   memorialTitle: 'APSHAN THAPA MAGAR',
+  memorialDates: '2002 – 2026',
   memorialSubtitle: 'Remembered through the lives and memories connected to him.',
   stationTitle: 'Community Flower Garden',
   stationNote: 'Choose an open patch of soil in any flower bed to plant a flower.',

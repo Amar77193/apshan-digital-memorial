@@ -561,21 +561,28 @@ export function buildCentralMemorial(
       // Chiseled recessed shadow + crisp warm brushed-bronze/ivory lettering
       ctx.font = '700 134px Georgia, "Times New Roman", serif';
       ctx.fillStyle = 'rgba(8, 7, 6, 0.9)';
-      ctx.fillText(PARK_INSCRIPTIONS.memorialTitle, w * 0.5 + 3, h * 0.4 + 4);
+      ctx.fillText(PARK_INSCRIPTIONS.memorialTitle, w * 0.5 + 3, h * 0.34 + 4);
       ctx.fillStyle = '#F5E9D3';
-      ctx.fillText(PARK_INSCRIPTIONS.memorialTitle, w * 0.5, h * 0.4);
+      ctx.fillText(PARK_INSCRIPTIONS.memorialTitle, w * 0.5, h * 0.34);
+
+      // Years inscription
+      ctx.font = '600 46px Georgia, "Times New Roman", serif';
+      ctx.fillStyle = 'rgba(8, 7, 6, 0.85)';
+      ctx.fillText(PARK_INSCRIPTIONS.memorialDates, w * 0.5 + 2, h * 0.52 + 2);
+      ctx.fillStyle = '#DFCCA6';
+      ctx.fillText(PARK_INSCRIPTIONS.memorialDates, w * 0.5, h * 0.52);
 
       // Hairline divider
       ctx.strokeStyle = 'rgba(216, 196, 154, 0.55)';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(w * 0.28, h * 0.59);
-      ctx.lineTo(w * 0.72, h * 0.59);
+      ctx.moveTo(w * 0.3, h * 0.64);
+      ctx.lineTo(w * 0.7, h * 0.64);
       ctx.stroke();
 
       ctx.fillStyle = '#CFC0A4';
-      ctx.font = 'italic 32px Georgia, "Times New Roman", serif';
-      ctx.fillText(PARK_INSCRIPTIONS.memorialSubtitle, w * 0.5, h * 0.74);
+      ctx.font = 'italic 30px Georgia, "Times New Roman", serif';
+      ctx.fillText(PARK_INSCRIPTIONS.memorialSubtitle, w * 0.5, h * 0.78);
     },
     maxAniso,
   );
@@ -623,7 +630,11 @@ export function buildCentralMemorial(
       ctx.textBaseline = 'middle';
       ctx.font = '700 84px Georgia, "Times New Roman", serif';
       ctx.fillStyle = '#EFE3CB';
-      ctx.fillText(PARK_INSCRIPTIONS.memorialTitle, w * 0.5, h * 0.5);
+      ctx.fillText(PARK_INSCRIPTIONS.memorialTitle, w * 0.5, h * 0.4);
+
+      ctx.font = '600 36px Georgia, "Times New Roman", serif';
+      ctx.fillStyle = '#D8C6A2';
+      ctx.fillText(PARK_INSCRIPTIONS.memorialDates, w * 0.5, h * 0.65);
     },
     maxAniso,
   );

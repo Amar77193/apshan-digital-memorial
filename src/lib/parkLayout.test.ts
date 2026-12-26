@@ -4,6 +4,7 @@ import {
   CENTRAL_MEMORIAL,
   PARK_BOUNDS,
   PARK_ENTRANCE_GATE,
+  PARK_INSCRIPTIONS,
   PARK_PATHS,
   PARK_TREES,
   PARK_ZONES,
@@ -25,6 +26,8 @@ describe('parkLayout', () => {
     assert.ok(outer);
     assert.equal(outer.closed, true);
     assert.ok(outer.points.length >= 40);
+    assert.ok(PARK_INSCRIPTIONS.memorialDates.includes('2002'));
+    assert.ok(PARK_INSCRIPTIONS.memorialDates.includes('2026'));
   });
 
   it('keeps entrance walkway open while blocking stone wing walls, memorial wall, and reflection basin', () => {

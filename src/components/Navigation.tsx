@@ -153,13 +153,22 @@ export function Navigation({
         }`}
       >
         <div className="max-w-[1320px] mx-auto px-3 sm:px-5 md:px-10 h-14 md:h-16 flex items-center justify-between gap-2 sm:gap-4 lg:gap-5">
-          {/* Zone 1: Single-line display wordmark */}
+          {/* Zone 1: Header introductory heading and subtitle */}
           <button
             type="button"
             onClick={() => handleSelect('home')}
-            className="font-serif text-[12px] sm:text-xl md:text-2xl tracking-[-0.015em] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:underline cursor-pointer"
+            className="font-serif text-left min-w-0 max-w-[238px] sm:max-w-[380px] lg:max-w-[320px] xl:max-w-[400px] focus-visible:outline-none focus-visible:underline cursor-pointer"
           >
-            The Human Story
+            <span className="block text-[9.5px] sm:text-[12px] md:text-[13.5px] lg:text-[12px] xl:text-[13.5px] leading-[1.15] tracking-[-0.01em] text-balance">
+              AN ATTEMPT TO GIVE MEMORIES A PLACE TO REMAIN
+            </span>
+            <span
+              className={`block font-serif italic text-[7.5px] sm:text-[9.5px] md:text-[10.5px] lg:text-[9.5px] xl:text-[10.5px] leading-[1.2] mt-0.5 ${
+                darkHeader ? 'text-[#C6C0B4]' : 'text-[#5E584F]'
+              }`}
+            >
+              A space to preserve the moments, experiences and connections that remain part of a life.
+            </span>
           </button>
 
           {/* Zone 2: Most-used destinations directly in main desktop navigation */}
