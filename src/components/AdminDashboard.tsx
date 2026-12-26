@@ -5,7 +5,9 @@ import { ArchiveAdminPanel } from './ArchiveAdminPanel';
 import { ArchiveImage } from './ArchiveImage';
 import { CompanionAdminTab } from './CompanionAdminTab';
 import { MediaInput } from './MediaInput';
+import { PersonalMemoriesImportPanel } from './PersonalMemoriesImportPanel';
 import { VisitorLogsTab } from './VisitorLogsTab';
+import { getReviewTierLabel, parseMemoryEntry } from '../lib/personalMemoryMeta';
 import { queryGpsPermissionState, recordVisitorLog, requestBrowserGps } from '../lib/visitorLogService';
 import {
   addCuratorAudio,
@@ -23,12 +25,15 @@ import {
   saveMuseumRoom,
   saveReflectionPassage,
   saveSiteConfig,
+  updateGardenPlantDetails,
   type AdminWorkspaceData,
 } from '../lib/memorialService';
+import { GARDEN_BEDS, resolvePlantWorldPos, worldToLegacyPercent } from '../lib/gardenCatalog';
 import { auth, BOOTSTRAPPED_ADMIN_EMAIL, googleProvider } from '../lib/firebase';
 import { AUDIO_CATEGORY_LABELS } from '../lib/defaults';
 import type {
   AudioCategory,
+  GardenPlant,
   ModerationStatus,
   MuseumItemKind,
   SectionId,
@@ -493,16 +498,33 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
         {/* E. Memory & Table Moderation */}
         {activeTab === 'moderation' && workspace && (
           <div className="space-y-10">
+            <PersonalMemoriesImportPanel
+              existingMemories={workspace.memories}
+              onImported={refreshWorkspace}
+              onFlash={flash}
+            />
             <ModerationTable
               title="Memory Collection submissions"
-              items={workspace.memories.map((m) => ({
-                id: m.id,
-                title: m.title,
-                meta: `${m.format} · ${m.category} · ${formatContributor(m.contributorName, m.isAnonymous)} · ${formatTimestamp(m.createdAt)}`,
-                body: m.body,
-                status: m.status,
-                isPrivate: m.isPrivate,
-              }))}
+              items={workspace.memories.map((m) => {
+                const parsed = parseMemoryEntry(m);
+                const metaParts = [
+                  parsed.meta?.entryCode,
+                  parsed.meta?.memoryType || m.format,
+                  m.category,
+                  parsed.meta?.location,
+                  formatContributor(m.contributorName, m.isAnonymous),
+                  m.dateLabel || formatTimestamp(m.createdAt),
+                  parsed.meta ? getReviewTierLabel(parsed.meta.reviewTier) : '',
+                ].filter(Boolean);
+                return {
+                  id: m.id,
+                  title: m.title,
+                  meta: metaParts.join(' · '),
+                  body: parsed.cleanBody,
+                  status: m.status,
+                  isPrivate: m.isPrivate,
+                };
+              })}
               onUpdate={async (id, updates) => {
                 await moderateRecord('memories', id, updates);
                 await refreshWorkspace();
@@ -845,25 +867,75 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
               <button type="submit" className="px-5 py-2.5 bg-[#445648] text-[#F5F1E9] text-xs cursor-pointer">Publish event</button>
             </form>
 
-            <ModerationTable
-              title="Garden plant dedications"
-              items={workspace.gardenPlants.map((p) => ({
-                id: p.id,
-                title: p.dedication,
-                meta: `${p.species} · ${p.plantingDate} · ${formatContributor(p.contributorName, p.isAnonymous)}`,
-                body: p.memoryText,
-                status: p.status,
-                isPrivate: p.isPrivate,
-              }))}
+            <div className="space-y-3">
+              <h3 className="font-serif text-2xl">Published real-world planting events ({workspace.gardenEvents.length})</h3>
+              <div className="divide-y divide-[#DDD6C9] border border-[#D8D1C6] bg-[#FAF7F2]">
+                {workspace.gardenEvents.length === 0 ? (
+                  <p className="p-5 text-xs text-[#635D54]">No real-world stewardship records published yet.</p>
+                ) : (
+                  workspace.gardenEvents.map((ev) => (
+                    <div key={ev.id} className="p-4 flex items-start justify-between gap-4">
+                      <div className="space-y-1">
+                        <div className="font-medium text-sm">{ev.title}</div>
+                        <div className="text-xs text-[#6E5B4A]">{ev.dateLabel} · {ev.location}</div>
+                        <p className="text-xs text-[#4A4640]">{ev.description}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await removeDocument('gardenEvents', ev.id);
+                          await refreshWorkspace();
+                          flash('Real-world planting event removed.');
+                        }}
+                        aria-label={`Delete ${ev.title}`}
+                        className="p-2 text-[#7D2614] hover:bg-[#F5E4DF] cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="border border-[#D8D1C6] bg-[#FAF7F2] p-5 space-y-3">
+              <h3 className="font-serif text-xl">Planting bed capacity</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                {GARDEN_BEDS.map((bed) => {
+                  const used = workspace.gardenPlants.filter(
+                    (p) => resolvePlantWorldPos(p).bedId === bed.id,
+                  ).length;
+                  return (
+                    <div
+                      key={bed.id}
+                      className="border border-[#DDD6C9] bg-[#F5F1E9] px-3 py-2 flex items-center justify-between gap-2"
+                    >
+                      <span className="text-[#232323] font-medium truncate">{bed.name}</span>
+                      <span className="tabular-nums text-[#6E5B4A] shrink-0">
+                        {used} / {bed.capacity}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <GardenPlantsAdminList
+              plants={workspace.gardenPlants}
               onUpdate={async (id, updates) => {
                 await moderateRecord('gardenPlants', id, updates);
                 await refreshWorkspace();
-                flash('Garden plant updated.');
+                flash('Garden flower updated.');
+              }}
+              onSaveDetails={async (plant, details) => {
+                await updateGardenPlantDetails(plant, details);
+                await refreshWorkspace();
+                flash('Garden flower details saved.');
               }}
               onDelete={async (id) => {
                 await removeDocument('gardenPlants', id);
                 await refreshWorkspace();
-                flash('Garden plant deleted.');
+                flash('Garden flower deleted.');
               }}
             />
           </div>
@@ -1189,6 +1261,201 @@ function ModerationTable({
               </div>
             </div>
           ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+function GardenPlantsAdminList({
+  plants,
+  onUpdate,
+  onSaveDetails,
+  onDelete,
+}: {
+  plants: GardenPlant[];
+  onUpdate: (id: string, updates: { status?: ModerationStatus; isPrivate?: boolean }) => Promise<void>;
+  onSaveDetails: (
+    plant: GardenPlant,
+    details: {
+      dedication: string;
+      memoryText: string;
+      bedId: string;
+      worldX: number;
+      worldZ: number;
+      posX: number;
+      posY: number;
+    },
+  ) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+}) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState({
+    dedication: '',
+    memoryText: '',
+    bedId: 'new-south',
+    worldX: 0,
+    worldZ: 0,
+  });
+
+  const startEdit = (p: GardenPlant) => {
+    const pos = resolvePlantWorldPos(p);
+    setEditingId(p.id);
+    setDraft({
+      dedication: p.dedication || '',
+      memoryText: p.memoryText || '',
+      bedId: p.bedId || pos.bedId,
+      worldX: Number(pos.x.toFixed(2)),
+      worldZ: Number(pos.z.toFixed(2)),
+    });
+  };
+
+  return (
+    <div className="space-y-3">
+      <h2 className="font-serif text-2xl">Digital garden flower plantings ({plants.length})</h2>
+      <div className="divide-y divide-[#DDD6C9] border border-[#D8D1C6] bg-[#FAF7F2]">
+        {plants.length === 0 ? (
+          <p className="p-6 text-xs text-[#635D54]">No flower plantings yet.</p>
+        ) : (
+          plants.map((p) => {
+            const isEditing = editingId === p.id;
+            const pos = resolvePlantWorldPos(p);
+            return (
+              <div key={p.id} className="p-5 space-y-3">
+                <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                  <div className="space-y-1.5 max-w-2xl">
+                    <div className="font-serif text-xl">{p.dedication || p.species}</div>
+                    <div className="text-xs text-[#6E5B4A] tabular-nums">
+                      {p.species}
+                      {p.variety ? ` (${p.variety})` : ''} · {p.bedId || pos.bedId} ({pos.x.toFixed(1)}, {pos.z.toFixed(1)}) ·{' '}
+                      {p.plantingDate} · {formatContributor(p.contributorName, p.isAnonymous)} · Status: {p.status} ·{' '}
+                      {p.isPrivate ? 'Private' : 'Public eligible'}
+                    </div>
+                    {p.memoryText && <p className="text-sm text-[#4A4640] leading-relaxed">{p.memoryText}</p>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => (isEditing ? setEditingId(null) : startEdit(p))}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 border border-[#B8B3AA] text-xs cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> {isEditing ? 'Close edit' : 'Edit'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onUpdate(p.id, { status: 'approved' })}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#445648] text-[#F5F1E9] text-xs cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5" /> Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onUpdate(p.id, { status: 'rejected' })}
+                      className="px-3 py-1.5 border border-[#B8B3AA] text-xs hover:border-[#232323] cursor-pointer"
+                    >
+                      Reject
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onUpdate(p.id, { isPrivate: !p.isPrivate })}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 border border-[#B8B3AA] text-xs cursor-pointer"
+                    >
+                      {p.isPrivate ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                      {p.isPrivate ? 'Make public' : 'Make private'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDelete(p.id)}
+                      className="p-1.5 text-[#7D2614] hover:bg-[#F5E4DF] cursor-pointer"
+                      aria-label="Delete flower"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {isEditing && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const legacyPct = worldToLegacyPercent(draft.worldX, draft.worldZ);
+                      await onSaveDetails(p, {
+                        ...draft,
+                        posX: legacyPct.posX,
+                        posY: legacyPct.posY,
+                      });
+                      setEditingId(null);
+                    }}
+                    className="border-t border-[#E4DDD1] pt-3 space-y-2.5 max-w-2xl"
+                  >
+                    <input
+                      value={draft.dedication}
+                      onChange={(e) => setDraft({ ...draft, dedication: e.target.value })}
+                      placeholder="Dedication heading"
+                      maxLength={180}
+                      className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
+                    />
+                    <textarea
+                      value={draft.memoryText}
+                      onChange={(e) => setDraft({ ...draft, memoryText: e.target.value })}
+                      placeholder="Remembrance message"
+                      rows={2}
+                      maxLength={1600}
+                      className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
+                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <select
+                        value={draft.bedId}
+                        onChange={(e) => setDraft({ ...draft, bedId: e.target.value })}
+                        className="bg-[#F5F1E9] border border-[#D8D1C6] px-2.5 py-2 text-xs"
+                      >
+                        {GARDEN_BEDS.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min={-13.5}
+                        max={13.5}
+                        value={draft.worldX}
+                        onChange={(e) => setDraft({ ...draft, worldX: Number(e.target.value) || 0 })}
+                        aria-label="World X coordinate"
+                        className="bg-[#F5F1E9] border border-[#D8D1C6] px-2.5 py-2 text-xs tabular-nums"
+                      />
+                      <input
+                        type="number"
+                        step="0.1"
+                        min={-10.5}
+                        max={10.5}
+                        value={draft.worldZ}
+                        onChange={(e) => setDraft({ ...draft, worldZ: Number(e.target.value) || 0 })}
+                        aria-label="World Z coordinate"
+                        className="bg-[#F5F1E9] border border-[#D8D1C6] px-2.5 py-2 text-xs tabular-nums"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="submit"
+                        className="px-4 py-1.5 bg-[#445648] text-[#F5F1E9] text-xs cursor-pointer"
+                      >
+                        Save changes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(null)}
+                        className="px-3 py-1.5 text-xs text-[#5E584F] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            );
+          })
         )}
       </div>
     </div>

@@ -12,6 +12,7 @@ import {
   DEEP_TRACE_ENTER_ZOOM,
   DEEP_TRACE_EXIT_ZOOM,
   formatStarDescriptor,
+  formatWorldSector,
   getDetailLevelInfo,
   getLastPointStar,
   isDeepApshanTraceActive,
@@ -103,4 +104,12 @@ test('formatStarDescriptor hides Apshan identity until deep zoom reveal is activ
 
   const revealed = formatStarDescriptor(apshanMember, true);
   assert.ok(revealed.startsWith('The Apshan Constellation · '));
+});
+
+test('formatWorldSector matches origin and APSHAN region labels', () => {
+  assert.equal(formatWorldSector(0, 0), 'Sector +00 · +00');
+  assert.equal(
+    formatWorldSector(APSHAN_CONSTELLATION.centerX, APSHAN_CONSTELLATION.centerY),
+    'Sector +00 · -01',
+  );
 });

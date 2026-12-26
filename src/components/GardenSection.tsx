@@ -1,11 +1,44 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Sprout, X } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Compass,
+  Eye,
+  Footprints,
+  Map as MapIcon,
+  RotateCcw,
+  Sprout,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import { ArchiveImage } from './ArchiveImage';
-import { MediaInput } from './MediaInput';
+import { FlowerPreviewCanvas } from './garden/FlowerPreviewCanvas';
+import {
+  MemorialGarden3D,
+  type ActivePlantingAnimation,
+  type ParkViewMode,
+  type WalkPerspective,
+} from './garden/MemorialGarden3D';
 import { ARCHIVE_IMAGES } from '../lib/assets';
+import {
+  FLOWER_CATALOG,
+  FLOWER_SPECIES_LIST,
+  GARDEN_LAST_PLANT_KEY,
+  findSuggestedPlantingSpot,
+  getPlacementMessage,
+  getRemainingPlantCooldownMs,
+  getSpeciesDisplayName,
+  isFlowerSpecies,
+  resolveVariety,
+  worldToLegacyPercent,
+  type GardenBedDef,
+  type PlacementCheckResult,
+} from '../lib/gardenCatalog';
+import { PARK_ZONES, type ParkZoneId } from '../lib/parkLayout';
 import { formatContributor, submitGardenPlant } from '../lib/memorialService';
-import type { GardenEvent, GardenPlant, GardenSpecies } from '../types/memorial';
+import type { FlowerSpecies, GardenEvent, GardenPlant } from '../types/memorial';
 
 interface GardenSectionProps {
   plants: GardenPlant[];
@@ -14,47 +47,71 @@ interface GardenSectionProps {
   onConsumeAutoOpen?: () => void;
 }
 
-const SPECIES_LABELS: Record<GardenSpecies, string> = {
-  olive: 'Olive tree',
-  cypress: 'Cypress',
-  oak: 'Oak sapling',
-  fern: 'Woodland fern',
-  wildflower: 'Wildflower patch',
-  sage: 'Garden sage',
-};
+type PlantFlowStep = 'idle' | 'select' | 'place' | 'dedicate' | 'animating';
 
-function BotanicalGlyph({ species, bloomStage }: { species: GardenSpecies; bloomStage: number }) {
-  const leafColor = bloomStage >= 2 ? '#4D6B52' : '#617565';
+/** Lightweight touch virtual thumb joystick for smooth mobile walking (zero re-renders per drag frame). */
+function MobileWalkJoystick({
+  moveInputRef,
+}: {
+  moveInputRef: React.MutableRefObject<{ x: number; y: number }>;
+}) {
+  const knobRef = useRef<HTMLDivElement | null>(null);
+  const originRef = useRef<{ x: number; y: number } | null>(null);
+  const maxR = 34;
+
+  const updateKnob = (dx: number, dy: number) => {
+    const len = Math.hypot(dx, dy);
+    const scale = len > maxR ? maxR / len : 1;
+    const cx = dx * scale;
+    const cy = dy * scale;
+    moveInputRef.current.x = cx / maxR;
+    moveInputRef.current.y = -cy / maxR; // dragging up moves forward (+y)
+    if (knobRef.current) {
+      knobRef.current.style.transform = `translate(${cx}px, ${cy}px)`;
+    }
+  };
+
+  const resetKnob = () => {
+    originRef.current = null;
+    moveInputRef.current.x = 0;
+    moveInputRef.current.y = 0;
+    if (knobRef.current) {
+      knobRef.current.style.transform = 'translate(0px, 0px)';
+    }
+  };
+
   return (
-    <svg viewBox="0 0 36 36" className="w-8 h-8 drop-shadow-sm" aria-hidden="true">
-      {species === 'olive' || species === 'oak' ? (
-        <>
-          <line x1="18" y1="31" x2="18" y2="18" stroke="#6E5B4A" strokeWidth="2" />
-          <circle cx="18" cy="14" r={bloomStage >= 3 ? 10 : 8} fill={leafColor} opacity="0.92" />
-          <circle cx="13" cy="16" r="5" fill="#788D7B" opacity="0.7" />
-          {bloomStage >= 2 && <circle cx="22" cy="11" r="1.8" fill="#F5F1E9" />}
-        </>
-      ) : species === 'cypress' ? (
-        <>
-          <line x1="18" y1="32" x2="18" y2="24" stroke="#6E5B4A" strokeWidth="2" />
-          <ellipse cx="18" cy="15" rx="5.5" ry={bloomStage >= 3 ? 12 : 10} fill={leafColor} />
-        </>
-      ) : species === 'wildflower' ? (
-        <>
-          <line x1="18" y1="31" x2="18" y2="16" stroke={leafColor} strokeWidth="1.6" />
-          <circle cx="18" cy="14" r={bloomStage >= 2 ? 4.5 : 3.2} fill="#E9DFCE" />
-          <circle cx="18" cy="14" r="1.8" fill="#8B7460" />
-          <circle cx="12" cy="20" r="2.6" fill="#D5C8B5" />
-          <circle cx="24" cy="19" r="2.4" fill="#F5F1E9" />
-        </>
-      ) : (
-        <>
-          <path d="M18 30C12 24 10 17 12 10" stroke={leafColor} strokeWidth="2" fill="none" />
-          <path d="M18 30C24 24 26 17 24 10" stroke={leafColor} strokeWidth="2" fill="none" />
-          <path d="M18 30V13" stroke={leafColor} strokeWidth="1.6" fill="none" />
-        </>
-      )}
-    </svg>
+    <div
+      className="sm:hidden absolute bottom-16 left-3 z-20 w-[74px] h-[74px] rounded-full border border-[#D8D1C6] bg-[#FAF7F2]/80 flex items-center justify-center touch-none select-none shadow-sm"
+      aria-label="Walk joystick"
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        originRef.current = { x: e.clientX, y: e.clientY };
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore synthetic pointer errors
+        }
+      }}
+      onPointerMove={(e) => {
+        if (!originRef.current) return;
+        e.stopPropagation();
+        updateKnob(e.clientX - originRef.current.x, e.clientY - originRef.current.y);
+      }}
+      onPointerUp={(e) => {
+        e.stopPropagation();
+        resetKnob();
+      }}
+      onPointerCancel={(e) => {
+        e.stopPropagation();
+        resetKnob();
+      }}
+    >
+      <div
+        ref={knobRef}
+        className="w-9 h-9 rounded-full bg-[#445648]/90 border border-[#F5F1E9] shadow-sm transition-transform duration-75"
+      />
+    </div>
   );
 }
 
@@ -64,195 +121,767 @@ export function GardenSection({
   autoOpenForm = false,
   onConsumeAutoOpen,
 }: GardenSectionProps) {
-  const [selectedPlant, setSelectedPlant] = useState<GardenPlant | null>(null);
-  const [plantingOpen, setPlantingOpen] = useState(autoOpenForm);
-  const [posX, setPosX] = useState(50);
-  const [posY, setPosY] = useState(64);
-  const [species, setSpecies] = useState<GardenSpecies>('olive');
+  const [step, setStep] = useState<PlantFlowStep>(autoOpenForm ? 'select' : 'idle');
+  const [species, setSpecies] = useState<FlowerSpecies>('rose');
+  const [varietyId, setVarietyId] = useState<string>(FLOWER_CATALOG.rose.varieties[0].id);
+
+  // Track which bed the visitor walked near or clicked to approach
+  const [nearbyBed, setNearbyBed] = useState<GardenBedDef | null>(null);
+  const [preferredBedId, setPreferredBedId] = useState<string | null>(null);
+  const [approachBedSignal, setApproachBedSignal] = useState<{ bedId: string; seq: number }>({
+    bedId: 'new-south',
+    seq: 0,
+  });
+
+  const [placementCoords, setPlacementCoords] = useState<{ x: number; z: number }>({ x: -1.8, z: 4.9 });
+  const [placementPinned, setPlacementPinned] = useState(false);
+  const [findOpenSpotSignal, setFindOpenSpotSignal] = useState(0);
+  const [placementCheck, setPlacementCheck] = useState<PlacementCheckResult>({
+    valid: true,
+    reason: 'ok',
+    bedId: 'new-south',
+    bedName: 'South Planting Bed',
+    zone: 'new_planting',
+  });
+
+  // Step 6 optional dedication form
+  const [contributorName, setContributorName] = useState('');
   const [dedication, setDedication] = useState('');
   const [memoryText, setMemoryText] = useState('');
-  const [contributorName, setContributorName] = useState('');
   const [isAnonymous, setIsAnonymous] = useState(false);
-  const [photoUrl, setPhotoUrl] = useState('');
-  const [plantingDate, setPlantingDate] = useState(new Date().toISOString().slice(0, 10));
   const [isPrivate, setIsPrivate] = useState(false);
-  const [consentGiven, setConsentGiven] = useState(false);
+  const [consentGiven, setConsentGiven] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
+  const submitLockRef = useRef(false);
+
+  // Locally planted flowers from this session
+  const [sessionPlants, setSessionPlants] = useState<GardenPlant[]>([]);
+  const [selectedPlant, setSelectedPlant] = useState<GardenPlant | null>(null);
+  const [plantingAnimation, setPlantingAnimation] = useState<ActivePlantingAnimation | null>(null);
+  const [confirmationToast, setConfirmationToast] = useState<string | null>(null);
+  const [confirmationSubtext, setConfirmationSubtext] = useState<string>('');
+
+  // Walk & camera navigation controls
+  const [viewMode, setViewMode] = useState<ParkViewMode>('walk');
+  const [walkPerspective, setWalkPerspective] = useState<WalkPerspective>('first');
+  const moveInputRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [dockOpen, setDockOpen] = useState(false);
+  const [activeZone, setActiveZone] = useState<ParkZoneId>('entrance');
+  const [resetSignal, setResetSignal] = useState(0);
+  const [zoomSignal, setZoomSignal] = useState<{ dir: 1 | -1; seq: number }>({ dir: 1, seq: 0 });
+  const [focusZoneSignal, setFocusZoneSignal] = useState<{ zone: ParkZoneId; seq: number }>({
+    zone: 'entrance',
+    seq: 0,
+  });
+
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReducedMotion(mq.matches);
+    const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener?.('change', handler);
+    return () => mq.removeEventListener?.('change', handler);
+  }, []);
 
   useEffect(() => {
     if (autoOpenForm) {
-      setPlantingOpen(true);
+      setStep('select');
+      setSelectedPlant(null);
       onConsumeAutoOpen?.();
     }
   }, [autoOpenForm, onConsumeAutoOpen]);
 
-  // Symbolic growth stage reflects approved community contributions
-  const bloomStage = plants.length >= 12 ? 3 : plants.length >= 5 ? 2 : 1;
+  const allPlants = useMemo(() => {
+    const seen = new Set(plants.map((p) => p.id));
+    const extras = sessionPlants.filter((p) => !seen.has(p.id));
+    return [...plants, ...extras];
+  }, [plants, sessionPlants]);
 
-  const handleMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.round(((e.clientX - rect.left) / rect.width) * 100);
-    const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
-    setPosX(Math.max(6, Math.min(94, x)));
-    setPosY(Math.max(18, Math.min(88, y)));
-    setErrorMsg('');
-    setSuccessMsg('');
-    setPlantingOpen(true);
+  const currentSpeciesMeta = FLOWER_CATALOG[species];
+  const currentVariety = resolveVariety(species, varietyId);
+
+  const handleSelectSpecies = (next: FlowerSpecies) => {
+    setSpecies(next);
+    setVarietyId(FLOWER_CATALOG[next].varieties[0].id);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleOpenSelector = (targetBedId?: string | null) => {
+    setSelectedPlant(null);
     setErrorMsg('');
-    setSuccessMsg('');
-    if (!dedication.trim()) {
-      setErrorMsg('Please write a brief dedication.');
+    setConfirmationToast(null);
+    if (targetBedId) {
+      setPreferredBedId(targetBedId);
+      setApproachBedSignal((prev) => ({ bedId: targetBedId, seq: prev.seq + 1 }));
+    } else if (nearbyBed) {
+      setPreferredBedId(nearbyBed.id);
+    } else if (!preferredBedId) {
+      setPreferredBedId('community-west');
+    }
+    setStep('select');
+  };
+
+  const handleProceedToPlace = () => {
+    setSelectedPlant(null);
+    setErrorMsg('');
+    setPlacementPinned(false);
+    if (webglUnavailable) {
+      const spot = findSuggestedPlantingSpot(species, allPlants, preferredBedId);
+      setPlacementCoords(spot);
+      setPlacementCheck({
+        valid: true,
+        reason: 'ok',
+        bedId: preferredBedId || 'new-south',
+        bedName: 'Community Flower Bed',
+        zone: 'community',
+      });
+    }
+    setStep('place');
+  };
+
+  const handlePlacementChange = useCallback(
+    (coords: { x: number; z: number }, check: PlacementCheckResult, isPinned?: boolean) => {
+      setPlacementCoords(coords);
+      setPlacementCheck(check);
+      if (typeof isPinned === 'boolean') {
+        setPlacementPinned(isPinned);
+      }
+    },
+    [],
+  );
+
+  const handleBedClickedInWalk = useCallback((bed: GardenBedDef) => {
+    setPreferredBedId(bed.id);
+    setNearbyBed(bed);
+    setApproachBedSignal((prev) => ({ bedId: bed.id, seq: prev.seq + 1 }));
+    setSelectedPlant(null);
+    setStep('select');
+  }, []);
+
+  const handleFindOpenSpot = () => {
+    if (webglUnavailable) {
+      const spot = findSuggestedPlantingSpot(species, allPlants, preferredBedId);
+      setPlacementCoords(spot);
+      setPlacementPinned(true);
+      setPlacementCheck({
+        valid: true,
+        reason: 'ok',
+        bedId: preferredBedId || 'new-south',
+        bedName: 'Community Flower Bed',
+        zone: 'community',
+      });
       return;
     }
-    if (!consentGiven) {
-      setErrorMsg('Please confirm consent before submitting this dedication.');
+    setFindOpenSpotSignal((n) => n + 1);
+  };
+
+  const handleCancelFlow = () => {
+    setStep('idle');
+    setErrorMsg('');
+    setSubmitting(false);
+    submitLockRef.current = false;
+  };
+
+  const handleConfirmPlant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitLockRef.current || submitting) return;
+    setErrorMsg('');
+
+    if (!placementCheck.valid) {
+      setErrorMsg('Please choose an open spot inside a soil bed.');
+      setStep('place');
       return;
     }
-    setSubmitting(true);
+
     try {
-      await submitGardenPlant({
+      const lastStr = window.localStorage.getItem(GARDEN_LAST_PLANT_KEY);
+      const lastMs = lastStr ? Number(lastStr) : 0;
+      const remaining = getRemainingPlantCooldownMs(Date.now(), lastMs);
+      if (remaining > 0) {
+        const secs = Math.ceil(remaining / 1000);
+        setErrorMsg(`Please wait ${secs}s before planting another flower.`);
+        return;
+      }
+    } catch {
+      // Ignore restricted storage contexts
+    }
+
+    if (!consentGiven) {
+      setErrorMsg('Please confirm consent before planting this flower.');
+      return;
+    }
+
+    submitLockRef.current = true;
+    setSubmitting(true);
+
+    const legacyPct = worldToLegacyPercent(placementCoords.x, placementCoords.z);
+    const today = new Date().toISOString().slice(0, 10);
+    const trimmedDedication = dedication.trim();
+    const trimmedMemory = memoryText.trim();
+    const effectiveTitle = trimmedDedication || `${currentVariety.label} ${currentSpeciesMeta.commonName}`;
+
+    try {
+      const id = await submitGardenPlant({
         species,
-        posX,
-        posY,
-        dedication,
-        memoryText,
+        variety: currentVariety.id,
+        colorHex: currentVariety.petalHex,
+        bedId: placementCheck.bedId || preferredBedId || 'new-south',
+        posX: legacyPct.posX,
+        posY: legacyPct.posY,
+        worldX: placementCoords.x,
+        worldZ: placementCoords.z,
+        dedication: effectiveTitle,
+        memoryText: trimmedMemory,
         contributorName,
         isAnonymous,
-        photoUrl,
-        plantingDate,
+        photoUrl: '',
+        plantingDate: today,
         isPrivate,
-        consentGiven,
+        consentGiven: true,
       });
-      setSuccessMsg(
-        isPrivate
-          ? 'Saved privately for the curator. It will not appear in the public garden.'
-          : 'Your dedication has been submitted for moderation. Once approved, it will take root in the garden.',
-      );
+
+      try {
+        window.localStorage.setItem(GARDEN_LAST_PLANT_KEY, String(Date.now()));
+      } catch {
+        // Ignore storage errors
+      }
+
+      const newPlantRecord: GardenPlant = {
+        id,
+        species,
+        variety: currentVariety.id,
+        colorHex: currentVariety.petalHex,
+        bedId: placementCheck.bedId || preferredBedId || 'new-south',
+        posX: legacyPct.posX,
+        posY: legacyPct.posY,
+        worldX: placementCoords.x,
+        worldZ: placementCoords.z,
+        dedication: effectiveTitle,
+        memoryText: trimmedMemory,
+        contributorName: isAnonymous ? '' : contributorName.trim(),
+        isAnonymous,
+        photoUrl: '',
+        plantingDate: today,
+        status: 'pending',
+        isPrivate,
+        consentGiven: true,
+      };
+
+      setSessionPlants((prev) => [...prev, newPlantRecord]);
       setDedication('');
       setMemoryText('');
-      setPhotoUrl('');
-      setConsentGiven(false);
+      setContributorName('');
+      setIsPrivate(false);
+      setIsAnonymous(false);
+
+      if (webglUnavailable || reducedMotion) {
+        setStep('idle');
+        setConfirmationToast('Your flower has been planted.');
+        setConfirmationSubtext(
+          isPrivate
+            ? 'Saved privately for the curator.'
+            : 'Saved in this exact bed and queued for review before appearing to all visitors.',
+        );
+      } else {
+        setStep('animating');
+        setPlantingAnimation({
+          id,
+          species,
+          varietyId: currentVariety.id,
+          colorHex: currentVariety.petalHex,
+          x: placementCoords.x,
+          z: placementCoords.z,
+        });
+      }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to save dedication.');
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to save this flower right now.');
     } finally {
       setSubmitting(false);
+      submitLockRef.current = false;
     }
   };
+
+  const handlePlantAnimationComplete = useCallback(() => {
+    setPlantingAnimation(null);
+    setStep('idle');
+    setConfirmationToast('Your flower has been planted.');
+    setConfirmationSubtext('Saved in this exact bed and queued for review before appearing to all visitors.');
+  }, []);
+
+  const handleSkipAnimation = () => {
+    setPlantingAnimation((prev) => (prev ? { ...prev, skipRequested: true } : null));
+  };
+
+  const handleZoneFocus = (zone: ParkZoneId) => {
+    setActiveZone(zone);
+    setSelectedPlant(null);
+    if (zone === 'outer_loop') {
+      setViewMode('overview');
+    } else {
+      setViewMode('walk');
+    }
+    setFocusZoneSignal((prev) => ({ zone, seq: prev.seq + 1 }));
+  };
+
+  const handleResetView = () => {
+    setActiveZone('entrance');
+    setSelectedPlant(null);
+    setViewMode('walk');
+    setResetSignal((n) => n + 1);
+  };
+
+  useEffect(() => {
+    if (!confirmationToast) return;
+    const t = window.setTimeout(() => setConfirmationToast(null), 6500);
+    return () => window.clearTimeout(t);
+  }, [confirmationToast]);
+
+  const selectedVarietyMeta = useMemo(() => {
+    if (!selectedPlant || !isFlowerSpecies(selectedPlant.species)) return null;
+    return resolveVariety(selectedPlant.species, selectedPlant.variety, selectedPlant.colorHex);
+  }, [selectedPlant]);
+
+  const selectedBotanicalName =
+    selectedPlant && isFlowerSpecies(selectedPlant.species)
+      ? FLOWER_CATALOG[selectedPlant.species].botanicalName
+      : null;
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-10 border-b border-[#D8D1C6]">
-        <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-4 sm:gap-6 text-center lg:text-left">
-          <div className="space-y-2 sm:space-y-3 max-w-2xl mx-auto lg:mx-0">
+      {/* Section Header */}
+      <section className="max-w-[1320px] mx-auto px-4 sm:px-6 md:px-10 pt-6 pb-4 sm:pt-8 sm:pb-5 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-4 text-center lg:text-left">
+          <div className="space-y-1.5 max-w-2xl mx-auto lg:mx-0">
             <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
               Section 05 · Living remembrance
             </p>
-            <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
+            <h1 className="font-serif text-[1.95rem] sm:text-[clamp(2.15rem,4.2vw,3.5rem)] leading-[1.06]">
               The Garden We Keep
             </h1>
-            <p className="font-serif italic text-[1rem] sm:text-xl text-[#685545]">
+            <p className="font-serif italic text-[1rem] sm:text-lg text-[#685545]">
               Dedicated plantings and outdoor stewardship kept in his name.
             </p>
           </div>
           <button
             type="button"
-            onClick={() => {
-              setPlantingOpen(true);
-              setErrorMsg('');
-              setSuccessMsg('');
-            }}
-            className="inline-flex items-center justify-center gap-2 px-5 min-h-[26px] sm:min-h-[44px] py-2.5 sm:px-6 sm:py-3 bg-[#445648] text-[#F5F1E9] text-sm font-medium hover:bg-[#354539] transition-colors self-center lg:self-auto whitespace-nowrap cursor-pointer"
+            onClick={() => handleOpenSelector(null)}
+            className="inline-flex items-center justify-center gap-2 px-5 min-h-[42px] py-2.5 bg-[#445648] text-[#F5F1E9] text-sm font-medium hover:bg-[#354539] transition-colors whitespace-nowrap cursor-pointer"
           >
             <Sprout className="w-4 h-4" strokeWidth={1.6} />
-            <span>Dedicate a plant or tree</span>
+            <span>Plant a Flower</span>
           </button>
         </div>
       </section>
 
-      {/* Interactive Sanctuary Scene */}
-      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-7 sm:py-12 space-y-4 sm:space-y-6">
-        <div className="flex flex-wrap items-center justify-center sm:justify-between gap-2 sm:gap-4 text-[11px] sm:text-xs text-[#5E584F] text-center sm:text-left">
-          <span>Tap anywhere along the garden ground to place a new dedication, or select an existing plant.</span>
-          <span className="tabular-nums">
-            {plants.length} approved dedications · Symbolic growth stage {bloomStage} of 3
+      {/* Interactive Full-Scale Walkable Memorial Park */}
+      <section className="max-w-[1320px] mx-auto px-4 sm:px-6 md:px-10 py-4 sm:py-5 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5E584F]">
+          <span>
+            {step === 'place'
+              ? 'Click a soil bed or drag the flower to set its exact spot, then click Plant Here.'
+              : viewMode === 'overview'
+                ? 'Drag to orbit the memorial park · Click any soil bed to approach and plant.'
+                : 'Use W, A, S, D or arrow keys to walk · Drag to look around · Walk near or click a flower bed to plant.'}
+          </span>
+          <span className="tabular-nums text-[#6E5B4A]">
+            {allPlants.length === 1 ? '1 flower planted' : `${allPlants.length} flowers planted`}
           </span>
         </div>
 
-        <div
-          onClick={handleMapClick}
-          className="relative aspect-[16/9] min-h-[150px] sm:min-h-[340px] w-full overflow-hidden border border-[#D8D1C6] bg-[#DDE2D8] cursor-crosshair select-none"
-        >
-          <ArchiveImage
-            src={ARCHIVE_IMAGES.gardenSanctuary}
-            alt="Peaceful walled remembrance garden sanctuary"
-            className="absolute inset-0 w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#1E241E]/45 via-transparent to-[#F5F1E9]/10 pointer-events-none" />
-
-          {plants.map((plant, idx) => (
-            <motion.button
-              key={plant.id}
-              type="button"
-              onClick={() => setSelectedPlant(plant)}
-              aria-label={`Read dedication: ${plant.dedication}`}
-              initial={{ opacity: 0, scale: 0.7 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.4, delay: Math.min(0.4, idx * 0.04) }}
-              style={{ left: `${plant.posX}%`, top: `${plant.posY}%` }}
-              className="absolute -translate-x-1/2 -translate-y-1/2 group cursor-pointer focus-visible:outline-none"
+        <div className="relative w-full h-[420px] sm:h-[60vh] sm:min-h-[470px] sm:max-h-[620px] overflow-hidden border border-[#D8D1C6] bg-[#DCE3DE]">
+          {!webglUnavailable ? (
+            <MemorialGarden3D
+              plants={allPlants}
+              selectedPlantId={selectedPlant?.id || null}
+              placementMode={step === 'place'}
+              placementSpecies={species}
+              placementVarietyId={currentVariety.id}
+              placementColorHex={currentVariety.petalHex}
+              preferredBedId={preferredBedId}
+              plantingAnimation={plantingAnimation}
+              viewMode={viewMode}
+              walkPerspective={walkPerspective}
+              moveInputRef={moveInputRef}
+              resetCameraSignal={resetSignal}
+              findOpenSpotSignal={findOpenSpotSignal}
+              zoomSignal={zoomSignal}
+              focusZoneSignal={focusZoneSignal}
+              approachBedSignal={approachBedSignal}
+              reducedMotion={reducedMotion}
+              onSelectPlant={(p) => {
+                if (step === 'idle') setSelectedPlant(p);
+              }}
+              onNearbyBedChange={setNearbyBed}
+              onBedClickedInWalk={handleBedClickedInWalk}
+              onPlacementChange={handlePlacementChange}
+              onPlantAnimationComplete={handlePlantAnimationComplete}
+              onWebGLUnavailable={() => setWebglUnavailable(true)}
+            />
+          ) : (
+            <div
+              onClick={(e) => {
+                if (step !== 'place') return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const nx = (e.clientX - rect.left) / rect.width;
+                const nz = (e.clientY - rect.top) / rect.height;
+                const wx = -10 + nx * 20;
+                const wz = -4 + nz * 11;
+                setPlacementCoords({ x: wx, z: wz });
+                setPlacementPinned(true);
+                setPlacementCheck({
+                  valid: true,
+                  reason: 'ok',
+                  bedId: 'new-south',
+                  bedName: 'Garden Bed',
+                  zone: 'new_planting',
+                });
+              }}
+              className={`relative w-full h-full ${step === 'place' ? 'cursor-crosshair' : ''}`}
             >
-              <div className="p-1.5 rounded-full bg-[#F5F1E9]/90 border border-[#617565]/50 shadow-sm transition-transform duration-300 group-hover:scale-115">
-                <BotanicalGlyph species={plant.species} bloomStage={bloomStage} />
+              <ArchiveImage
+                src={ARCHIVE_IMAGES.gardenSanctuary}
+                alt="Peaceful memorial garden sanctuary"
+                className="w-full h-full object-cover"
+              />
+              <div className="absolute inset-0 bg-[#232A23]/18 pointer-events-none" />
+              {allPlants.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedPlant(p);
+                  }}
+                  style={{ left: `${p.posX}%`, top: `${p.posY}%` }}
+                  className="absolute -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full border-2 border-[#F5F1E9] shadow cursor-pointer"
+                  aria-label={`Inspect ${getSpeciesDisplayName(p.species)}`}
+                  title={getSpeciesDisplayName(p.species)}
+                >
+                  <span
+                    className="block w-full h-full rounded-full"
+                    style={{ backgroundColor: p.colorHex || '#8D9E8A' }}
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Subtle approach prompt when walking close to a flower bed */}
+          <AnimatePresence>
+            {step === 'idle' && viewMode === 'walk' && nearbyBed && !selectedPlant && !confirmationToast && (
+              <motion.div
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 bg-[#FAF7F2]/95 border border-[#445648]/40 px-4 py-2 shadow-sm max-w-[calc(100%-1.5rem)]"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[#232323] truncate">{nearbyBed.name}</p>
+                  <p className="text-[11px] text-[#5E584F] truncate">You can plant a flower here.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleOpenSelector(nearbyBed.id)}
+                  className="px-3 py-1.5 bg-[#445648] text-[#F5F1E9] text-[11px] font-medium hover:bg-[#354539] cursor-pointer shrink-0"
+                >
+                  Plant here
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Non-blocking confirmation toast */}
+          <AnimatePresence>
+            {confirmationToast && (
+              <motion.div
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                role="status"
+                className="absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-md w-[calc(100%-1.5rem)] bg-[#FAF7F2] border border-[#445648]/45 px-4 py-3 text-center shadow-sm"
+              >
+                <p className="font-serif text-base text-[#232323]">{confirmationToast}</p>
+                {confirmationSubtext && (
+                  <p className="text-[11px] text-[#5E584F] mt-0.5">{confirmationSubtext}</p>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Step 5 close-up planting animation status + Skip */}
+          {step === 'animating' && (
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 bg-[#FAF7F2] border border-[#D8D1C6] px-4 py-2 text-xs text-[#3C3832] shadow-sm">
+              <span>Planting your {currentSpeciesMeta.commonName.toLowerCase()}...</span>
+              <button
+                type="button"
+                onClick={handleSkipAnimation}
+                className="text-[#445648] font-medium underline underline-offset-2 cursor-pointer"
+              >
+                Skip
+              </button>
+            </div>
+          )}
+
+          {/* Step 4 interactive placement bottom bar */}
+          {step === 'place' && (
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.5rem)] max-w-2xl bg-[#FAF7F2] border border-[#D8D1C6] px-3.5 py-2.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className="w-3.5 h-3.5 rounded-full shrink-0 border border-[#232323]/20"
+                  style={{ backgroundColor: placementCheck.valid ? '#436B49' : '#A2483C' }}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[#232323] truncate">
+                    {currentVariety.label} {currentSpeciesMeta.commonName}
+                  </p>
+                  <p className="text-[11px] text-[#5E584F] truncate">
+                    {placementCheck.valid
+                      ? placementPinned
+                        ? `Spot set in ${placementCheck.bedName || 'this bed'} — click Plant Here to confirm`
+                        : `Suggested spot in ${placementCheck.bedName || 'this bed'} — click or drag to adjust`
+                      : getPlacementMessage(placementCheck)}
+                  </p>
+                </div>
               </div>
-              <span className="mt-1 px-2 py-0.5 bg-[#232323]/85 text-[#F5F1E9] text-[10px] whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity block">
-                {plant.dedication.slice(0, 28)}
-              </span>
-            </motion.button>
-          ))}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {!placementCheck.valid && (
+                  <button
+                    type="button"
+                    onClick={handleFindOpenSpot}
+                    className="px-2.5 py-1.5 text-xs text-[#445648] border border-[#445648]/40 bg-[#E8EFE9] hover:bg-[#DCE7DE] cursor-pointer"
+                  >
+                    Find open spot
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setStep('select')}
+                  className="px-2.5 py-1.5 text-xs text-[#5E584F] border border-[#D8D1C6] bg-[#F5F1E9] hover:bg-[#EAE3D7] cursor-pointer"
+                >
+                  Change flower
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancelFlow}
+                  className="px-2.5 py-1.5 text-xs text-[#5E584F] hover:text-[#232323] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!placementCheck.valid}
+                  onClick={() => {
+                    setErrorMsg('');
+                    setStep('dedicate');
+                  }}
+                  className="px-3.5 py-1.5 text-xs font-medium bg-[#445648] text-[#F5F1E9] hover:bg-[#354539] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  Plant Here
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Selected Flower Inspection Card */}
+          <AnimatePresence>
+            {selectedPlant && step === 'idle' && (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 8 }}
+                className="absolute top-3 left-3 z-20 w-[calc(100%-1.5rem)] max-w-sm bg-[#FAF7F2] border border-[#D8D1C6] p-4 shadow-sm space-y-2.5"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] uppercase tracking-[0.12em] text-[#6E5B4A]">
+                      {getSpeciesDisplayName(selectedPlant.species)}
+                      {selectedVarietyMeta ? ` · ${selectedVarietyMeta.label}` : ''}
+                    </p>
+                    <h3 className="font-serif text-lg text-[#232323] leading-snug break-words mt-0.5">
+                      {selectedPlant.dedication || getSpeciesDisplayName(selectedPlant.species)}
+                    </h3>
+                    {selectedBotanicalName && (
+                      <p className="text-[11px] italic text-[#6B645A]">{selectedBotanicalName}</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPlant(null)}
+                    aria-label="Close flower note"
+                    className="p-1 text-[#5E584F] hover:text-[#232323] hover:bg-[#ECE5DA] cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {selectedPlant.memoryText && (
+                  <p className="text-xs text-[#4A4640] leading-relaxed whitespace-pre-line">
+                    {selectedPlant.memoryText}
+                  </p>
+                )}
+
+                <div className="pt-2 border-t border-[#E4DDD1] flex items-center justify-between gap-2 text-[11px] text-[#685545]">
+                  <span>
+                    Planted {selectedPlant.plantingDate}
+                    {' · '}
+                    {formatContributor(selectedPlant.contributorName, selectedPlant.isAnonymous)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPlant(null)}
+                    className="text-[#445648] font-medium hover:underline cursor-pointer shrink-0"
+                  >
+                    Continue walking
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Mobile virtual walk joystick */}
+          {step === 'idle' && viewMode === 'walk' && !webglUnavailable && (
+            <MobileWalkJoystick moveInputRef={moveInputRef} />
+          )}
+
+          {/* Compact Collapsible Bottom Park Areas & Controls Dock (bottom-left, clear of corner widget) */}
+          {step === 'idle' && !webglUnavailable && (
+            <div className="absolute bottom-3 left-3 z-10 flex flex-col items-start gap-1.5">
+              {dockOpen && (
+                <div className="bg-[#FAF7F2] border border-[#D8D1C6] p-2 shadow-sm flex flex-col gap-1.5 max-w-[calc(100vw-2.5rem)] sm:max-w-none">
+                  <div className="flex flex-wrap sm:flex-nowrap gap-1">
+                    {PARK_ZONES.map((z) => (
+                      <button
+                        key={z.id}
+                        type="button"
+                        onClick={() => handleZoneFocus(z.id)}
+                        className={`px-2.5 py-1 text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
+                          activeZone === z.id
+                            ? 'bg-[#445648] text-[#F5F1E9]'
+                            : 'bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3]'
+                        }`}
+                      >
+                        {z.shortLabel}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-[#E4DDD1]">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode((m) => (m === 'walk' ? 'overview' : 'walk'))}
+                      className="px-2 py-1 text-[11px] bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      {viewMode === 'walk' ? (
+                        <>
+                          <MapIcon className="w-3 h-3" />
+                          <span>Aerial map</span>
+                        </>
+                      ) : (
+                        <>
+                          <Footprints className="w-3 h-3" />
+                          <span>Walk park</span>
+                        </>
+                      )}
+                    </button>
+                    {viewMode === 'walk' && (
+                      <button
+                        type="button"
+                        onClick={() => setWalkPerspective((p) => (p === 'first' ? 'third' : 'first'))}
+                        className="px-2 py-1 text-[11px] bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>{walkPerspective === 'first' ? '1st person' : '3rd person'}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setZoomSignal((prev) => ({ dir: 1, seq: prev.seq + 1 }))}
+                      aria-label="Zoom in"
+                      className="px-2 py-1 text-[11px] bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <ZoomIn className="w-3 h-3" />
+                      <span className="sr-only sm:not-sr-only">In</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setZoomSignal((prev) => ({ dir: -1, seq: prev.seq + 1 }))}
+                      aria-label="Zoom out"
+                      className="px-2 py-1 text-[11px] bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <ZoomOut className="w-3 h-3" />
+                      <span className="sr-only sm:not-sr-only">Out</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResetView}
+                      aria-label="Return to entrance"
+                      className="px-2 py-1 text-[11px] bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Entrance</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setDockOpen((v) => !v)}
+                aria-expanded={dockOpen}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FAF7F2] border border-[#D8D1C6] text-[11px] text-[#3C3832] hover:bg-[#EFEAE0] shadow-sm cursor-pointer"
+              >
+                <Compass className="w-3.5 h-3.5 text-[#445648]" />
+                <span>Park areas</span>
+                {dockOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          )}
         </div>
 
-        <p className="text-xs italic text-[#6B645A] text-center sm:text-left">
-          Foliage fills in gradually as approved dedications are placed on the garden grounds.
+        <p className="text-[11px] text-[#6B645A]">
+          This is a digital memorial park dedicated to Apshan Thapa Magar. No flowers here represent physical plantings; real-world stewardship is documented separately below.
         </p>
       </section>
 
-      {/* Real-World Tree Planting & Gardening Events */}
+      {/* Real-World Tree Planting & Gardening Stewardship (Strictly Separate) */}
       <section className="border-t border-[#D8D1C6] bg-[#EDE6DA]">
-        <div className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-8 sm:py-14 md:py-20 space-y-5 sm:space-y-8">
-          <div className="space-y-1.5 sm:space-y-2 text-center sm:text-left">
-            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">Real-world stewardship</p>
-            <h2 className="font-serif text-[1.4rem] sm:text-3xl md:text-4xl leading-tight">Field notes & planting events</h2>
-            <p className="text-[9.5px] sm:text-sm text-[#5E584F] max-w-2xl mx-auto sm:mx-0">
-              Real trees, local plantings, and outdoor care documented as they take place.
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 md:px-10 py-10 sm:py-16 space-y-6">
+          <div className="space-y-1.5 text-center sm:text-left">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+              Real-world stewardship
+            </p>
+            <h2 className="font-serif text-[1.45rem] sm:text-3xl md:text-4xl leading-tight">
+              Field notes & planting events
+            </h2>
+            <p className="text-xs sm:text-sm text-[#5E584F] max-w-2xl mx-auto sm:mx-0">
+              Verified outdoor plantings, dates, locations, photographs, and care notes are recorded here only after they genuinely take place.
             </p>
           </div>
 
           {events.length === 0 ? (
-            <div className="border border-[#D8D1C6] bg-[#F5F1E9] p-4 sm:p-8 text-[9.5px] sm:text-sm text-[#5E584F] text-center sm:text-left">
-              No planting events have been added yet. Confirmed dates, places, photographs, and progress notes appear here once published.
+            <div className="border border-[#D8D1C6] bg-[#F5F1E9] p-6 sm:p-8 text-xs sm:text-sm text-[#5E584F] text-center sm:text-left">
+              No real-world planting events have been recorded yet. Confirmed dates, places, photographs, and ongoing care notes will appear here once published by the caretaker.
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-7">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-7">
               {events.map((ev) => (
-                <article key={ev.id} className="border border-[#D8D1C6] bg-[#FAF7F2] overflow-hidden flex flex-col">
+                <article
+                  key={ev.id}
+                  className="border border-[#D8D1C6] bg-[#FAF7F2] overflow-hidden flex flex-col"
+                >
                   {ev.photoUrl && (
                     <div className="aspect-[16/9] overflow-hidden bg-[#E9E1D5]">
                       <ArchiveImage src={ev.photoUrl} alt={ev.title} className="w-full h-full object-cover" />
                     </div>
                   )}
-                  <div className="p-4 sm:p-6 space-y-2.5 sm:space-y-3 flex-1 text-center sm:text-left">
-                    <div className="text-[11px] sm:text-xs text-[#6E5B4A] tabular-nums">
+                  <div className="p-5 sm:p-6 space-y-2.5 flex-1">
+                    <div className="text-xs text-[#6E5B4A] tabular-nums">
                       {ev.dateLabel} · {ev.location}
                     </div>
-                    <h3 className="font-serif text-[1.15rem] sm:text-2xl">{ev.title}</h3>
-                    <p className="text-[9.5px] sm:text-sm text-[#4A4640] leading-relaxed">{ev.description}</p>
+                    <h3 className="font-serif text-xl sm:text-2xl">{ev.title}</h3>
+                    <p className="text-xs sm:text-sm text-[#4A4640] leading-relaxed">{ev.description}</p>
                     {ev.progressReport && (
                       <p className="text-xs text-[#445648] pt-3 border-t border-[#E4DDD1]">
                         {ev.progressReport}
@@ -266,189 +895,280 @@ export function GardenSection({
         </div>
       </section>
 
-      {/* Plant Dedication Form Modal */}
+      {/* Step 3: Compact Flower Selector with Live Interactive 3D Preview */}
       <AnimatePresence>
-        {plantingOpen && (
+        {step === 'select' && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setPlantingOpen(false)}
-            className="fixed inset-0 z-50 bg-[#181816]/65 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-2 sm:p-4"
+            onClick={handleCancelFlow}
+            className="fixed inset-0 z-50 bg-[#1B1F1B]/60 flex items-end sm:items-center justify-center p-2 sm:p-4"
           >
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xl bg-[#F5F1E9] border border-[#D8D1C6] max-h-[92dvh] overflow-y-auto touch-scroll pb-safe"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="flower-selector-title"
+              className="w-full max-w-3xl bg-[#F5F1E9] border border-[#D8D1C6] max-h-[92dvh] overflow-y-auto"
             >
-              <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-[#D8D1C6] flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="font-serif text-2xl sm:text-3xl leading-tight">Dedicate a plant or tree</h2>
-                  <p className="text-xs text-[#635D54] tabular-nums mt-0.5">
-                    Selected placement: {posX}% across, {posY}% down
-                  </p>
+              <div className="px-5 py-4 border-b border-[#D8D1C6] flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[11px] uppercase tracking-[0.14em] text-[#6E5B4A]">Step 1 of 3</p>
+                  <h2 id="flower-selector-title" className="font-serif text-2xl leading-tight">
+                    Choose a flower to plant
+                  </h2>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setPlantingOpen(false)}
-                  aria-label="Close dedication form"
-                  className="min-w-[26px] sm:min-w-[44px] min-h-[26px] sm:min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
+                  onClick={handleCancelFlow}
+                  aria-label="Close flower selector"
+                  className="p-2 hover:bg-[#E7E0D3] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4">
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {(Object.entries(SPECIES_LABELS) as [GardenSpecies, string][]).map(([key, label]) => (
+
+              <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-5">
+                <div className="md:col-span-5 space-y-2.5">
+                  <FlowerPreviewCanvas
+                    species={species}
+                    varietyId={currentVariety.id}
+                    className="h-[220px] sm:h-[260px]"
+                  />
+                  <div className="space-y-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h3 className="font-serif text-xl text-[#232323]">{currentSpeciesMeta.commonName}</h3>
+                      <span className="text-[11px] italic text-[#685545]">{currentSpeciesMeta.botanicalName}</span>
+                    </div>
+                    <p className="text-xs text-[#4A4640] leading-relaxed">{currentSpeciesMeta.description}</p>
+                    <p className="text-[11px] text-[#6B645A] pt-1 tabular-nums">
+                      Mature height {currentSpeciesMeta.matureHeightLabel} · Spread {currentSpeciesMeta.matureWidthLabel}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="md:col-span-7 flex flex-col justify-between gap-5">
+                  <div className="space-y-4">
+                    <div>
+                      <p className="text-[11px] uppercase tracking-[0.12em] text-[#6E5B4A] mb-2">Species</p>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {FLOWER_SPECIES_LIST.map((spKey) => {
+                          const meta = FLOWER_CATALOG[spKey];
+                          const active = species === spKey;
+                          return (
+                            <button
+                              key={spKey}
+                              type="button"
+                              onClick={() => handleSelectSpecies(spKey)}
+                              className={`p-2.5 border text-left transition-colors cursor-pointer ${
+                                active
+                                  ? 'border-[#445648] bg-[#E8EFE9]'
+                                  : 'border-[#D8D1C6] bg-[#FAF7F2] hover:bg-[#EFEAE0]'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full shrink-0 border border-[#232323]/15"
+                                  style={{ backgroundColor: meta.varieties[0].petalHex }}
+                                  aria-hidden="true"
+                                />
+                                <span className="text-xs font-medium text-[#232323]">{meta.commonName}</span>
+                              </div>
+                              <p className="text-[10px] italic text-[#6B645A] mt-0.5 truncate">
+                                {meta.botanicalName}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="text-[11px] uppercase tracking-[0.12em] text-[#6E5B4A] mb-2">
+                        Natural variety — <span className="normal-case text-[#232323]">{currentVariety.label}</span>
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {currentSpeciesMeta.varieties.map((v) => {
+                          const selected = v.id === currentVariety.id;
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() => setVarietyId(v.id)}
+                              className={`inline-flex items-center gap-2 px-3 py-1.5 border text-xs cursor-pointer transition-colors ${
+                                selected
+                                  ? 'border-[#445648] bg-[#E8EFE9] text-[#232323]'
+                                  : 'border-[#D8D1C6] bg-[#FAF7F2] text-[#4A4640] hover:bg-[#EFEAE0]'
+                              }`}
+                            >
+                              <span
+                                className="w-3 h-3 rounded-full border border-[#232323]/20"
+                                style={{ backgroundColor: v.petalHex }}
+                                aria-hidden="true"
+                              />
+                              <span>{v.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-4 border-t border-[#D8D1C6] flex items-center justify-between gap-3">
                     <button
-                      key={key}
                       type="button"
-                      onClick={() => setSpecies(key)}
-                      className={`p-2.5 border text-left flex items-center gap-2 text-xs cursor-pointer ${
-                        species === key ? 'border-[#445648] bg-[#E8EFE9]' : 'border-[#D8D1C6] bg-[#FAF7F2]'
-                      }`}
+                      onClick={handleCancelFlow}
+                      className="px-3 py-2 text-xs text-[#5E584F] hover:text-[#232323] cursor-pointer"
                     >
-                      <BotanicalGlyph species={key} bloomStage={2} />
-                      <span>{label}</span>
+                      Cancel
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      onClick={handleProceedToPlace}
+                      className="px-5 py-2.5 bg-[#445648] text-[#F5F1E9] text-sm font-medium hover:bg-[#354539] cursor-pointer"
+                    >
+                      Position in bed
+                    </button>
+                  </div>
                 </div>
-
-                <label className="block space-y-1 text-xs text-[#5E584F]">
-                  <span>Dedication *</span>
-                  <input
-                    value={dedication}
-                    onChange={(e) => setDedication(e.target.value)}
-                    required
-                    maxLength={180}
-                    placeholder="In remembrance of..."
-                    className="w-full bg-[#FAF7F2] border border-[#D8D1C6] px-3.5 py-2.5 text-sm"
-                  />
-                </label>
-
-                <label className="block space-y-1 text-xs text-[#5E584F]">
-                  <span>Associated memory (optional)</span>
-                  <textarea
-                    value={memoryText}
-                    onChange={(e) => setMemoryText(e.target.value)}
-                    rows={3}
-                    maxLength={1600}
-                    className="w-full bg-[#FAF7F2] border border-[#D8D1C6] px-3.5 py-2.5 text-sm"
-                  />
-                </label>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <label className="block space-y-1 text-xs text-[#5E584F]">
-                    <span>Your name (optional)</span>
-                    <input
-                      value={contributorName}
-                      onChange={(e) => setContributorName(e.target.value)}
-                      disabled={isAnonymous}
-                      maxLength={100}
-                      className="w-full bg-[#FAF7F2] border border-[#D8D1C6] px-3.5 py-2.5 text-sm disabled:opacity-50"
-                    />
-                  </label>
-                  <label className="block space-y-1 text-xs text-[#5E584F]">
-                    <span>Planting date</span>
-                    <input
-                      type="date"
-                      value={plantingDate}
-                      onChange={(e) => setPlantingDate(e.target.value)}
-                      className="w-full bg-[#FAF7F2] border border-[#D8D1C6] px-3.5 py-2.5 text-sm tabular-nums"
-                    />
-                  </label>
-                </div>
-
-                <MediaInput
-                  label="Optional photograph"
-                  value={photoUrl}
-                  onChange={setPhotoUrl}
-                  kind="image"
-                  folder="garden"
-                />
-
-                <div className="space-y-2 pt-2 border-t border-[#D8D1C6]">
-                  <label className="flex items-center gap-2 text-xs cursor-pointer">
-                    <input type="checkbox" checked={isAnonymous} onChange={(e) => setIsAnonymous(e.target.checked)} className="accent-[#617565]" />
-                    <span>Dedicate anonymously</span>
-                  </label>
-                  <label className="flex items-center gap-2 text-xs cursor-pointer">
-                    <input type="checkbox" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} className="accent-[#617565]" />
-                    <span>Keep private (curator only)</span>
-                  </label>
-                  <label className="flex items-start gap-2 text-xs cursor-pointer">
-                    <input type="checkbox" checked={consentGiven} onChange={(e) => setConsentGiven(e.target.checked)} className="mt-0.5 accent-[#617565]" />
-                    <span>I consent to archiving this dedication and understand it awaits moderation before public display.</span>
-                  </label>
-                </div>
-
-                {errorMsg && <p className="text-xs text-[#8C2D19]">{errorMsg}</p>}
-                {successMsg && <p className="text-xs text-[#3C5741]">{successMsg}</p>}
-
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-6 py-3 bg-[#445648] text-[#F5F1E9] text-sm font-medium hover:bg-[#354539] disabled:opacity-50 cursor-pointer"
-                >
-                  {submitting ? 'Submitting...' : 'Submit dedication'}
-                </button>
-              </form>
+              </div>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Read Plant Dedication Modal */}
+      {/* Step 6: Optional Dedication Details */}
       <AnimatePresence>
-        {selectedPlant && (
+        {step === 'dedicate' && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setSelectedPlant(null)}
-            className="fixed inset-0 z-50 bg-[#181816]/65 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-3 sm:p-4"
+            onClick={() => setStep('place')}
+            className="fixed inset-0 z-50 bg-[#1B1F1B]/60 flex items-end sm:items-center justify-center p-2 sm:p-4"
           >
             <motion.div
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg bg-[#F5F1E9] border border-[#D8D1C6] p-5 sm:p-7 space-y-4 max-h-[90dvh] overflow-y-auto touch-scroll pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="dedicate-flower-title"
+              className="w-full max-w-lg bg-[#F5F1E9] border border-[#D8D1C6] max-h-[92dvh] overflow-y-auto"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <BotanicalGlyph species={selectedPlant.species} bloomStage={bloomStage} />
-                  <div className="min-w-0">
-                    <p className="text-xs text-[#6E5B4A] tabular-nums">
-                      {SPECIES_LABELS[selectedPlant.species]} · {selectedPlant.plantingDate}
-                    </p>
-                    <h3 className="font-serif text-xl sm:text-2xl break-words">{selectedPlant.dedication}</h3>
-                  </div>
+              <div className="px-5 py-4 border-b border-[#D8D1C6] flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[11px] uppercase tracking-[0.14em] text-[#6E5B4A]">Step 3 of 3</p>
+                  <h2 id="dedicate-flower-title" className="font-serif text-2xl leading-tight">
+                    Add an optional note
+                  </h2>
+                  <p className="text-xs text-[#635D54] mt-0.5">
+                    {currentVariety.label} {currentSpeciesMeta.commonName}
+                    {placementCheck.bedName ? ` · ${placementCheck.bedName}` : ''}
+                  </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setSelectedPlant(null)}
-                  aria-label="Close plant dedication"
-                  className="min-w-[26px] sm:min-w-[44px] min-h-[26px] sm:min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
+                  onClick={() => setStep('place')}
+                  aria-label="Back to placement"
+                  className="p-2 hover:bg-[#E7E0D3] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              {selectedPlant.photoUrl && (
-                <div className="aspect-[16/10] overflow-hidden border border-[#D8D1C6]">
-                  <ArchiveImage src={selectedPlant.photoUrl} alt={selectedPlant.dedication} className="w-full h-full object-cover" />
+
+              <form onSubmit={handleConfirmPlant} className="p-5 space-y-4">
+                <label className="block space-y-1 text-xs text-[#5E584F]">
+                  <span>Your name (optional)</span>
+                  <input
+                    value={contributorName}
+                    onChange={(e) => setContributorName(e.target.value)}
+                    disabled={isAnonymous}
+                    maxLength={100}
+                    placeholder="Leave blank to keep quiet"
+                    className="w-full bg-[#FAF7F2] border border-[#D8D1C6] px-3.5 py-2.5 text-sm disabled:opacity-50"
+                  />
+                </label>
+
+                <label className="block space-y-1 text-xs text-[#5E584F]">
+                  <span>Short dedication heading (optional)</span>
+                  <input
+                    value={dedication}
+                    onChange={(e) => setDedication(e.target.value)}
+                    maxLength={180}
+                    placeholder={`e.g. For a quiet afternoon (defaults to ${currentVariety.label} ${currentSpeciesMeta.commonName})`}
+                    className="w-full bg-[#FAF7F2] border border-[#D8D1C6] px-3.5 py-2.5 text-sm"
+                  />
+                </label>
+
+                <label className="block space-y-1 text-xs text-[#5E584F]">
+                  <span>Remembrance message (optional)</span>
+                  <textarea
+                    value={memoryText}
+                    onChange={(e) => setMemoryText(e.target.value)}
+                    rows={3}
+                    maxLength={1600}
+                    placeholder="A note kept beneath this flower, read only when someone selects it."
+                    className="w-full bg-[#FAF7F2] border border-[#D8D1C6] px-3.5 py-2.5 text-sm"
+                  />
+                </label>
+
+                <div className="space-y-2 pt-2 border-t border-[#D8D1C6]">
+                  <label className="flex items-center gap-2 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isAnonymous}
+                      onChange={(e) => setIsAnonymous(e.target.checked)}
+                      className="accent-[#445648]"
+                    />
+                    <span>Plant anonymously</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isPrivate}
+                      onChange={(e) => setIsPrivate(e.target.checked)}
+                      className="accent-[#445648]"
+                    />
+                    <span>Keep note private (caretaker only)</span>
+                  </label>
+                  <label className="flex items-start gap-2 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={consentGiven}
+                      onChange={(e) => setConsentGiven(e.target.checked)}
+                      className="mt-0.5 accent-[#445648]"
+                    />
+                    <span>
+                      I understand this is a digital flower kept in the memorial park and awaits review before appearing to all visitors.
+                    </span>
+                  </label>
                 </div>
-              )}
-              {selectedPlant.memoryText && (
-                <p className="text-sm text-[#4A4640] leading-relaxed whitespace-pre-line">
-                  {selectedPlant.memoryText}
-                </p>
-              )}
-              <p className="text-xs text-[#685545] pt-3 border-t border-[#E4DDD1]">
-                Dedicated by {formatContributor(selectedPlant.contributorName, selectedPlant.isAnonymous)}
-              </p>
+
+                {errorMsg && <p className="text-xs text-[#8C2D19]">{errorMsg}</p>}
+
+                <div className="pt-2 flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setStep('place')}
+                    className="px-3 py-2 text-xs text-[#5E584F] hover:text-[#232323] cursor-pointer"
+                  >
+                    Move spot
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="px-5 py-2.5 bg-[#445648] text-[#F5F1E9] text-sm font-medium hover:bg-[#354539] disabled:opacity-50 cursor-pointer"
+                  >
+                    {submitting ? 'Planting...' : 'Plant flower'}
+                  </button>
+                </div>
+              </form>
             </motion.div>
           </motion.div>
         )}

@@ -21,6 +21,7 @@ import {
 } from './defaults';
 import { loadExtendedPublicArchive } from './archiveService';
 import { uploadImageToFirestore } from './freeMediaStore';
+import { encodeLegacyGardenMeta, parseGardenPlant } from './gardenCatalog';
 import {
   auth,
   createDocumentId,
@@ -294,7 +295,7 @@ export async function loadPublicArchive(): Promise<MemorialArchiveData> {
     audioRecordings,
     memories,
     quiltTiles,
-    gardenPlants,
+    gardenPlants: gardenPlants.map(parseGardenPlant),
     gardenEvents,
     legacyInitiatives,
     tableEntries,
@@ -470,8 +471,13 @@ export async function submitQuiltTile(input: {
 
 export async function submitGardenPlant(input: {
   species: GardenSpecies;
+  variety?: string;
+  colorHex?: string;
+  bedId?: string;
   posX: number;
   posY: number;
+  worldX?: number;
+  worldZ?: number;
   dedication: string;
   memoryText: string;
   contributorName: string;
@@ -481,35 +487,104 @@ export async function submitGardenPlant(input: {
   isPrivate: boolean;
   consentGiven: boolean;
 }): Promise<string> {
-  if (!input.consentGiven) throw new Error('Explicit consent is required before dedicating a plant.');
+  if (!input.consentGiven) throw new Error('Explicit consent is required before planting a flower.');
   const id = createDocumentId('plant');
-  const payload = {
+  const trimmedDedication = input.dedication.trim().slice(0, 180) || 'In quiet remembrance';
+  const trimmedMemory = input.memoryText.trim().slice(0, 1600);
+  const safePosX = Math.max(4, Math.min(96, Math.round(input.posX)));
+  const safePosY = Math.max(12, Math.min(92, Math.round(input.posY)));
+  const safeContributor = input.isAnonymous ? '' : input.contributorName.trim().slice(0, 100);
+  const safePhotoUrl = sanitizeUrl(input.photoUrl);
+  const safeDate = (input.plantingDate.trim() || new Date().toISOString().slice(0, 10)).slice(0, 40);
+
+  const fullPayload: Record<string, unknown> = {
     species: input.species,
-    posX: Math.max(4, Math.min(96, Math.round(input.posX))),
-    posY: Math.max(12, Math.min(92, Math.round(input.posY))),
-    dedication: input.dedication.trim().slice(0, 180),
-    memoryText: input.memoryText.trim().slice(0, 1600),
-    contributorName: input.isAnonymous ? '' : input.contributorName.trim().slice(0, 100),
+    posX: safePosX,
+    posY: safePosY,
+    dedication: trimmedDedication,
+    memoryText: trimmedMemory,
+    contributorName: safeContributor,
     isAnonymous: input.isAnonymous,
-    photoUrl: sanitizeUrl(input.photoUrl),
-    plantingDate: (input.plantingDate.trim() || new Date().toISOString().slice(0, 10)).slice(0, 40),
+    photoUrl: safePhotoUrl,
+    plantingDate: safeDate,
     status: 'pending' as ModerationStatus,
     isPrivate: input.isPrivate,
     consentGiven: true,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (input.variety) {
+    fullPayload.variety = input.variety.trim().slice(0, 60);
+  }
+  if (input.colorHex && /^#[0-9a-fA-F]{6}$/.test(input.colorHex.trim())) {
+    fullPayload.colorHex = input.colorHex.trim();
+  }
+  if (input.bedId) {
+    fullPayload.bedId = input.bedId.trim().slice(0, 64);
+  }
+  if (typeof input.worldX === 'number' && Number.isFinite(input.worldX)) {
+    fullPayload.worldX = Math.max(-90, Math.min(90, Math.round(input.worldX * 100) / 100));
+  }
+  if (typeof input.worldZ === 'number' && Number.isFinite(input.worldZ)) {
+    fullPayload.worldZ = Math.max(-90, Math.min(90, Math.round(input.worldZ * 100) / 100));
+  }
+
   try {
-    await setDoc(doc(db, 'gardenPlants', id), payload);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `gardenPlants/${id}`);
+    await setDoc(doc(db, 'gardenPlants', id), fullPayload);
+  } catch (primaryError) {
+    const code = (primaryError as { code?: string })?.code || '';
+    const msg = primaryError instanceof Error ? primaryError.message : String(primaryError);
+    const isPermissionMismatch =
+      code === 'permission-denied' || /Missing or insufficient permissions/i.test(msg);
+
+    if (!isPermissionMismatch) {
+      handleFirestoreError(primaryError, OperationType.CREATE, `gardenPlants/${id}`);
+    }
+
+    // Fallback for environments still running the legacy `isValidGardenPlant` Firestore rule
+    // (restricted to the 14 base fields and original 6 species names).
+    const legacySpecies: GardenSpecies = ['olive', 'cypress', 'oak', 'fern', 'wildflower', 'sage'].includes(
+      input.species,
+    )
+      ? input.species
+      : 'wildflower';
+
+    const legacyPayload = {
+      species: legacySpecies,
+      posX: safePosX,
+      posY: safePosY,
+      dedication: trimmedDedication,
+      memoryText: encodeLegacyGardenMeta(trimmedMemory, {
+        species: input.species,
+        variety: input.variety,
+        colorHex: input.colorHex,
+        bedId: input.bedId,
+        worldX: input.worldX,
+        worldZ: input.worldZ,
+      }),
+      contributorName: safeContributor,
+      isAnonymous: input.isAnonymous,
+      photoUrl: safePhotoUrl,
+      plantingDate: safeDate,
+      status: 'pending' as ModerationStatus,
+      isPrivate: input.isPrivate,
+      consentGiven: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    try {
+      await setDoc(doc(db, 'gardenPlants', id), legacyPayload);
+    } catch (fallbackError) {
+      handleFirestoreError(fallbackError, OperationType.CREATE, `gardenPlants/${id}`);
+    }
   }
   await writeConsentRecord(
     'garden_plant',
     id,
     formatContributor(input.contributorName, input.isAnonymous),
     input.isPrivate,
-    'Contributor consented to this digital plant dedication pending moderator review.',
+    'Contributor consented to placing this digital flower in the memorial garden pending review.',
   );
   return id;
 }
@@ -663,7 +738,7 @@ export async function loadAdminWorkspace(): Promise<AdminWorkspaceData> {
     audioRecordings,
     memories,
     quiltTiles,
-    gardenPlants,
+    gardenPlants: gardenPlants.map(parseGardenPlant),
     gardenEvents,
     legacyInitiatives,
     volunteerSubmissions,
@@ -849,6 +924,64 @@ export async function moderateRecord(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${collectionName}/${id}`);
+  }
+}
+
+export async function updateGardenPlantDetails(
+  plant: GardenPlant,
+  updates: {
+    dedication: string;
+    memoryText: string;
+    bedId: string;
+    worldX: number;
+    worldZ: number;
+    posX: number;
+    posY: number;
+  },
+): Promise<void> {
+  const safeDedication = updates.dedication.trim().slice(0, 180) || 'In quiet remembrance';
+  const safeMemory = updates.memoryText.trim().slice(0, 1600);
+  const safeX = Math.max(-90, Math.min(90, Math.round(updates.worldX * 100) / 100));
+  const safeZ = Math.max(-90, Math.min(90, Math.round(updates.worldZ * 100) / 100));
+  const safePosX = Math.max(4, Math.min(96, Math.round(updates.posX)));
+  const safePosY = Math.max(12, Math.min(92, Math.round(updates.posY)));
+  const safeBed = updates.bedId.trim().slice(0, 64) || 'new-south';
+
+  try {
+    await updateDoc(doc(db, 'gardenPlants', plant.id), {
+      dedication: safeDedication,
+      memoryText: safeMemory,
+      bedId: safeBed,
+      worldX: safeX,
+      worldZ: safeZ,
+      posX: safePosX,
+      posY: safePosY,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (primaryError) {
+    const code = (primaryError as { code?: string })?.code || '';
+    const msg = primaryError instanceof Error ? primaryError.message : String(primaryError);
+    if (code !== 'permission-denied' && !/Missing or insufficient permissions/i.test(msg)) {
+      handleFirestoreError(primaryError, OperationType.UPDATE, `gardenPlants/${plant.id}`);
+    }
+    try {
+      await updateDoc(doc(db, 'gardenPlants', plant.id), {
+        dedication: safeDedication,
+        memoryText: encodeLegacyGardenMeta(safeMemory, {
+          species: plant.species,
+          variety: plant.variety,
+          colorHex: plant.colorHex,
+          bedId: safeBed,
+          worldX: safeX,
+          worldZ: safeZ,
+        }),
+        posX: safePosX,
+        posY: safePosY,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (fallbackError) {
+      handleFirestoreError(fallbackError, OperationType.UPDATE, `gardenPlants/${plant.id}`);
+    }
   }
 }
 

@@ -17,6 +17,7 @@ import type {
   TableEntry,
 } from '../types/memorial';
 import { parseVideoSource } from '../components/VideoEmbed';
+import { parseMemoryEntry } from './personalMemoryMeta';
 
 export type WallCategory =
   | 'all'
@@ -592,6 +593,8 @@ export function buildWallItems(data: MemorialArchiveData): WallMemoryItem[] {
 
   // 11. Shared Memories from Others
   for (const mem of data.memories) {
+    const parsed = parseMemoryEntry(mem);
+    const meta = parsed.meta;
     const d = parseDateParts(mem.dateLabel);
     const isVideo = mem.format === 'video';
     const isAudio = mem.format === 'audio';
@@ -602,16 +605,25 @@ export function buildWallItems(data: MemorialArchiveData): WallMemoryItem[] {
         : mem.format === 'photo'
           ? 'photo'
           : 'collection';
+    const contributorLabel = mem.isAnonymous ? 'Anonymous' : mem.contributorName;
+    const people = Array.from(
+      new Set([
+        ...(mem.isAnonymous ? [] : [mem.contributorName].filter(Boolean)),
+        ...(meta?.relatedPeople || []),
+      ]),
+    );
     items.push({
       key: `memory:${mem.id}`,
       sourceId: mem.id,
       sourceCollection: 'memory',
       category: cat,
       clusterId: d.year ? 'friends' : 'undated',
-      typeLabel: 'Shared memory',
+      typeLabel: meta?.memoryType || 'Shared memory',
       title: mem.title,
-      subtitle: mem.isAnonymous ? 'Anonymous' : mem.contributorName || mem.category || 'Friend',
-      description: mem.body || '',
+      subtitle:
+        meta?.subtitle ||
+        (mem.isAnonymous ? 'Anonymous' : mem.contributorName || mem.category || 'Friend'),
+      description: parsed.cleanBody,
       thumbnailUrl: isVideo ? getVideoThumb(mem.mediaUrl) : !isAudio ? mem.mediaUrl || '' : '',
       mediaUrl: mem.mediaUrl || '',
       externalUrl: isVideo && mem.mediaUrl.startsWith('https://') ? mem.mediaUrl : '',
@@ -622,9 +634,9 @@ export function buildWallItems(data: MemorialArchiveData): WallMemoryItem[] {
       month: d.month,
       sortDateKey: d.sortDateKey,
       platform: mem.format,
-      contributor: mem.isAnonymous ? 'Anonymous' : mem.contributorName,
-      people: mem.isAnonymous ? [] : [mem.contributorName].filter(Boolean),
-      location: '',
+      contributor: contributorLabel,
+      people,
+      location: meta?.location || '',
       sourceLabel: 'Memories from Others',
       isFeatured: false,
       targetSection: 'memories',

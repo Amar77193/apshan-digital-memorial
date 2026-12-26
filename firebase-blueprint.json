@@ -220,12 +220,23 @@
     },
     "GardenPlant": {
       "title": "GardenPlant",
-      "description": "Dedicated digital plant or tree in The Garden We Keep.",
+      "description": "Dedicated digital flower or legacy plant in The Garden We Keep.",
       "type": "object",
       "properties": {
-        "species": { "type": "string", "enum": ["olive", "cypress", "oak", "fern", "wildflower", "sage"] },
+        "species": {
+          "type": "string",
+          "enum": [
+            "rose", "marigold", "chrysanthemum", "cosmos", "zinnia", "pansy",
+            "olive", "cypress", "oak", "fern", "wildflower", "sage"
+          ]
+        },
+        "variety": { "type": "string", "maxLength": 60 },
+        "colorHex": { "type": "string", "maxLength": 16, "pattern": "^#[0-9a-fA-F]{6}$" },
+        "bedId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "posX": { "type": "number" },
         "posY": { "type": "number" },
+        "worldX": { "type": "number" },
+        "worldZ": { "type": "number" },
         "dedication": { "type": "string", "maxLength": 180 },
         "memoryText": { "type": "string", "maxLength": 1600 },
         "contributorName": { "type": "string", "maxLength": 100 },

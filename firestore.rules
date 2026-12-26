@@ -224,14 +224,22 @@ service cloud.firestore {
           'status', 'isPrivate', 'consentGiven', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'species', 'posX', 'posY', 'dedication', 'memoryText',
-          'contributorName', 'isAnonymous', 'photoUrl', 'plantingDate',
-          'status', 'isPrivate', 'consentGiven', 'createdAt', 'updatedAt'
+          'species', 'variety', 'colorHex', 'bedId', 'posX', 'posY', 'worldX', 'worldZ',
+          'dedication', 'memoryText', 'contributorName', 'isAnonymous', 'photoUrl',
+          'plantingDate', 'status', 'isPrivate', 'consentGiven', 'createdAt', 'updatedAt'
         ])
-        && data.species in ['olive', 'cypress', 'oak', 'fern', 'wildflower', 'sage']
+        && data.species in [
+          'rose', 'marigold', 'chrysanthemum', 'cosmos', 'zinnia', 'pansy',
+          'olive', 'cypress', 'oak', 'fern', 'wildflower', 'sage'
+        ]
+        && (!('variety' in data) || (data.variety is string && data.variety.size() <= 60))
+        && (!('colorHex' in data) || (data.colorHex is string && data.colorHex.size() <= 16 && data.colorHex.matches('^#[0-9a-fA-F]{6}$')))
+        && (!('bedId' in data) || (data.bedId is string && data.bedId.size() <= 64 && data.bedId.matches('^[a-zA-Z0-9_\\-]+$')))
         && data.posX is number && data.posX >= 4 && data.posX <= 96
         && data.posY is number && data.posY >= 12 && data.posY <= 92
-        && data.dedication is string && data.dedication.size() >= 1 && data.dedication.size() <= 180
+        && (!('worldX' in data) || (data.worldX is number && data.worldX >= -90 && data.worldX <= 90))
+        && (!('worldZ' in data) || (data.worldZ is number && data.worldZ >= -90 && data.worldZ <= 90))
+        && data.dedication is string && data.dedication.size() <= 180
         && data.memoryText is string && data.memoryText.size() <= 1600
         && data.contributorName is string && data.contributorName.size() <= 100
         && data.isAnonymous is bool
@@ -501,9 +509,9 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'species', 'posX', 'posY', 'dedication', 'memoryText',
-          'contributorName', 'isAnonymous', 'photoUrl', 'plantingDate',
-          'status', 'isPrivate', 'updatedAt'
+          'species', 'variety', 'colorHex', 'bedId', 'posX', 'posY', 'worldX', 'worldZ',
+          'dedication', 'memoryText', 'contributorName', 'isAnonymous', 'photoUrl',
+          'plantingDate', 'status', 'isPrivate', 'updatedAt'
         ]);
       allow delete: if isValidId(plantId) && isAdmin();
     }

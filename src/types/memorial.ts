@@ -42,7 +42,9 @@ export type QuiltTileType = 'photo' | 'memory' | 'word' | 'illustration' | 'hand
 export type QuiltTextureTheme = 'ivory' | 'cream' | 'forest' | 'earth' | 'stone' | 'charcoal';
 export type QuiltIllustrationKey = 'none' | 'leaf' | 'horizon' | 'wave' | 'branch' | 'compass' | 'star';
 
-export type GardenSpecies = 'olive' | 'cypress' | 'oak' | 'fern' | 'wildflower' | 'sage';
+export type LegacyGardenSpecies = 'olive' | 'cypress' | 'oak' | 'fern' | 'wildflower' | 'sage';
+export type FlowerSpecies = 'rose' | 'marigold' | 'chrysanthemum' | 'cosmos' | 'zinnia' | 'pansy';
+export type GardenSpecies = LegacyGardenSpecies | FlowerSpecies;
 
 export type TableCategory =
   | 'funny'
@@ -157,8 +159,13 @@ export interface QuiltTile {
 export interface GardenPlant {
   id: string;
   species: GardenSpecies;
+  variety?: string;
+  colorHex?: string;
+  bedId?: string;
   posX: number;
   posY: number;
+  worldX?: number;
+  worldZ?: number;
   dedication: string;
   memoryText: string;
   contributorName: string;
@@ -497,10 +504,19 @@ export interface CompanionSource {
   thumbnailUrl: string;
   externalUrl: string;
   targetSection: SectionId;
+  evidenceLabel?: string;
   matchReason?: string;
 }
 
 export type CompanionQueryIntent =
+  | 'factual'
+  | 'preference'
+  | 'personality'
+  | 'specific_memory'
+  | 'people'
+  | 'place'
+  | 'comparison'
+  | 'collection'
   | 'overview'
   | 'profile'
   | 'timeline'
@@ -556,6 +572,7 @@ export interface CompanionChatMessage {
   role: 'user' | 'assistant';
   text: string;
   sources?: CompanionSource[];
+  relatedMemories?: CompanionSource[];
   toolsUsed?: string[];
   createdAt: string;
   error?: boolean;

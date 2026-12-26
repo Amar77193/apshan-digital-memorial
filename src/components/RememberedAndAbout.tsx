@@ -2,6 +2,7 @@ import { ArchiveImage } from './ArchiveImage';
 import { ARCHIVE_IMAGES } from '../lib/assets';
 import { QUILT_TEXTURES } from '../lib/defaults';
 import { formatContributor } from '../lib/memorialService';
+import { parseMemoryEntry } from '../lib/personalMemoryMeta';
 import type { MemorialArchiveData, SectionId } from '../types/memorial';
 
 export function LifeRememberedSection({
@@ -68,7 +69,7 @@ export function LifeRememberedSection({
               {featuredMemories.map((m) => (
                 <article key={m.id} className="border border-[#D8D1C6] bg-[#FAF7F2] p-4 sm:p-6 space-y-2.5 sm:space-y-3 text-center sm:text-left">
                   <h3 className="font-serif text-[11px] sm:text-2xl">{m.title}</h3>
-                  <p className="text-[9.5px] sm:text-sm text-[#4A4640] leading-relaxed line-clamp-5">{m.body}</p>
+                  <p className="text-[9.5px] sm:text-sm text-[#4A4640] leading-relaxed line-clamp-5">{parseMemoryEntry(m).cleanBody}</p>
                   <p className="text-xs text-[#685545] pt-2 border-t border-[#E4DDD1]">
                     {formatContributor(m.contributorName, m.isAnonymous)}
                   </p>

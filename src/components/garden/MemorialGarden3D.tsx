@@ -1,0 +1,2378 @@
+import { useEffect, useRef, type MutableRefObject } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { FlowerSpecies, GardenPlant } from '../../types/memorial';
+import {
+  GARDEN_BEDS,
+  findSuggestedPlantingSpot,
+  getSpeciesSpacingRadius,
+  isPointOnPath,
+  isPointPlantable,
+  resolvePlantWorldPos,
+  sampleBedEdge,
+  soilSurfaceHeightAt,
+  type GardenBedDef,
+  type PlacementCheckResult,
+} from '../../lib/gardenCatalog';
+import {
+  CENTRAL_MEMORIAL,
+  PARK_BENCHES,
+  PARK_BOUNDS,
+  PARK_PATHS,
+  PARK_TREES,
+  PARK_ZONES,
+  REFLECTION_BASIN,
+  findNearbyPlantableBed,
+  getBedApproachCamera,
+  isPointOnAnyParkPath,
+  parkGroundHeightAt,
+  pathSignedDistance,
+  resolveWalkCollision,
+  type ParkPathDef,
+  type ParkZoneId,
+} from '../../lib/parkLayout';
+import {
+  buildGardenBench,
+  buildGardenShrub,
+  buildGardenSpecimen,
+  buildHandTrowel,
+  buildWateringCan,
+  disposeObjectTree,
+  hashStringToSeed,
+} from '../../lib/gardenBotany';
+import {
+  buildCentralMemorial,
+  buildEntranceGate,
+  buildGardeningStation,
+  buildParkInfoBoard,
+  buildPathBollard,
+  buildReflectionBasin,
+  buildVisitorAvatar,
+} from '../../lib/parkStructures';
+import { createGardenTextures, type GardenTextureSet } from '../../lib/gardenTextures';
+
+export type ParkViewMode = 'walk' | 'overview';
+export type WalkPerspective = 'first' | 'third';
+
+export interface ActivePlantingAnimation {
+  id: string;
+  species: FlowerSpecies;
+  varietyId: string;
+  colorHex: string;
+  x: number;
+  z: number;
+  skipRequested?: boolean;
+}
+
+export interface MemorialGarden3DProps {
+  plants: GardenPlant[];
+  selectedPlantId: string | null;
+  placementMode: boolean;
+  placementSpecies: FlowerSpecies;
+  placementVarietyId: string;
+  placementColorHex: string;
+  preferredBedId: string | null;
+  plantingAnimation: ActivePlantingAnimation | null;
+  viewMode: ParkViewMode;
+  walkPerspective: WalkPerspective;
+  /** Mutable joystick input from mobile touch controls (`x`: strafe -1..1, `y`: forward -1..1) */
+  moveInputRef?: MutableRefObject<{ x: number; y: number }>;
+  resetCameraSignal: number;
+  findOpenSpotSignal?: number;
+  zoomSignal?: { dir: 1 | -1; seq: number };
+  focusZoneSignal: { zone: ParkZoneId; seq: number };
+  approachBedSignal?: { bedId: string; seq: number };
+  reducedMotion: boolean;
+  onSelectPlant: (plant: GardenPlant | null) => void;
+  onNearbyBedChange?: (bed: GardenBedDef | null) => void;
+  onPlayerPositionChange?: (pos: { x: number; z: number; yaw: number }) => void;
+  onBedClickedInWalk?: (bed: GardenBedDef) => void;
+  onPlacementChange: (coords: { x: number; z: number }, check: PlacementCheckResult, isPinned?: boolean) => void;
+  onPlantAnimationComplete: () => void;
+  onWebGLUnavailable: () => void;
+}
+
+const EYE_HEIGHT = 1.68;
+const WALK_SPEED = 5.4;
+const WALK_LOD_DIST = 46;
+const WALK_LOD_DIST_SQ = WALK_LOD_DIST * WALK_LOD_DIST;
+
+function createRng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Gentle natural daylight sky dome blending warm cream horizon into calm pale blue zenith. */
+function buildSkyDome(): THREE.Mesh {
+  const canvas = document.createElement('canvas');
+  canvas.width = 16;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0.0, '#96B8D1');
+  grad.addColorStop(0.32, '#C2D6E4');
+  grad.addColorStop(0.52, '#E2EAE5');
+  grad.addColorStop(0.62, '#D7DFD7');
+  grad.addColorStop(1.0, '#B9C4B8');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 16, 256);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+
+  const geo = new THREE.SphereGeometry(260, 24, 16);
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+  });
+  const dome = new THREE.Mesh(geo, mat);
+  dome.name = 'park-sky-dome';
+  return dome;
+}
+
+/** Build the vast 340m × 340m undulating park terrain blending manicured lawns into distant wooded hills. */
+function buildParkTerrain(textures: GardenTextureSet): THREE.Mesh {
+  const size = 340;
+  const segs = 144;
+  const geo = new THREE.PlaneGeometry(size, size, segs, segs);
+  geo.rotateX(-Math.PI * 0.5);
+
+  const pos = geo.attributes.position;
+  const uvs = geo.attributes.uv;
+  const colors = new Float32Array(pos.count * 3);
+  const col = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i += 1) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const y = parkGroundHeightAt(x, z);
+    pos.setY(i, y);
+
+    // Tile grass texture crisply across the huge landscape
+    uvs.setXY(i, x * 0.22, z * 0.22);
+
+    const r = Math.hypot(x, z);
+    const outer = THREE.MathUtils.clamp((r - 48) / 56, 0, 1);
+    // Subtle darker moss tint inside the West woodland grove
+    const woodland = THREE.MathUtils.clamp(((-x - 24) / 28) * (1 - Math.abs(z) / 58), 0, 1);
+    const patch = Math.sin(x * 0.09 + z * 0.07) * 0.035;
+
+    col.setRGB(
+      THREE.MathUtils.clamp(0.75 - outer * 0.09 - woodland * 0.08 + patch, 0.45, 0.88),
+      THREE.MathUtils.clamp(0.81 - outer * 0.08 - woodland * 0.06 + patch, 0.5, 0.92),
+      THREE.MathUtils.clamp(0.67 - outer * 0.08 - woodland * 0.06, 0.4, 0.8),
+    );
+    colors[i * 3] = col.r;
+    colors[i * 3 + 1] = col.g;
+    colors[i * 3 + 2] = col.b;
+  }
+
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: textures.grassMap,
+    bumpMap: textures.grassBump,
+    bumpScale: 0.04,
+    vertexColors: true,
+    roughness: 0.97,
+    metalness: 0,
+    envMapIntensity: 0.14,
+  });
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  mesh.name = 'park-terrain';
+  return mesh;
+}
+
+/** Build a single terrain-conforming path ribbon mesh with compacted shoulder bevels and deterministic layering. */
+function buildSinglePathRibbon(
+  path: ParkPathDef,
+  mat: THREE.Material,
+  baseElev = 0.04,
+): THREE.Mesh {
+  const pts = path.closed ? [...path.points, path.points[0]] : path.points;
+  const cols = 6; // skirt + shoulder + crowned deck + shoulder + skirt
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  let runLen = 0;
+  for (let i = 0; i < pts.length; i += 1) {
+    const p = pts[i];
+    const prev = pts[Math.max(0, i - 1)];
+    const next = pts[Math.min(pts.length - 1, i + 1)];
+    if (i > 0) runLen += Math.hypot(p.x - prev.x, p.z - prev.z);
+
+    let tx = next.x - prev.x;
+    let tz = next.z - prev.z;
+    const tLen = Math.hypot(tx, tz) || 1;
+    tx /= tLen;
+    tz /= tLen;
+    const nx = -tz;
+    const nz = tx;
+
+    for (let j = 0; j <= cols; j += 1) {
+      let off: number;
+      let elev: number;
+      let uCoord: number;
+
+      if (j === 0 || j === cols) {
+        // Outer tapered skirt tucked cleanly beneath lawn edges so terrain triangles never poke through
+        const sign = j === 0 ? -1 : 1;
+        off = sign * (path.halfWidth + 0.08);
+        elev = -0.024;
+        uCoord = j === 0 ? 0 : path.halfWidth * 0.9;
+      } else {
+        const innerS = (j - 1) / (cols - 2); // 0..1 across walkable path width
+        off = (innerS - 0.5) * 2 * (path.halfWidth * 0.96);
+        const crown = Math.sin(innerS * Math.PI) * 0.02;
+        elev = baseElev + crown;
+        uCoord = innerS * (path.halfWidth * 0.9);
+      }
+
+      const vx = p.x + nx * off;
+      const vz = p.z + nz * off;
+      const vy = parkGroundHeightAt(vx, vz) + elev;
+      positions.push(vx, vy, vz);
+      uvs.push(uCoord, runLen * 0.35);
+    }
+  }
+
+  const row = cols + 1;
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    for (let j = 0; j < cols; j += 1) {
+      const a = i * row + j;
+      const b = a + 1;
+      const c = a + row;
+      const d = c + 1;
+      indices.push(a, c, b);
+      indices.push(b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+
+  // Verify normals point upward (+Y); flip winding if reversed
+  const nAttr = geo.attributes.normal;
+  let nySum = 0;
+  for (let i = 0; i < nAttr.count; i += 1) nySum += nAttr.getY(i);
+  if (nySum < 0) {
+    const idx = geo.index!;
+    for (let i = 0; i < idx.count; i += 3) {
+      const tmp = idx.getX(i + 1);
+      idx.setX(i + 1, idx.getX(i + 2));
+      idx.setX(i + 2, tmp);
+    }
+    idx.needsUpdate = true;
+    geo.computeVertexNormals();
+  }
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  mesh.name = `path-${path.id}`;
+  return mesh;
+}
+
+/** Build the complete connected walkway network with clean compacted gravel and crushed stone surfaces. */
+function buildParkPathNetwork(textures: GardenTextureSet): THREE.Group {
+  const group = new THREE.Group();
+  const gravelMat = new THREE.MeshStandardMaterial({
+    color: '#B5AB9A',
+    map: textures.gravelMap,
+    bumpMap: textures.gravelBump,
+    bumpScale: 0.032,
+    roughness: 0.95,
+    metalness: 0,
+    envMapIntensity: 0.14,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const compactedStoneMat = new THREE.MeshStandardMaterial({
+    color: '#A1998C',
+    map: textures.gravelMap,
+    bumpMap: textures.gravelBump,
+    bumpScale: 0.028,
+    roughness: 0.93,
+    metalness: 0,
+    envMapIntensity: 0.15,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+
+  // Deterministic elevation layering prevents Z-fighting where park paths meet
+  const elevById: Record<string, number> = {
+    'avenue-south': 0.058,
+    'outer-loop': 0.052,
+    'cross-ew': 0.047,
+    'avenue-north': 0.043,
+    'sanctuary-spur': 0.039,
+    'lawn-link': 0.036,
+    'woodland-trail': 0.034,
+  };
+
+  for (const path of PARK_PATHS) {
+    const mat = path.material === 'stone' || path.material === 'earth' ? compactedStoneMat : gravelMat;
+    group.add(buildSinglePathRibbon(path, mat, elevById[path.id] ?? 0.042));
+  }
+
+  return group;
+}
+
+/**
+ * Build all 14 raised organic flower beds across the park with realistic dark soil,
+ * stone or timber edging, rounded bark mulch nuggets, and creeping ground cover.
+ */
+function buildFlowerBeds(textures: GardenTextureSet): THREE.Group {
+  const bedsGroup = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({
+    color: '#918B7E',
+    map: textures.stoneMap,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.03,
+    roughness: 0.92,
+    metalness: 0,
+    envMapIntensity: 0.16,
+  });
+  const timberMat = new THREE.MeshStandardMaterial({
+    color: '#735B44',
+    map: textures.woodMap,
+    bumpMap: textures.woodBump,
+    bumpScale: 0.025,
+    roughness: 0.89,
+    metalness: 0,
+    envMapIntensity: 0.14,
+  });
+
+  const rings = 5;
+  const segs = 36;
+
+  GARDEN_BEDS.forEach((bed, bedIdx) => {
+    const rng = createRng(7000 + bedIdx * 97);
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+
+    const cy = soilSurfaceHeightAt(bed.centerX, bed.centerZ);
+    positions.push(bed.centerX, cy, bed.centerZ);
+    uvs.push(0.5, 0.5);
+
+    for (let r = 1; r <= rings; r += 1) {
+      const frac = (r / rings) * 0.965;
+      for (let i = 0; i <= segs; i += 1) {
+        const theta = (i / segs) * Math.PI * 2;
+        const pt = sampleBedEdge(bed, theta, frac);
+        const y =
+          r === rings
+            ? parkGroundHeightAt(pt.x, pt.z) - 0.025
+            : soilSurfaceHeightAt(pt.x, pt.z) + (rng() - 0.5) * 0.008;
+        positions.push(pt.x, y, pt.z);
+        uvs.push(0.5 + (pt.x - bed.centerX) * 0.24, 0.5 + (pt.z - bed.centerZ) * 0.24);
+      }
+    }
+
+    const row = segs + 1;
+    for (let i = 0; i < segs; i += 1) {
+      indices.push(0, 1 + i + 1, 1 + i);
+    }
+    for (let r = 1; r < rings; r += 1) {
+      const startA = 1 + (r - 1) * row;
+      const startB = 1 + r * row;
+      for (let i = 0; i < segs; i += 1) {
+        const a = startA + i;
+        const b = a + 1;
+        const c = startB + i;
+        const d = c + 1;
+        indices.push(a, b, c);
+        indices.push(b, d, c);
+      }
+    }
+
+    const soilGeo = new THREE.BufferGeometry();
+    soilGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    soilGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    soilGeo.setIndex(indices);
+    soilGeo.computeVertexNormals();
+
+    const soilMat = new THREE.MeshStandardMaterial({
+      color: bed.zone === 'established' ? '#BFA992' : bed.zone === 'woodland' ? '#9C856E' : '#B29B84',
+      map: textures.soilMap,
+      bumpMap: textures.soilBump,
+      bumpScale: 0.045,
+      roughness: 0.97,
+      metalness: 0,
+      envMapIntensity: 0.12,
+    });
+
+    const soilMesh = new THREE.Mesh(soilGeo, soilMat);
+    soilMesh.receiveShadow = true;
+    soilMesh.userData.isSoilBed = true;
+    soilMesh.userData.bedId = bed.id;
+    bedsGroup.add(soilMesh);
+
+    // Continuous, gap-free stone curbing or timber sleepers rising slightly above contained soil
+    const edgeCount = bed.edging === 'stone' ? 30 : 24;
+    for (let i = 0; i < edgeCount; i += 1) {
+      const theta = (i / edgeCount) * Math.PI * 2;
+      const pt = sampleBedEdge(bed, theta, 0.985);
+      const nextPt = sampleBedEdge(bed, ((i + 1) / edgeCount) * Math.PI * 2, 0.985);
+      const midX = (pt.x + nextPt.x) * 0.5;
+      const midZ = (pt.z + nextPt.z) * 0.5;
+      const y = parkGroundHeightAt(midX, midZ);
+      const segLen = Math.hypot(nextPt.x - pt.x, nextPt.z - pt.z);
+      const yaw = Math.atan2(nextPt.x - pt.x, nextPt.z - pt.z);
+
+      if (bed.edging === 'stone') {
+        const curb = new THREE.Mesh(
+          new THREE.BoxGeometry(0.16, 0.175, Math.max(0.32, segLen * 1.18)),
+          stoneMat,
+        );
+        curb.position.set(midX, y + 0.058, midZ);
+        curb.rotation.set((rng() - 0.5) * 0.015, yaw, (rng() - 0.5) * 0.015);
+        curb.castShadow = false;
+        curb.receiveShadow = true;
+        bedsGroup.add(curb);
+      } else {
+        const sleeper = new THREE.Mesh(
+          new THREE.BoxGeometry(0.15, 0.175, Math.max(0.36, segLen * 1.18)),
+          timberMat,
+        );
+        sleeper.position.set(midX, y + 0.058, midZ);
+        sleeper.rotation.y = yaw;
+        sleeper.receiveShadow = true;
+        bedsGroup.add(sleeper);
+      }
+    }
+
+    // Scattered rounded organic bark mulch nuggets & subtle river pebbles strictly inside soil beds
+    const chipGeo = new THREE.DodecahedronGeometry(0.032, 0);
+    const chipMat = new THREE.MeshStandardMaterial({
+      color: '#FFFFFF',
+      roughness: 0.98,
+      metalness: 0,
+      envMapIntensity: 0.08,
+    });
+    const chipCount = 26;
+    const chips = new THREE.InstancedMesh(chipGeo, chipMat, chipCount);
+    chips.receiveShadow = true;
+    const chipDummy = new THREE.Object3D();
+    const chipCol = new THREE.Color();
+    for (let c = 0; c < chipCount; c += 1) {
+      const ang = rng() * Math.PI * 2;
+      const dist = Math.sqrt(rng()) * 0.8;
+      const pt = sampleBedEdge(bed, ang, dist);
+      const sy = soilSurfaceHeightAt(pt.x, pt.z);
+      chipDummy.position.set(pt.x, sy + 0.005, pt.z);
+      chipDummy.rotation.set((rng() - 0.5) * 0.3, rng() * Math.PI, (rng() - 0.5) * 0.3);
+      const isPebble = c % 6 === 0;
+      chipDummy.scale.set(
+        isPebble ? 0.72 + rng() * 0.42 : 1.0 + rng() * 0.75,
+        isPebble ? 0.58 + rng() * 0.25 : 0.34 + rng() * 0.16,
+        isPebble ? 0.65 + rng() * 0.4 : 0.65 + rng() * 0.5,
+      );
+      chipDummy.updateMatrix();
+      chips.setMatrixAt(c, chipDummy.matrix);
+      if (isPebble) {
+        chipCol.setHSL(0.09, 0.07 + rng() * 0.06, 0.34 + rng() * 0.09, THREE.SRGBColorSpace);
+      } else {
+        chipCol.setHSL(0.065 + (rng() - 0.5) * 0.02, 0.28 + rng() * 0.12, 0.15 + rng() * 0.09, THREE.SRGBColorSpace);
+      }
+      chips.setColorAt(c, chipCol);
+    }
+    chips.instanceMatrix.needsUpdate = true;
+    if (chips.instanceColor) chips.instanceColor.needsUpdate = true;
+    bedsGroup.add(chips);
+  });
+
+  return bedsGroup;
+}
+
+/**
+ * Procedural 256×256 alpha-cutout botanical leaf-cluster texture.
+ * Drawn in bright neutral-sage values so per-instance SRGB tints drive oak, birch, and maple hues naturally.
+ */
+function createLeafClusterTexture(maxAniso: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, size, size);
+    const rng = createRng(4077);
+    const cx = size * 0.5;
+    const cy = size * 0.5;
+
+    // Fine inner twig stems so cards look genuinely botanical close up
+    ctx.strokeStyle = 'rgba(92, 82, 66, 0.9)';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    for (let t = 0; t < 6; t += 1) {
+      const ang = (t / 6) * Math.PI * 2 + (rng() - 0.5) * 0.4;
+      const len = 42 + rng() * 34;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
+      ctx.stroke();
+    }
+
+    // Layered oval/pointed leaf blades with soft inner self-shadow and sunlit outer tips
+    const leafCount = 62;
+    for (let i = 0; i < leafCount; i += 1) {
+      const ring = i < 24 ? 0.12 + rng() * 0.42 : 0.36 + rng() * 0.48;
+      const ang = rng() * Math.PI * 2;
+      const dist = ring * size * 0.41;
+      const lx = cx + Math.cos(ang) * dist;
+      const ly = cy + Math.sin(ang) * dist;
+      const lw = 11 + rng() * 11;
+      const lh = 21 + rng() * 18;
+      const rot = ang + Math.PI * 0.5 + (rng() - 0.5) * 0.95;
+
+      // Bright neutral-warm shading (darker inside cluster, sunlit toward rim)
+      const lum = Math.round(148 + ring * 82 + (rng() - 0.5) * 26);
+      const r = Math.min(252, lum - 6);
+      const g = Math.min(255, lum + 10);
+      const b = Math.max(95, lum - 20);
+
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(rot);
+      ctx.beginPath();
+      ctx.moveTo(0, -lh * 0.55);
+      ctx.bezierCurveTo(lw * 0.95, -lh * 0.18, lw * 0.85, lh * 0.35, 0, lh * 0.55);
+      ctx.bezierCurveTo(-lw * 0.85, lh * 0.35, -lw * 0.95, -lh * 0.18, 0, -lh * 0.55);
+      ctx.closePath();
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fill();
+
+      // Subtle central leaf vein
+      ctx.strokeStyle = `rgba(${Math.max(70, r - 35)},${Math.max(85, g - 35)},${Math.max(60, b - 30)},0.45)`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -lh * 0.4);
+      ctx.lineTo(0, lh * 0.44);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(4, maxAniso);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * High-performance two-tier instanced forest across the entire ~340m landscape:
+ * 88 hero/midground trees (oak, birch, maple) with multi-branch bark trunks + feathery alpha-cutout leaf sprays,
+ * plus ~180 distant rolling woodland ridge trees keeping the horizon natural and vast.
+ */
+function buildParkTreeForest(textures: GardenTextureSet, leafClusterTex: THREE.CanvasTexture): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'park-forest';
+
+  const rng = createRng(8844);
+
+  // 1. Hero & Midground Trunks (InstancedMesh, supports oak/maple dark bark + birch pale bark)
+  const trunkGeo = new THREE.CylinderGeometry(0.16, 0.29, 3.6, 8);
+  trunkGeo.translate(0, 1.75, 0);
+  const trunkMat = new THREE.MeshStandardMaterial({
+    color: '#FFFFFF',
+    map: textures.barkMap,
+    bumpMap: textures.barkBump,
+    bumpScale: 0.032,
+    roughness: 0.94,
+    metalness: 0,
+    envMapIntensity: 0.12,
+  });
+
+  // Total branches = 1 main trunk + 3 tilted primary branches per hero tree
+  const branchCount = PARK_TREES.length * 4;
+  const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, branchCount);
+  trunkInst.castShadow = true;
+  trunkInst.receiveShadow = true;
+
+  // 2. Hero & Midground Curved Alpha-Cutout Leaf Spray Cards (soft feathered botanical canopies)
+  const canopyGeo = new THREE.PlaneGeometry(2.45, 2.3, 2, 2);
+  const cp = canopyGeo.attributes.position;
+  for (let i = 0; i < cp.count; i += 1) {
+    const vx = cp.getX(i);
+    const vy = cp.getY(i);
+    const dome = -0.22 * (vx * vx * 0.65 + vy * vy * 0.65);
+    cp.setZ(i, dome);
+  }
+  canopyGeo.computeVertexNormals();
+
+  const canopyMat = new THREE.MeshStandardMaterial({
+    color: '#FFFFFF',
+    map: leafClusterTex,
+    alphaTest: 0.42,
+    side: THREE.DoubleSide,
+    roughness: 0.92,
+    metalness: 0,
+    envMapIntensity: 0.09,
+  });
+
+  const clustersPerTree = 21;
+  const canopyInst = new THREE.InstancedMesh(canopyGeo, canopyMat, PARK_TREES.length * clustersPerTree);
+  canopyInst.castShadow = true;
+  canopyInst.receiveShadow = true;
+
+  const dummy = new THREE.Object3D();
+  const baseCol = new THREE.Color();
+  const baseHsl = { h: 0, s: 0, l: 0 };
+  const tempCol = new THREE.Color();
+  const barkCol = new THREE.Color();
+
+  let tIdx = 0;
+  let cIdx = 0;
+
+  for (const tree of PARK_TREES) {
+    const gy = parkGroundHeightAt(tree.x, tree.z) - 0.12;
+    const hScale = tree.scale * (tree.variant === 'birch' ? 1.15 : 1.0);
+    const wScale = tree.scale * (tree.variant === 'birch' ? 0.68 : tree.variant === 'maple' ? 0.92 : 1.04);
+
+    // Main trunk
+    dummy.position.set(tree.x, gy, tree.z);
+    dummy.rotation.set((rng() - 0.5) * 0.06, rng() * Math.PI * 2, (rng() - 0.5) * 0.06);
+    dummy.scale.set(wScale * 0.85, hScale, wScale * 0.85);
+    dummy.updateMatrix();
+    trunkInst.setMatrixAt(tIdx, dummy.matrix);
+
+    if (tree.variant === 'birch') {
+      barkCol.set('#B7B0A1');
+    } else if (tree.variant === 'maple') {
+      barkCol.set('#5C4D3E');
+    } else {
+      barkCol.set('#524234');
+    }
+    trunkInst.setColorAt(tIdx, barkCol);
+    tIdx += 1;
+
+    // 3 primary ascending limbs
+    for (let b = 0; b < 3; b += 1) {
+      const ang = (b / 3) * Math.PI * 2 + rng() * 0.8;
+      dummy.position.set(tree.x, gy + 2.35 * hScale, tree.z);
+      dummy.rotation.set(0.42 + rng() * 0.25, ang, (rng() - 0.5) * 0.25);
+      dummy.scale.set(wScale * 0.34, hScale * 0.68, wScale * 0.34);
+      dummy.updateMatrix();
+      trunkInst.setMatrixAt(tIdx, dummy.matrix);
+      trunkInst.setColorAt(tIdx, barkCol);
+      tIdx += 1;
+    }
+
+    baseCol.set(tree.tint);
+    baseCol.getHSL(baseHsl, THREE.SRGBColorSpace);
+
+    // 21 layered curved leaf-spray cards forming natural airy oak/birch/maple crowns
+    for (let k = 0; k < clustersPerTree; k += 1) {
+      const layer = k < 5 ? 2 : k < 13 ? 1 : 0; // upper crown, mid ring, lower skirts
+      const ang = (k / (layer === 2 ? 5 : 8)) * Math.PI * 2 + rng() * 0.65 + layer * 0.9;
+      const maxSpread = tree.variant === 'birch' ? 1.45 : tree.variant === 'maple' ? 2.05 : 2.35;
+      const spread = (layer === 2 ? 0.18 + rng() * 0.62 : layer === 1 ? 0.78 + rng() * 0.92 : 0.95 + rng() * 1.05) * (maxSpread / 2.2) * wScale;
+      const cx = tree.x + Math.cos(ang) * spread;
+      const cz = tree.z + Math.sin(ang) * spread;
+      const cy =
+        gy +
+        (layer === 2
+          ? (4.95 + rng() * 0.85) * hScale
+          : layer === 1
+            ? (3.95 + rng() * 0.95) * hScale
+            : (3.05 + rng() * 0.75) * hScale);
+      const cs = (layer === 2 ? 1.08 + rng() * 0.28 : 0.95 + rng() * 0.42) * (tree.variant === 'birch' ? 0.88 : 1.06) * tree.scale;
+      dummy.position.set(cx, cy, cz);
+      // Mix tilted horizontal boughs and steeper cross-cards so canopy reads full from both eye level and aerial views
+      const tiltX = k % 3 === 0 ? -Math.PI * 0.36 + (rng() - 0.5) * 0.45 : (rng() - 0.5) * 1.05;
+      const tiltZ = (rng() - 0.5) * 0.75;
+      dummy.rotation.set(tiltX, ang + Math.PI * 0.5 + (rng() - 0.5) * 0.9, tiltZ);
+      dummy.scale.set(cs * (0.94 + rng() * 0.24), cs * (0.92 + rng() * 0.22), cs);
+      dummy.updateMatrix();
+      canopyInst.setMatrixAt(cIdx, dummy.matrix);
+
+      // Sunlit outer/upper sprays slightly warmer olive; lower inner sprays deeper forest shadow
+      const shade = layer === 2 ? 0.055 : layer === 1 ? 0.015 : -0.04;
+      tempCol.setHSL(
+        baseHsl.h + (rng() - 0.5) * 0.028,
+        THREE.MathUtils.clamp(baseHsl.s + (rng() - 0.5) * 0.09 + 0.04, 0, 1),
+        THREE.MathUtils.clamp(baseHsl.l + shade + (rng() - 0.5) * 0.035, 0.14, 0.38),
+        THREE.SRGBColorSpace,
+      );
+      canopyInst.setColorAt(cIdx, tempCol);
+      cIdx += 1;
+    }
+  }
+  trunkInst.instanceMatrix.needsUpdate = true;
+  if (trunkInst.instanceColor) trunkInst.instanceColor.needsUpdate = true;
+  canopyInst.instanceMatrix.needsUpdate = true;
+  if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
+  group.add(trunkInst);
+  group.add(canopyInst);
+
+  // 3. Distant Horizon Woodland Rings (ultra-low-poly 2-call LOD forest wrapping r = 68m..145m)
+  const distantSpots: { x: number; z: number; s: number }[] = [];
+  for (let i = 0; i < 185; i += 1) {
+    const ang = (i / 185) * Math.PI * 2 + (rng() - 0.5) * 0.09;
+    const rad = 70 + rng() * 68;
+    const x = Math.cos(ang) * rad;
+    const z = Math.sin(ang) * rad;
+    // Leave a natural welcoming horizon opening behind the entrance approach lane
+    if (z > 58 && Math.abs(x) < 16) continue;
+    distantSpots.push({ x, z, s: 1.45 + rng() * 1.4 });
+  }
+
+  const dTrunkGeo = new THREE.CylinderGeometry(0.28, 0.42, 4.2, 5);
+  dTrunkGeo.translate(0, 2.0, 0);
+  const dTrunkMat = new THREE.MeshStandardMaterial({ color: '#4E4134', roughness: 0.96, envMapIntensity: 0.08 });
+  const dTrunks = new THREE.InstancedMesh(dTrunkGeo, dTrunkMat, distantSpots.length);
+
+  const dCrownGeo = new THREE.PlaneGeometry(5.8, 5.2, 1, 1);
+  const dCrownMat = new THREE.MeshStandardMaterial({
+    color: '#FFFFFF',
+    map: leafClusterTex,
+    alphaTest: 0.4,
+    side: THREE.DoubleSide,
+    roughness: 0.94,
+    metalness: 0,
+    envMapIntensity: 0.08,
+  });
+  const dCardsPerTree = 3;
+  const dCrowns = new THREE.InstancedMesh(dCrownGeo, dCrownMat, distantSpots.length * dCardsPerTree);
+
+  distantSpots.forEach((ds, idx) => {
+    const gy = parkGroundHeightAt(ds.x, ds.z) - 0.25;
+    dummy.position.set(ds.x, gy, ds.z);
+    dummy.rotation.set(0, rng() * Math.PI, 0);
+    dummy.scale.set(ds.s * 0.72, ds.s * 0.92, ds.s * 0.72);
+    dummy.updateMatrix();
+    dTrunks.setMatrixAt(idx, dummy.matrix);
+
+    const baseL = 0.16 + rng() * 0.08;
+    const baseH = 0.275 + (rng() - 0.5) * 0.04;
+    const baseS = 0.26 + rng() * 0.1;
+
+    for (let k = 0; k < dCardsPerTree; k += 1) {
+      const cardY = gy + (4.2 + k * 0.78) * ds.s;
+      const yaw = (k / dCardsPerTree) * Math.PI + rng() * 0.35;
+      dummy.position.set(ds.x + (rng() - 0.5) * 0.8 * ds.s, cardY, ds.z + (rng() - 0.5) * 0.8 * ds.s);
+      dummy.rotation.set((rng() - 0.5) * 0.28, yaw, (rng() - 0.5) * 0.18);
+      const cw = ds.s * (0.95 + rng() * 0.32 - k * 0.08);
+      dummy.scale.set(cw, cw * (0.86 + rng() * 0.2), cw);
+      dummy.updateMatrix();
+      dCrowns.setMatrixAt(idx * dCardsPerTree + k, dummy.matrix);
+
+      tempCol.setHSL(baseH, baseS, Math.min(0.32, baseL + k * 0.025), THREE.SRGBColorSpace);
+      dCrowns.setColorAt(idx * dCardsPerTree + k, tempCol);
+    }
+  });
+  dTrunks.instanceMatrix.needsUpdate = true;
+  dCrowns.instanceMatrix.needsUpdate = true;
+  if (dCrowns.instanceColor) dCrowns.instanceColor.needsUpdate = true;
+  group.add(dTrunks);
+  group.add(dCrowns);
+
+  return group;
+}
+
+/** Scatter park grass tufts, shrubs, boulders, benches, and creeping ground cover organically. */
+function buildLandscapeDetails(textures: GardenTextureSet): THREE.Group {
+  const group = new THREE.Group();
+  const rng = createRng(9911);
+
+  // 1. Soft curved lawn grass clumps distributed broadly across the park (zero tufts on paths/beds)
+  const bladeGeo = new THREE.PlaneGeometry(0.065, 0.22, 1, 2);
+  bladeGeo.translate(0, 0.11, 0);
+  const bp = bladeGeo.attributes.position;
+  bp.setZ(0, 0.035);
+  bp.setZ(1, 0.035);
+  bladeGeo.computeVertexNormals();
+  const bladeMat = new THREE.MeshStandardMaterial({
+    color: '#FFFFFF',
+    roughness: 0.95,
+    metalness: 0,
+    envMapIntensity: 0.08,
+    side: THREE.DoubleSide,
+  });
+
+  const tuftPositions: THREE.Vector3[] = [];
+  for (let i = 0; i < 1650; i += 1) {
+    const x = (rng() - 0.5) * 118;
+    const z = (rng() - 0.5) * 124;
+    if (isPointOnAnyParkPath(x, z, 0.72) || isPointOnPath(x, z, 0.72)) continue;
+    let inBed = false;
+    for (const bed of GARDEN_BEDS) {
+      const dx = (x - bed.centerX) / (bed.radiusX * 1.22);
+      const dz = (z - bed.centerZ) / (bed.radiusZ * 1.22);
+      if (dx * dx + dz * dz < 1.0) {
+        inBed = true;
+        break;
+      }
+    }
+    if (inBed) continue;
+    let nearBench = false;
+    for (const bDef of PARK_BENCHES) {
+      if (Math.hypot(x - bDef.x, z - bDef.z) < (bDef.padRadius || 1.2) + 0.55) {
+        nearBench = true;
+        break;
+      }
+    }
+    if (nearBench) continue;
+    if (Math.hypot(x - 9.8, z - 17.5) < 2.6) continue;
+    tuftPositions.push(new THREE.Vector3(x, parkGroundHeightAt(x, z) - 0.015, z));
+  }
+
+  const inst = new THREE.InstancedMesh(bladeGeo, bladeMat, tuftPositions.length * 2);
+  const dummy = new THREE.Object3D();
+  const c = new THREE.Color();
+  let idx = 0;
+  for (const p of tuftPositions) {
+    for (let b = 0; b < 2; b += 1) {
+      dummy.position.set(p.x + (rng() - 0.5) * 0.16, p.y, p.z + (rng() - 0.5) * 0.16);
+      dummy.rotation.set(0.2 + (rng() - 0.5) * 0.35, (b / 2) * Math.PI + rng() * 0.8, (rng() - 0.5) * 0.25);
+      const sc = 0.7 + rng() * 0.95;
+      dummy.scale.set(sc, sc * (0.75 + rng() * 0.55), sc);
+      dummy.updateMatrix();
+      inst.setMatrixAt(idx, dummy.matrix);
+      c.setHSL(0.24 + (rng() - 0.5) * 0.04, 0.32 + rng() * 0.12, 0.24 + rng() * 0.1, THREE.SRGBColorSpace);
+      inst.setColorAt(idx, c);
+      idx += 1;
+    }
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  group.add(inst);
+
+  // 2. All 10 natural oak & cast-iron park benches
+  const padMat = new THREE.MeshStandardMaterial({
+    color: '#A1998C',
+    map: textures.stoneMap,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.025,
+    roughness: 0.91,
+    metalness: 0,
+    envMapIntensity: 0.16,
+  });
+  for (const bDef of PARK_BENCHES) {
+    const gy = parkGroundHeightAt(bDef.x, bDef.z);
+    if (bDef.hasPad && bDef.padRadius) {
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(bDef.padRadius - 0.1, bDef.padRadius, 0.06, 18), padMat);
+      pad.position.set(bDef.x, gy + 0.02, bDef.z);
+      pad.receiveShadow = true;
+      group.add(pad);
+    }
+    const bench = buildGardenBench(textures);
+    bench.position.set(bDef.x, gy + (bDef.hasPad ? 0.045 : 0.0), bDef.z);
+    bench.rotation.y = bDef.rotationY;
+    group.add(bench);
+  }
+
+  // 3. Natural scattered boulders & rocks
+  const rockMat = new THREE.MeshStandardMaterial({
+    color: '#868276',
+    map: textures.stoneMap,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.035,
+    roughness: 0.94,
+    metalness: 0,
+    envMapIntensity: 0.16,
+  });
+  const rockSpots = [
+    { x: -10.1, z: -1.6, s: 0.42 },
+    { x: -10.6, z: -1.1, s: 0.28 },
+    { x: 10.8, z: -7.8, s: 0.36 },
+    { x: -29.5, z: 6.5, s: 0.55 },
+    { x: -45.5, z: -5.2, s: 0.62 },
+    { x: -39.5, z: -18.5, s: 0.48 },
+    { x: 20.8, z: -40.2, s: 0.5 },
+    { x: 32.2, z: -37.0, s: 0.44 },
+    { x: 40.2, z: -6.5, s: 0.52 },
+    { x: -13.2, z: 45.2, s: 0.45 },
+    { x: 13.5, z: 45.5, s: 0.42 },
+  ];
+  for (const r of rockSpots) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r.s, 1), rockMat);
+    rock.position.set(r.x, parkGroundHeightAt(r.x, r.z) + r.s * 0.25, r.z);
+    rock.scale.set(1.25 + rng() * 0.35, 0.58 + rng() * 0.2, 0.95 + rng() * 0.3);
+    rock.rotation.set(rng() * 0.5, rng() * Math.PI, rng() * 0.4);
+    rock.castShadow = true;
+    rock.receiveShadow = true;
+    group.add(rock);
+  }
+
+  // 4. Leafy ornamental shrubs framing entrance wings, outer memorial perimeter, woodland undergrowth & sanctuary
+  const shrubSpots = [
+    // Flanking entrance wall
+    { x: -8.6, z: 49.4, s: 1.25, tint: '#2D4527' },
+    { x: -6.8, z: 49.2, s: 0.98, tint: '#364E2F' },
+    { x: 6.8, z: 49.2, s: 1.05, tint: '#2E4628' },
+    { x: 8.8, z: 49.4, s: 1.28, tint: '#334B2D' },
+    // Outer backdrop behind Central Memorial terrace (keeps circular stone terrace completely open)
+    { x: -7.4, z: -18.2, s: 1.32, tint: '#2B4226' },
+    { x: -5.4, z: -19.8, s: 0.96, tint: '#364D2F' },
+    { x: 5.4, z: -19.8, s: 0.98, tint: '#334B2D' },
+    { x: 7.4, z: -18.2, s: 1.3, tint: '#2D4427' },
+    // Quiet perimeter corners outside flower beds
+    { x: -11.0, z: -4.8, s: 1.22, tint: '#2C4327' },
+    { x: -9.6, z: -6.2, s: 1.05, tint: '#364D2F' },
+    { x: 10.6, z: -6.6, s: 1.2, tint: '#2C4427' },
+    // Community & woodland undergrowth
+    { x: -16.8, z: 24.5, s: 1.3, tint: '#2F4628' },
+    { x: 17.6, z: 25.6, s: 1.28, tint: '#344B2D' },
+    { x: -31.5, z: 19.5, s: 1.25, tint: '#2B4125' },
+    { x: -39.5, z: 10.2, s: 1.38, tint: '#293F24' },
+    { x: -48.0, z: 2.2, s: 1.4, tint: '#2F4628' },
+    { x: -33.2, z: -10.5, s: 1.25, tint: '#32492C' },
+    { x: -40.5, z: -20.5, s: 1.38, tint: '#2B4226' },
+    // Quiet Sanctuary & reflection basin edges
+    { x: 18.8, z: -41.5, s: 1.28, tint: '#2E4628' },
+    { x: 33.0, z: -40.5, s: 1.32, tint: '#344B2D' },
+    { x: 31.2, z: -28.0, s: 1.15, tint: '#2E4628' },
+  ];
+  shrubSpots.forEach((sh, i) => {
+    const shrub = buildGardenShrub(500 + i * 29, sh.s, sh.tint);
+    shrub.position.set(sh.x, parkGroundHeightAt(sh.x, sh.z), sh.z);
+    group.add(shrub);
+  });
+
+  // 5. Subtle low creeping ground-cover leaf clusters around outer bed edging (kept clear of pathways)
+  const gcGeo = new THREE.CircleGeometry(0.072, 6);
+  gcGeo.rotateX(-Math.PI * 0.5);
+  const gcMat = new THREE.MeshStandardMaterial({
+    color: '#FFFFFF',
+    roughness: 0.94,
+    metalness: 0,
+    envMapIntensity: 0.08,
+    side: THREE.DoubleSide,
+  });
+  const gcSpots: { x: number; z: number }[] = [];
+  GARDEN_BEDS.forEach((bed, bi) => {
+    for (let i = 0; i < 12; i += 1) {
+      if ((i + bi) % 3 === 0) continue;
+      const theta = (i / 12) * Math.PI * 2 + (rng() - 0.5) * 0.25;
+      const edgePt = sampleBedEdge(bed, theta, 1.05 + rng() * 0.07);
+      if (isPointOnAnyParkPath(edgePt.x, edgePt.z, 0.55) || isPointOnPath(edgePt.x, edgePt.z, 0.55)) continue;
+      gcSpots.push(edgePt);
+    }
+  });
+  const gcInst = new THREE.InstancedMesh(gcGeo, gcMat, gcSpots.length * 3);
+  const gcDummy = new THREE.Object3D();
+  const gcColor = new THREE.Color();
+  let gcIdx = 0;
+  for (const pt of gcSpots) {
+    const gy = parkGroundHeightAt(pt.x, pt.z) + 0.02;
+    for (let l = 0; l < 3; l += 1) {
+      gcDummy.position.set(pt.x + (rng() - 0.5) * 0.16, gy + rng() * 0.02, pt.z + (rng() - 0.5) * 0.16);
+      gcDummy.rotation.set((rng() - 0.5) * 0.3, rng() * Math.PI, (rng() - 0.5) * 0.3);
+      const s = 0.65 + rng() * 0.55;
+      gcDummy.scale.set(s * 1.12, 1, s);
+      gcDummy.updateMatrix();
+      gcInst.setMatrixAt(gcIdx, gcDummy.matrix);
+      gcColor.setHSL(0.26 + (rng() - 0.5) * 0.04, 0.36 + rng() * 0.12, 0.15 + rng() * 0.08, THREE.SRGBColorSpace);
+      gcInst.setColorAt(gcIdx, gcColor);
+      gcIdx += 1;
+    }
+  }
+  gcInst.instanceMatrix.needsUpdate = true;
+  if (gcInst.instanceColor) gcInst.instanceColor.needsUpdate = true;
+  group.add(gcInst);
+
+  // 6. Sparingly placed bronze path bollards at entrance plaza & central memorial terrace
+  const bollardCoords = [
+    { x: -3.2, z: 54.5 },
+    { x: 3.2, z: 54.5 },
+    { x: -3.4, z: 42.0 },
+    { x: 3.4, z: 42.0 },
+    { x: -4.2, z: -7.2 },
+    { x: 4.2, z: -7.2 },
+  ];
+  for (const bc of bollardCoords) {
+    const b = buildPathBollard();
+    b.position.set(bc.x, parkGroundHeightAt(bc.x, bc.z), bc.z);
+    group.add(b);
+  }
+
+  return group;
+}
+
+/** Lightweight distant flower LOD proxy (stem + simple colored bloom cluster) for flowers > 46m away. */
+function buildFlowerLodProxy(colorHex: string): THREE.Group {
+  const g = new THREE.Group();
+  const stem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.02, 0.025, 0.45, 5),
+    new THREE.MeshStandardMaterial({ color: '#3C5930', roughness: 0.9, envMapIntensity: 0.1 }),
+  );
+  stem.position.y = 0.22;
+  g.add(stem);
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 7, 5),
+    new THREE.MeshStandardMaterial({ color: colorHex || '#B25C68', roughness: 0.85, envMapIntensity: 0.15 }),
+  );
+  head.position.y = 0.46;
+  head.scale.y = 0.68;
+  g.add(head);
+  return g;
+}
+
+export function MemorialGarden3D({
+  plants,
+  selectedPlantId,
+  placementMode,
+  placementSpecies,
+  placementVarietyId,
+  placementColorHex,
+  preferredBedId,
+  plantingAnimation,
+  viewMode,
+  walkPerspective,
+  moveInputRef,
+  resetCameraSignal,
+  findOpenSpotSignal = 0,
+  zoomSignal,
+  focusZoneSignal,
+  approachBedSignal,
+  reducedMotion,
+  onSelectPlant,
+  onNearbyBedChange,
+  onPlayerPositionChange,
+  onBedClickedInWalk,
+  onPlacementChange,
+  onPlantAnimationComplete,
+  onWebGLUnavailable,
+}: MemorialGarden3DProps) {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+
+  const propsRef = useRef({
+    plants,
+    selectedPlantId,
+    placementMode,
+    placementSpecies,
+    placementVarietyId,
+    placementColorHex,
+    preferredBedId,
+    plantingAnimation,
+    viewMode,
+    walkPerspective,
+    reducedMotion,
+    onSelectPlant,
+    onNearbyBedChange,
+    onPlayerPositionChange,
+    onBedClickedInWalk,
+    onPlacementChange,
+    onPlantAnimationComplete,
+    onWebGLUnavailable,
+  });
+  propsRef.current = {
+    plants,
+    selectedPlantId,
+    placementMode,
+    placementSpecies,
+    placementVarietyId,
+    placementColorHex,
+    preferredBedId,
+    plantingAnimation,
+    viewMode,
+    walkPerspective,
+    reducedMotion,
+    onSelectPlant,
+    onNearbyBedChange,
+    onPlayerPositionChange,
+    onBedClickedInWalk,
+    onPlacementChange,
+    onPlantAnimationComplete,
+    onWebGLUnavailable,
+  };
+
+  const engineRef = useRef<{
+    scene: THREE.Scene;
+    camera: THREE.PerspectiveCamera;
+    controls: OrbitControls;
+    textures: GardenTextureSet;
+    plantContainer: THREE.Group;
+    plantGroups: Map<
+      string,
+      {
+        root: THREE.Group;
+        proxy: THREE.Group;
+        hitMesh: THREE.Mesh;
+        baseYaw: number;
+        phase: number;
+        plant: GardenPlant;
+        wx: number;
+        wz: number;
+      }
+    >;
+    avatar: THREE.Group;
+    previewGroup: THREE.Group;
+    previewMesh: THREE.Group | null;
+    previewRing: THREE.Mesh;
+    previewPin: THREE.Mesh;
+    previewHitMesh: THREE.Mesh;
+    hoverRing: THREE.Mesh;
+    selectionRing: THREE.Mesh;
+    trowel: THREE.Group;
+    wateringCan: THREE.Group;
+    soilHollow: THREE.Mesh;
+    waterDrops: THREE.InstancedMesh;
+    animSpecimen: THREE.Group | null;
+    animStartMs: number;
+    animActiveId: string | null;
+    // Walk state
+    playerPos: THREE.Vector3;
+    playerVel: THREE.Vector2;
+    walkYaw: number; // 0 looks North (-Z)
+    walkPitch: number;
+    walkPhase: number;
+    thirdPersonDist: number;
+    // Smooth camera transition (for approach, zone jump, or overview)
+    camGoalPos: THREE.Vector3 | null;
+    camGoalTarget: THREE.Vector3 | null;
+    useOrbitNow: () => boolean;
+    requestRender: () => void;
+    syncPlants: () => void;
+    rebuildPreviewSpecimen: () => void;
+    updatePreviewPos: (x: number, z: number, pinned?: boolean) => void;
+    teleportPlayerTo: (x: number, z: number, yaw: number) => void;
+    lastPreviewCoords: { x: number; z: number };
+    isPinned: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount) return;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: false,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      propsRef.current.onWebGLUnavailable();
+      return;
+    }
+
+    const gl = renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const rendererInfo = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+    const isSoftwareGl = /swiftshader|llvmpipe|software|mesa/i.test(rendererInfo);
+
+    const width = Math.max(300, mount.clientWidth || 800);
+    const height = Math.max(280, mount.clientHeight || 520);
+
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(width, height);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+
+    mount.innerHTML = '';
+    mount.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#D5E0D9');
+    scene.fog = new THREE.Fog('#DCE4DE', 56, 178);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.34;
+
+    const camera = new THREE.PerspectiveCamera(46, width / height, 0.2, 320);
+
+    // Spawn gracefully at the Main Entrance facing North through Apshan Thapa Magar Memorial Park sign
+    const entryZone = PARK_ZONES[0];
+    const startY = parkGroundHeightAt(entryZone.spawn.x, entryZone.spawn.z);
+    const playerPos = new THREE.Vector3(entryZone.spawn.x, startY, entryZone.spawn.z);
+    camera.position.set(playerPos.x, playerPos.y + EYE_HEIGHT + 0.15, playerPos.z);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.set(0, 1.8, 42);
+    controls.minPolarAngle = 0.2;
+    controls.maxPolarAngle = Math.PI * 0.46;
+    controls.minDistance = 2.6;
+    controls.maxDistance = 95;
+    controls.screenSpacePanning = false;
+    controls.enabled = false; // Enabled automatically in Overview / Placement / Animation modes
+
+    // Soft outdoor daylight rig — directional sun follows player smoothly for sharp shadows anywhere!
+    const hemi = new THREE.HemisphereLight('#CFE0EA', '#444132', 0.72);
+    scene.add(hemi);
+
+    const sun = new THREE.DirectionalLight('#FFF3DC', 1.65);
+    sun.position.set(22, 36, 18);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(isSoftwareGl ? 1024 : 2048, isSoftwareGl ? 1024 : 2048);
+    sun.shadow.radius = 2.4;
+    sun.shadow.camera.near = 6;
+    sun.shadow.camera.far = 115;
+    sun.shadow.camera.left = -28;
+    sun.shadow.camera.right = 28;
+    sun.shadow.camera.top = 28;
+    sun.shadow.camera.bottom = -28;
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.03;
+    scene.add(sun);
+    scene.add(sun.target);
+
+    const fill = new THREE.DirectionalLight('#BED3E0', 0.28);
+    fill.position.set(-28, 16, -24);
+    scene.add(fill);
+
+    // Procedural PBR textures
+    const maxAniso = isSoftwareGl ? 2 : renderer.capabilities.getMaxAnisotropy();
+    const textures = createGardenTextures(maxAniso);
+
+    // Build complete 340m × 340m outdoor memorial park
+    scene.add(buildSkyDome());
+    const terrain = buildParkTerrain(textures);
+    scene.add(terrain);
+    const pathGroup = buildParkPathNetwork(textures);
+    scene.add(pathGroup);
+    const bedsGroup = buildFlowerBeds(textures);
+    scene.add(bedsGroup);
+    const leafClusterTex = createLeafClusterTexture(maxAniso);
+    const forestGroup = buildParkTreeForest(textures, leafClusterTex);
+    scene.add(forestGroup);
+    const landscapeGroup = buildLandscapeDetails(textures);
+    scene.add(landscapeGroup);
+
+    // Dedicated physical park landmarks (strictly part of the 3D scene!)
+    const entranceGate = buildEntranceGate(textures, parkGroundHeightAt(0, 48), maxAniso);
+    scene.add(entranceGate);
+
+    const infoBoard = buildParkInfoBoard(textures, GARDEN_BEDS, parkGroundHeightAt(6.1, 43.8), maxAniso);
+    scene.add(infoBoard);
+
+    const memorialMonument = buildCentralMemorial(
+      textures,
+      parkGroundHeightAt(CENTRAL_MEMORIAL.x, CENTRAL_MEMORIAL.z),
+      maxAniso,
+    );
+    scene.add(memorialMonument);
+
+    const gardenStation = buildGardeningStation(textures, parkGroundHeightAt(9.8, 17.5), maxAniso);
+    scene.add(gardenStation);
+
+    const reflectionBasin = buildReflectionBasin(
+      textures,
+      parkGroundHeightAt(REFLECTION_BASIN.x, REFLECTION_BASIN.z),
+    );
+    scene.add(reflectionBasin);
+
+    // Visitor avatar for optional 3rd-person walking mode
+    const avatar = buildVisitorAvatar();
+    avatar.visible = false;
+    scene.add(avatar);
+
+    // Plant container
+    const plantContainer = new THREE.Group();
+    plantContainer.name = 'visitor-plants';
+    scene.add(plantContainer);
+
+    // Placement preview + anchored ring + grab handle
+    const previewGroup = new THREE.Group();
+    previewGroup.visible = false;
+    scene.add(previewGroup);
+
+    const ringGeo = new THREE.RingGeometry(0.31, 0.375, 40);
+    ringGeo.rotateX(-Math.PI * 0.5);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: '#46704C',
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const previewRing = new THREE.Mesh(ringGeo, ringMat);
+    previewRing.position.y = 0.03;
+    previewGroup.add(previewRing);
+
+    const previewPinGeo = new THREE.CircleGeometry(0.085, 20);
+    previewPinGeo.rotateX(-Math.PI * 0.5);
+    const previewPinMat = new THREE.MeshBasicMaterial({
+      color: '#46704C',
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    });
+    const previewPin = new THREE.Mesh(previewPinGeo, previewPinMat);
+    previewPin.position.y = 0.032;
+    previewGroup.add(previewPin);
+
+    const previewHitGeo = new THREE.CylinderGeometry(0.55, 0.55, 1.1, 12);
+    const previewHitMat = new THREE.MeshBasicMaterial({ visible: false });
+    const previewHitMesh = new THREE.Mesh(previewHitGeo, previewHitMat);
+    previewHitMesh.position.y = 0.5;
+    previewGroup.add(previewHitMesh);
+
+    const hoverRingGeo = new THREE.RingGeometry(0.24, 0.295, 32);
+    hoverRingGeo.rotateX(-Math.PI * 0.5);
+    const hoverRingMat = new THREE.MeshBasicMaterial({
+      color: '#436B49',
+      transparent: true,
+      opacity: 0.45,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const hoverRing = new THREE.Mesh(hoverRingGeo, hoverRingMat);
+    hoverRing.visible = false;
+    scene.add(hoverRing);
+
+    const selRingGeo = new THREE.RingGeometry(0.36, 0.4, 36);
+    selRingGeo.rotateX(-Math.PI * 0.5);
+    const selRingMat = new THREE.MeshBasicMaterial({
+      color: '#F5F1E9',
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const selectionRing = new THREE.Mesh(selRingGeo, selRingMat);
+    selectionRing.visible = false;
+    scene.add(selectionRing);
+
+    // Planting animation props (trowel, watering can, soil hollow, gentle droplets)
+    const trowel = buildHandTrowel();
+    trowel.visible = false;
+    scene.add(trowel);
+
+    const wateringCan = buildWateringCan();
+    wateringCan.visible = false;
+    scene.add(wateringCan);
+
+    const soilHollow = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.08, 0.04, 14),
+      new THREE.MeshStandardMaterial({ color: '#2B1F15', roughness: 0.98, envMapIntensity: 0.08 }),
+    );
+    soilHollow.visible = false;
+    scene.add(soilHollow);
+
+    const dropGeo = new THREE.SphereGeometry(0.011, 5, 4);
+    const dropMat = new THREE.MeshBasicMaterial({ color: '#BFD6E2', transparent: true, opacity: 0.78 });
+    const waterDrops = new THREE.InstancedMesh(dropGeo, dropMat, 18);
+    waterDrops.visible = false;
+    scene.add(waterDrops);
+
+    const plantGroups = new Map<
+      string,
+      {
+        root: THREE.Group;
+        proxy: THREE.Group;
+        hitMesh: THREE.Mesh;
+        baseYaw: number;
+        phase: number;
+        plant: GardenPlant;
+        wx: number;
+        wz: number;
+      }
+    >();
+
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    const dropDummy = new THREE.Object3D();
+    const lookTarget = new THREE.Vector3();
+
+    let dirty = true;
+    const requestRender = () => {
+      dirty = true;
+    };
+
+    const useOrbitNow = () =>
+      propsRef.current.viewMode === 'overview' ||
+      propsRef.current.placementMode ||
+      Boolean(propsRef.current.plantingAnimation) ||
+      Boolean(propsRef.current.selectedPlantId);
+
+    const syncPlants = () => {
+      const currentPlants = propsRef.current.plants;
+      const incomingIds = new Set(currentPlants.map((p) => p.id));
+
+      for (const [id, entry] of plantGroups.entries()) {
+        if (!incomingIds.has(id)) {
+          disposeObjectTree(entry.root);
+          disposeObjectTree(entry.proxy);
+          plantContainer.remove(entry.root);
+          plantContainer.remove(entry.proxy);
+          entry.hitMesh.geometry.dispose();
+          (entry.hitMesh.material as THREE.Material).dispose();
+          plantContainer.remove(entry.hitMesh);
+          plantGroups.delete(id);
+        }
+      }
+
+      for (const plant of currentPlants) {
+        const isAnimating =
+          propsRef.current.plantingAnimation && propsRef.current.plantingAnimation.id === plant.id;
+
+        if (plantGroups.has(plant.id)) {
+          const entry = plantGroups.get(plant.id)!;
+          entry.plant = plant;
+          if (isAnimating) {
+            entry.root.visible = false;
+            entry.proxy.visible = false;
+            entry.hitMesh.visible = false;
+          } else {
+            entry.hitMesh.visible = true;
+          }
+          continue;
+        }
+
+        const world = resolvePlantWorldPos(plant);
+        const seed = hashStringToSeed(plant.id);
+        const root = buildGardenSpecimen({
+          species: plant.species,
+          varietyId: plant.variety,
+          colorHex: plant.colorHex,
+          seed,
+          textures,
+        });
+        const y = soilSurfaceHeightAt(world.x, world.z) - 0.01;
+        const baseYaw = (seed % 628) / 100;
+        const mulchCollar = new THREE.Mesh(
+          new THREE.CircleGeometry(Math.max(0.18, getSpeciesSpacingRadius(plant.species) * 0.56), 14),
+          new THREE.MeshStandardMaterial({
+            color: '#34261B',
+            roughness: 0.98,
+            metalness: 0,
+            envMapIntensity: 0.08,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -1,
+          }),
+        );
+        mulchCollar.rotation.x = -Math.PI * 0.5;
+        mulchCollar.position.y = 0.014;
+        mulchCollar.receiveShadow = true;
+        root.add(mulchCollar);
+
+        root.position.set(world.x, y, world.z);
+        root.rotation.y = baseYaw;
+        root.scale.multiplyScalar(1.25);
+        root.visible = !isAnimating;
+        plantContainer.add(root);
+
+        const proxy = buildFlowerLodProxy(plant.colorHex || '#B25C68');
+        proxy.position.set(world.x, y, world.z);
+        proxy.visible = false;
+        plantContainer.add(proxy);
+
+        const hitRadius = Math.max(0.32, getSpeciesSpacingRadius(plant.species));
+        const hitGeo = new THREE.CylinderGeometry(hitRadius, hitRadius * 0.9, 0.95, 10);
+        const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+        const hitMesh = new THREE.Mesh(hitGeo, hitMat);
+        hitMesh.position.set(world.x, y + 0.45, world.z);
+        hitMesh.userData.plantId = plant.id;
+        hitMesh.visible = !isAnimating;
+        plantContainer.add(hitMesh);
+
+        plantGroups.set(plant.id, {
+          root,
+          proxy,
+          hitMesh,
+          baseYaw,
+          phase: ((seed % 1000) / 1000) * Math.PI * 2,
+          plant,
+          wx: world.x,
+          wz: world.z,
+        });
+      }
+      requestRender();
+    };
+
+    const rebuildPreviewSpecimen = () => {
+      if (!engineRef.current) return;
+      if (engineRef.current.previewMesh) {
+        disposeObjectTree(engineRef.current.previewMesh);
+        previewGroup.remove(engineRef.current.previewMesh);
+        engineRef.current.previewMesh = null;
+      }
+      const sp = buildGardenSpecimen({
+        species: propsRef.current.placementSpecies,
+        varietyId: propsRef.current.placementVarietyId,
+        colorHex: propsRef.current.placementColorHex,
+        seed: `ghost:${propsRef.current.placementSpecies}:${propsRef.current.placementVarietyId}`,
+        textures,
+        includeRootBall: true,
+      });
+      sp.position.y = 0.08;
+      sp.scale.multiplyScalar(1.28);
+      previewGroup.add(sp);
+      engineRef.current.previewMesh = sp;
+
+      const r = getSpeciesSpacingRadius(propsRef.current.placementSpecies);
+      previewRing.scale.setScalar(r / 0.345);
+      requestRender();
+    };
+
+    const updatePreviewPos = (x: number, z: number, pinned?: boolean) => {
+      const clampedX = THREE.MathUtils.clamp(x, PARK_BOUNDS.minX + 4, PARK_BOUNDS.maxX - 4);
+      const clampedZ = THREE.MathUtils.clamp(z, PARK_BOUNDS.minZ + 4, PARK_BOUNDS.maxZ - 4);
+      const y = soilSurfaceHeightAt(clampedX, clampedZ);
+      previewGroup.position.set(clampedX, y, clampedZ);
+      const check = isPointPlantable(
+        clampedX,
+        clampedZ,
+        propsRef.current.placementSpecies,
+        propsRef.current.plants,
+      );
+      const statusColor = check.valid ? '#436B49' : '#A2483C';
+      ringMat.color.set(statusColor);
+      previewPinMat.color.set(statusColor);
+      if (engineRef.current) {
+        engineRef.current.lastPreviewCoords = { x: clampedX, z: clampedZ };
+        if (typeof pinned === 'boolean') {
+          engineRef.current.isPinned = pinned;
+        }
+      }
+      const nextPinned = typeof pinned === 'boolean' ? pinned : engineRef.current?.isPinned;
+      propsRef.current.onPlacementChange({ x: clampedX, z: clampedZ }, check, nextPinned);
+      requestRender();
+    };
+
+    let lastLodCheckMs = 0;
+    let forceLodCheck = true;
+
+    const teleportPlayerTo = (x: number, z: number, yaw: number) => {
+      const resolved = resolveWalkCollision(x, z, 0.52, GARDEN_BEDS);
+      const y = parkGroundHeightAt(resolved.x, resolved.z);
+      playerPos.set(resolved.x, y, resolved.z);
+      forceLodCheck = true;
+      if (engineRef.current) {
+        engineRef.current.walkYaw = yaw;
+        engineRef.current.walkPitch = -0.05;
+        engineRef.current.playerVel.set(0, 0);
+        engineRef.current.camGoalPos = null;
+        engineRef.current.camGoalTarget = null;
+      }
+      requestRender();
+    };
+
+    engineRef.current = {
+      scene,
+      camera,
+      controls,
+      textures,
+      plantContainer,
+      plantGroups,
+      avatar,
+      previewGroup,
+      previewMesh: null,
+      previewRing,
+      previewPin,
+      previewHitMesh,
+      hoverRing,
+      selectionRing,
+      trowel,
+      wateringCan,
+      soilHollow,
+      waterDrops,
+      animSpecimen: null,
+      animStartMs: 0,
+      animActiveId: null,
+      playerPos,
+      playerVel: new THREE.Vector2(0, 0),
+      walkYaw: entryZone.yaw,
+      walkPitch: -0.04,
+      walkPhase: 0,
+      thirdPersonDist: 4.3,
+      camGoalPos: null,
+      camGoalTarget: null,
+      useOrbitNow,
+      requestRender,
+      syncPlants,
+      rebuildPreviewSpecimen,
+      updatePreviewPos,
+      teleportPlayerTo,
+      lastPreviewCoords: { x: -6.6, z: 5.6 },
+      isPinned: false,
+    };
+
+    syncPlants();
+    rebuildPreviewSpecimen();
+
+    // Update shadow camera center cleanly snapped to 1m texel grid
+    let lastShadowX = 9999;
+    let lastShadowZ = 9999;
+    const updateSunShadowAnchor = (fx: number, fz: number) => {
+      const sx = Math.round(fx);
+      const sz = Math.round(fz);
+      if (Math.hypot(sx - lastShadowX, sz - lastShadowZ) < 2) return;
+      lastShadowX = sx;
+      lastShadowZ = sz;
+      sun.position.set(sx + 22, 36, sz + 18);
+      sun.target.position.set(sx, 0, sz);
+      sun.target.updateMatrixWorld();
+    };
+    updateSunShadowAnchor(playerPos.x, playerPos.z - 12);
+
+    // Keyboard walking controls (WASD + Arrow Keys)
+    const keys = new Set<string>();
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const k = e.key.toLowerCase();
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+        keys.add(k);
+        if (k.startsWith('arrow')) e.preventDefault();
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      keys.delete(e.key.toLowerCase());
+    };
+    const onWindowBlur = () => keys.clear();
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
+
+    // Pointer interaction (look-around in walk mode; click/drag flower placement in place mode; click flower/bed)
+    let downPos = { x: 0, y: 0 };
+    let lastDragPos = { x: 0, y: 0 };
+    let isLookingWalk = false;
+    let isDraggingPreview = false;
+    let lastHoverRaycastMs = 0;
+
+    const setPointer = (e: PointerEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    };
+
+    const raycastGround = (e: PointerEvent): THREE.Vector3 | null => {
+      setPointer(e);
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects([bedsGroup, terrain], true);
+      if (hits.length > 0) return hits[0].point;
+      return null;
+    };
+
+    const isPointerOnPreview = (e: PointerEvent): boolean => {
+      if (!previewGroup.visible) return false;
+      setPointer(e);
+      raycaster.setFromCamera(pointerNdc, camera);
+      return raycaster.intersectObject(previewHitMesh, false).length > 0;
+    };
+
+    const updateHoverRing = (pt: THREE.Vector3) => {
+      const cx = THREE.MathUtils.clamp(pt.x, PARK_BOUNDS.minX + 4, PARK_BOUNDS.maxX - 4);
+      const cz = THREE.MathUtils.clamp(pt.z, PARK_BOUNDS.minZ + 4, PARK_BOUNDS.maxZ - 4);
+      const distToPlaced = Math.hypot(cx - previewGroup.position.x, cz - previewGroup.position.z);
+      if (distToPlaced < 0.42) {
+        if (hoverRing.visible) {
+          hoverRing.visible = false;
+          requestRender();
+        }
+        return;
+      }
+      const check = isPointPlantable(cx, cz, propsRef.current.placementSpecies, propsRef.current.plants);
+      hoverRing.position.set(cx, soilSurfaceHeightAt(cx, cz) + 0.036, cz);
+      hoverRingMat.color.set(check.valid ? '#436B49' : '#A2483C');
+      hoverRingMat.opacity = check.valid ? 0.5 : 0.34;
+      hoverRing.visible = true;
+      requestRender();
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      downPos = { x: e.clientX, y: e.clientY };
+      lastDragPos = { x: e.clientX, y: e.clientY };
+      if (engineRef.current) {
+        engineRef.current.camGoalPos = null;
+        engineRef.current.camGoalTarget = null;
+      }
+
+      if (
+        propsRef.current.placementMode &&
+        !propsRef.current.plantingAnimation &&
+        (e.pointerType !== 'mouse' || e.button === 0) &&
+        isPointerOnPreview(e)
+      ) {
+        isDraggingPreview = true;
+        hoverRing.visible = false;
+        controls.enabled = false;
+        renderer.domElement.style.cursor = 'grabbing';
+        try {
+          renderer.domElement.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore synthetic pointer errors
+        }
+        return;
+      }
+
+      if (!useOrbitNow() && (e.pointerType !== 'mouse' || e.button === 0)) {
+        isLookingWalk = true;
+        renderer.domElement.style.cursor = 'grabbing';
+        try {
+          renderer.domElement.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore
+        }
+      }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (propsRef.current.placementMode && !propsRef.current.plantingAnimation) {
+        if (isDraggingPreview) {
+          hoverRing.visible = false;
+          const pt = raycastGround(e);
+          if (pt) updatePreviewPos(pt.x, pt.z, true);
+          return;
+        }
+        if (e.pointerType === 'mouse') {
+          const now = performance.now();
+          if (now - lastHoverRaycastMs < 26) return;
+          lastHoverRaycastMs = now;
+          const onFlower = isPointerOnPreview(e);
+          renderer.domElement.style.cursor = onFlower ? 'grab' : 'crosshair';
+          if (onFlower) {
+            if (hoverRing.visible) {
+              hoverRing.visible = false;
+              requestRender();
+            }
+            return;
+          }
+          const pt = raycastGround(e);
+          if (pt) updateHoverRing(pt);
+        }
+        return;
+      }
+
+      if (hoverRing.visible) {
+        hoverRing.visible = false;
+        requestRender();
+      }
+
+      if (isLookingWalk && engineRef.current) {
+        const dx = e.clientX - lastDragPos.x;
+        const dy = e.clientY - lastDragPos.y;
+        lastDragPos = { x: e.clientX, y: e.clientY };
+        const sens = e.pointerType === 'touch' ? 0.0058 : 0.0042;
+        engineRef.current.walkYaw -= dx * sens;
+        engineRef.current.walkPitch = THREE.MathUtils.clamp(
+          engineRef.current.walkPitch - dy * sens,
+          -0.62,
+          0.48,
+        );
+        requestRender();
+      }
+    };
+
+    const finishDrag = (e: PointerEvent) => {
+      if (isDraggingPreview) {
+        isDraggingPreview = false;
+        controls.enabled = useOrbitNow();
+        renderer.domElement.style.cursor = propsRef.current.placementMode ? 'crosshair' : '';
+      }
+      if (isLookingWalk) {
+        isLookingWalk = false;
+        renderer.domElement.style.cursor = '';
+      }
+      try {
+        if (renderer.domElement.hasPointerCapture(e.pointerId)) {
+          renderer.domElement.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      const wasDraggingPreview = isDraggingPreview;
+      finishDrag(e);
+      if (wasDraggingPreview) return;
+
+      const moved = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+      if (moved > 8 || propsRef.current.plantingAnimation) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      if (propsRef.current.placementMode) {
+        const pt = raycastGround(e);
+        if (pt) {
+          hoverRing.visible = false;
+          updatePreviewPos(pt.x, pt.z, true);
+        }
+        return;
+      }
+
+      // Check existing flower hit cylinders first
+      setPointer(e);
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hitMeshes = Array.from(plantGroups.values())
+        .filter((entry) => entry.hitMesh.visible)
+        .map((entry) => entry.hitMesh);
+      const hits = raycaster.intersectObjects(hitMeshes, false);
+      if (hits.length > 0) {
+        const pid = hits[0].object.userData.plantId as string;
+        const found = plantGroups.get(pid);
+        if (found) {
+          propsRef.current.onSelectPlant(found.plant);
+          const wy = soilSurfaceHeightAt(found.wx, found.wz);
+          if (engineRef.current) {
+            engineRef.current.camGoalTarget = new THREE.Vector3(found.wx, wy + 0.34, found.wz);
+            engineRef.current.camGoalPos = new THREE.Vector3(found.wx + 1.65, wy + 1.48, found.wz + 2.55);
+          }
+          requestRender();
+          return;
+        }
+      }
+
+      // Otherwise check if visitor clicked on an open soil bed to approach & plant!
+      if (!propsRef.current.selectedPlantId && propsRef.current.onBedClickedInWalk) {
+        const bedHits = raycaster.intersectObject(bedsGroup, true);
+        const soilHit = bedHits.find((h) => h.object.userData?.isSoilBed);
+        if (soilHit && soilHit.distance < 36) {
+          const bedId = soilHit.object.userData.bedId as string;
+          const bed = GARDEN_BEDS.find((b) => b.id === bedId);
+          if (bed) propsRef.current.onBedClickedInWalk(bed);
+        }
+      }
+    };
+
+    const onWheelWalk = (e: WheelEvent) => {
+      if (!useOrbitNow() && engineRef.current) {
+        e.preventDefault();
+        if (propsRef.current.walkPerspective === 'third') {
+          engineRef.current.thirdPersonDist = THREE.MathUtils.clamp(
+            engineRef.current.thirdPersonDist + Math.sign(e.deltaY) * 0.45,
+            2.4,
+            8.0,
+          );
+        } else {
+          // Subtle comfortable FOV zoom adjustment in first-person
+          camera.fov = THREE.MathUtils.clamp(camera.fov + Math.sign(e.deltaY) * 2.2, 34, 58);
+          camera.updateProjectionMatrix();
+        }
+        requestRender();
+      }
+    };
+
+    const onPointerLeave = () => {
+      if (hoverRing.visible && !isDraggingPreview) {
+        hoverRing.visible = false;
+        requestRender();
+      }
+    };
+
+    const onControlChange = () => requestRender();
+    controls.addEventListener('change', onControlChange);
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('pointerleave', onPointerLeave);
+    renderer.domElement.addEventListener('pointercancel', finishDrag);
+    renderer.domElement.addEventListener('wheel', onWheelWalk, { passive: false });
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      propsRef.current.onWebGLUnavailable();
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+
+    const onResize = () => {
+      if (!mount || disposed) return;
+      const w = Math.max(300, mount.clientWidth || 800);
+      const h = Math.max(280, mount.clientHeight || 520);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      requestRender();
+    };
+    const ro = new ResizeObserver(onResize);
+    ro.observe(mount);
+
+    let disposed = false;
+    let rafId = 0;
+    const startClock = performance.now();
+    let lastFrame = startClock;
+    let lastUiNotifyMs = 0;
+    let lastNearbyBedId: string | null = null;
+
+    const tick = (now: number) => {
+      if (disposed) return;
+      const dt = Math.min(0.05, (now - lastFrame) / 1000);
+      lastFrame = now;
+      const elapsed = (now - startClock) / 1000;
+      const eng = engineRef.current;
+      if (!eng) {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+
+      const orbitActive = useOrbitNow();
+      controls.enabled = orbitActive && !isDraggingPreview;
+
+      // --- Walking simulation (WASD / Arrow keys / Mobile Joystick) ---
+      if (!orbitActive) {
+        let inputFwd = 0;
+        let inputStrafe = 0;
+        if (keys.has('w') || keys.has('arrowup')) inputFwd += 1;
+        if (keys.has('s') || keys.has('arrowdown')) inputFwd -= 1;
+        if (keys.has('d') || keys.has('arrowright')) inputStrafe += 1;
+        if (keys.has('a') || keys.has('arrowleft')) inputStrafe -= 1;
+
+        if (moveInputRef?.current) {
+          inputStrafe += moveInputRef.current.x;
+          inputFwd += moveInputRef.current.y;
+        }
+
+        const mag = Math.hypot(inputFwd, inputStrafe);
+        if (mag > 1) {
+          inputFwd /= mag;
+          inputStrafe /= mag;
+        }
+
+        const fwdX = -Math.sin(eng.walkYaw);
+        const fwdZ = -Math.cos(eng.walkYaw);
+        const rightX = Math.cos(eng.walkYaw);
+        const rightZ = -Math.sin(eng.walkYaw);
+
+        const targetVx = (fwdX * inputFwd + rightX * inputStrafe) * WALK_SPEED;
+        const targetVz = (fwdZ * inputFwd + rightZ * inputStrafe) * WALK_SPEED;
+        const accel = propsRef.current.reducedMotion ? 1 : 1 - Math.exp(-dt * 9.5);
+        eng.playerVel.x = THREE.MathUtils.lerp(eng.playerVel.x, targetVx, accel);
+        eng.playerVel.y = THREE.MathUtils.lerp(eng.playerVel.y, targetVz, accel);
+
+        const speed = eng.playerVel.length();
+        if (speed > 0.04) {
+          const nx = eng.playerPos.x + eng.playerVel.x * dt;
+          const nz = eng.playerPos.z + eng.playerVel.y * dt;
+          const resolved = resolveWalkCollision(nx, nz, 0.52, GARDEN_BEDS);
+          eng.playerPos.x = resolved.x;
+          eng.playerPos.z = resolved.z;
+          eng.playerPos.y = THREE.MathUtils.lerp(
+            eng.playerPos.y,
+            parkGroundHeightAt(resolved.x, resolved.z),
+            propsRef.current.reducedMotion ? 1 : 1 - Math.exp(-dt * 14),
+          );
+          eng.walkPhase += speed * dt * 2.1;
+          dirty = true;
+        } else {
+          eng.playerPos.y = parkGroundHeightAt(eng.playerPos.x, eng.playerPos.z);
+        }
+
+        const bob =
+          speed > 0.25 && !propsRef.current.reducedMotion
+            ? Math.sin(eng.walkPhase) * 0.042 * Math.min(1, speed / WALK_SPEED)
+            : 0;
+
+        if (propsRef.current.walkPerspective === 'third') {
+          avatar.visible = true;
+          avatar.position.set(eng.playerPos.x, eng.playerPos.y, eng.playerPos.z);
+          avatar.rotation.y = eng.walkYaw + Math.PI;
+          const backDist = eng.thirdPersonDist;
+          const camX = eng.playerPos.x + Math.sin(eng.walkYaw) * backDist;
+          const camZ = eng.playerPos.z + Math.cos(eng.walkYaw) * backDist;
+          const camGround = parkGroundHeightAt(camX, camZ);
+          const camY = Math.max(camGround + 1.1, eng.playerPos.y + 2.5 - eng.walkPitch * 2.2);
+          camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 1 - Math.exp(-dt * 10));
+          lookTarget.set(
+            eng.playerPos.x + fwdX * 3.0,
+            eng.playerPos.y + 1.45 + eng.walkPitch * 2.5,
+            eng.playerPos.z + fwdZ * 3.0,
+          );
+          camera.lookAt(lookTarget);
+        } else {
+          avatar.visible = false;
+          camera.position.set(eng.playerPos.x, eng.playerPos.y + EYE_HEIGHT + bob, eng.playerPos.z);
+          lookTarget.set(
+            camera.position.x + fwdX * Math.cos(eng.walkPitch) * 10,
+            camera.position.y + Math.sin(eng.walkPitch) * 10,
+            camera.position.z + fwdZ * Math.cos(eng.walkPitch) * 10,
+          );
+          camera.lookAt(lookTarget);
+        }
+
+        // Update crisp sun shadow anchor around the visitor
+        updateSunShadowAnchor(eng.playerPos.x + fwdX * 8, eng.playerPos.z + fwdZ * 8);
+
+        // Throttled UI updates (nearby plantable bed & minimap coordinates)
+        if (now - lastUiNotifyMs > 220) {
+          lastUiNotifyMs = now;
+          propsRef.current.onPlayerPositionChange?.({
+            x: eng.playerPos.x,
+            z: eng.playerPos.z,
+            yaw: eng.walkYaw,
+          });
+          const nearby = findNearbyPlantableBed(eng.playerPos.x, eng.playerPos.z, GARDEN_BEDS, 4.4);
+          const nextId = nearby?.bed.id || null;
+          if (nextId !== lastNearbyBedId) {
+            lastNearbyBedId = nextId;
+            propsRef.current.onNearbyBedChange?.(nearby?.bed || null);
+          }
+        }
+      } else {
+        avatar.visible = false;
+        // Orbit camera glide transitions (overview, bed approach, flower inspection, planting close-up)
+        if (eng.camGoalPos && eng.camGoalTarget) {
+          const alpha = propsRef.current.reducedMotion ? 1 : 1 - Math.exp(-dt * 4.8);
+          camera.position.lerp(eng.camGoalPos, alpha);
+          controls.target.lerp(eng.camGoalTarget, alpha);
+          dirty = true;
+          if (camera.position.distanceTo(eng.camGoalPos) < 0.06) {
+            camera.position.copy(eng.camGoalPos);
+            controls.target.copy(eng.camGoalTarget);
+            eng.camGoalPos = null;
+            eng.camGoalTarget = null;
+          }
+        }
+        controls.update();
+        updateSunShadowAnchor(controls.target.x, controls.target.z);
+      }
+
+      // --- Spatial Flower LOD & Gentle Breeze Sway ---
+      const shouldCheckLod = forceLodCheck || now - lastLodCheckMs > 300;
+      if (shouldCheckLod) {
+        lastLodCheckMs = now;
+        forceLodCheck = false;
+      }
+      const camX = camera.position.x;
+      const camZ = camera.position.z;
+
+      for (const entry of plantGroups.values()) {
+        const isAnimating =
+          propsRef.current.plantingAnimation && propsRef.current.plantingAnimation.id === entry.plant.id;
+        if (isAnimating) continue;
+        if (shouldCheckLod) {
+          const dSq = (entry.wx - camX) * (entry.wx - camX) + (entry.wz - camZ) * (entry.wz - camZ);
+          const near = dSq < WALK_LOD_DIST_SQ;
+          if (entry.root.visible !== near || entry.proxy.visible !== !near) {
+            entry.root.visible = near;
+            entry.proxy.visible = !near;
+            dirty = true;
+          }
+        }
+        if (entry.root.visible && !propsRef.current.reducedMotion && !isSoftwareGl) {
+          entry.root.rotation.z = Math.sin(elapsed * 1.15 + entry.phase) * 0.025;
+          entry.root.rotation.x = Math.cos(elapsed * 0.85 + entry.phase * 1.3) * 0.015;
+          dirty = true;
+        }
+      }
+
+      // --- Close-up 6-Stage Planting Animation ---
+      const anim = propsRef.current.plantingAnimation;
+      if (anim) {
+        if (eng.animActiveId !== anim.id) {
+          eng.animActiveId = anim.id;
+          eng.animStartMs = now;
+          if (eng.animSpecimen) {
+            disposeObjectTree(eng.animSpecimen);
+            scene.remove(eng.animSpecimen);
+          }
+          const sp = buildGardenSpecimen({
+            species: anim.species,
+            varietyId: anim.varietyId,
+            colorHex: anim.colorHex,
+            seed: hashStringToSeed(anim.id),
+            textures,
+            includeRootBall: true,
+          });
+          sp.scale.multiplyScalar(1.25);
+          scene.add(sp);
+          eng.animSpecimen = sp;
+          const sy = soilSurfaceHeightAt(anim.x, anim.z);
+          eng.camGoalTarget = new THREE.Vector3(anim.x, sy + 0.3, anim.z);
+          eng.camGoalPos = new THREE.Vector3(anim.x + 1.45, sy + 1.42, anim.z + 2.45);
+        }
+
+        const sy = soilSurfaceHeightAt(anim.x, anim.z);
+        const t = propsRef.current.reducedMotion || anim.skipRequested ? 5.2 : (now - eng.animStartMs) / 1000;
+        const finish = () => {
+          trowel.visible = false;
+          wateringCan.visible = false;
+          soilHollow.visible = false;
+          waterDrops.visible = false;
+          if (eng.animSpecimen) {
+            disposeObjectTree(eng.animSpecimen);
+            scene.remove(eng.animSpecimen);
+            eng.animSpecimen = null;
+          }
+          eng.animActiveId = null;
+          propsRef.current.onPlantAnimationComplete();
+          syncPlants();
+          dirty = true;
+        };
+
+        if (t >= 4.95) {
+          finish();
+        } else {
+          // 1. Trowel opens small planting hollow (0..1.3s)
+          const sp = eng.animSpecimen!;
+          soilHollow.visible = true;
+          soilHollow.position.set(anim.x, sy + 0.005, anim.z);
+          const holeScale = Math.min(1, t / 0.9) * (t > 3.1 ? Math.max(0.05, 1 - (t - 3.1) / 0.8) : 1);
+          soilHollow.scale.set(holeScale, 1, holeScale);
+
+          if (t < 1.35) {
+            trowel.visible = true;
+            const p = t / 1.35;
+            trowel.position.set(anim.x + 0.22 - Math.sin(p * Math.PI) * 0.14, sy + 0.26 - Math.sin(p * Math.PI) * 0.19, anim.z + 0.1);
+            trowel.rotation.set(0.75 + Math.sin(p * Math.PI * 2) * 0.35, -0.5, 0.25);
+            sp.position.set(anim.x, sy + 0.55, anim.z);
+            sp.visible = false;
+            wateringCan.visible = false;
+            waterDrops.visible = false;
+          } else if (t < 2.65) {
+            // 2. Flower lowers gently with root ball into prepared hollow
+            trowel.visible = false;
+            sp.visible = true;
+            const p = THREE.MathUtils.smoothstep((t - 1.35) / 1.15, 0, 1);
+            sp.position.set(anim.x, sy + (1 - p) * 0.42 - 0.01, anim.z);
+            const rb = sp.getObjectByName('root-ball');
+            if (rb) rb.visible = true;
+            wateringCan.visible = false;
+            waterDrops.visible = false;
+          } else if (t < 3.45) {
+            // 3. Soil settles back cleanly around stem base
+            sp.position.set(anim.x, sy - 0.01, anim.z);
+            const rb = sp.getObjectByName('root-ball');
+            if (rb) rb.visible = false;
+            trowel.visible = true;
+            const p = (t - 2.65) / 0.8;
+            trowel.position.set(anim.x + 0.18, sy + 0.14 + Math.sin(p * Math.PI) * 0.08, anim.z + 0.14);
+            trowel.rotation.set(1.15, -0.9 + p * 0.7, 0.2);
+          } else {
+            // 4. Watering can tips gentle stream of water droplets
+            trowel.visible = false;
+            sp.position.set(anim.x, sy - 0.01, anim.z);
+            wateringCan.visible = true;
+            const p = Math.min(1, (t - 3.45) / 1.2);
+            const tilt = Math.sin(p * Math.PI) * 0.58;
+            wateringCan.position.set(anim.x + 0.42, sy + 0.36, anim.z + 0.04);
+            wateringCan.rotation.set(0, -Math.PI * 0.5, tilt);
+            waterDrops.visible = p > 0.1 && p < 0.9;
+            if (waterDrops.visible) {
+              for (let i = 0; i < 18; i += 1) {
+                const dtPhase = ((elapsed * 3.2 + i * 0.17) % 1);
+                dropDummy.position.set(
+                  anim.x + 0.14 - dtPhase * 0.16 + Math.sin(i * 4.1) * 0.03,
+                  sy + 0.36 - dtPhase * 0.34,
+                  anim.z + Math.cos(i * 3.7) * 0.05,
+                );
+                dropDummy.scale.setScalar(1 - dtPhase * 0.45);
+                dropDummy.updateMatrix();
+                waterDrops.setMatrixAt(i, dropDummy.matrix);
+              }
+              waterDrops.instanceMatrix.needsUpdate = true;
+            }
+          }
+          dirty = true;
+        }
+      }
+
+      if (dirty) {
+        renderer.render(scene, camera);
+        dirty = false;
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
+      controls.removeEventListener('change', onControlChange);
+      controls.dispose();
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
+      renderer.domElement.removeEventListener('pointercancel', finishDrag);
+      renderer.domElement.removeEventListener('wheel', onWheelWalk);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+
+      envTex.dispose();
+      pmrem.dispose();
+      leafClusterTex.dispose();
+      textures.dispose();
+      disposeObjectTree(scene);
+      renderer.dispose();
+      engineRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Keep live plants synced
+  useEffect(() => {
+    engineRef.current?.syncPlants();
+  }, [plants, plantingAnimation]);
+
+  // Toggle placement preview & smoothly glide camera to preferred approached bed
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    eng.previewGroup.visible = placementMode && !plantingAnimation;
+    if (!placementMode) {
+      eng.hoverRing.visible = false;
+      return;
+    }
+    eng.rebuildPreviewSpecimen();
+    const spot = findSuggestedPlantingSpot(placementSpecies, plants, preferredBedId);
+    eng.updatePreviewPos(spot.x, spot.z, false);
+
+    // Frame the chosen/approached flower bed comfortably
+    const bed =
+      (preferredBedId && GARDEN_BEDS.find((b) => b.id === preferredBedId)) ||
+      GARDEN_BEDS.find((b) => Math.hypot(b.centerX - spot.x, b.centerZ - spot.z) < Math.max(b.radiusX, b.radiusZ) + 2) ||
+      GARDEN_BEDS[2];
+    const vantage = getBedApproachCamera(bed, eng.playerPos.x, eng.playerPos.z);
+    eng.camGoalPos = new THREE.Vector3(vantage.pos.x, vantage.pos.y, vantage.pos.z);
+    eng.camGoalTarget = new THREE.Vector3(vantage.target.x, vantage.target.y, vantage.target.z);
+    eng.requestRender();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placementMode, preferredBedId]);
+
+  // Rebuild ghost specimen if user changes flower species/variety during placement
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!eng || !placementMode) return;
+    eng.rebuildPreviewSpecimen();
+    eng.updatePreviewPos(eng.lastPreviewCoords.x, eng.lastPreviewCoords.z, eng.isPinned);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placementSpecies, placementVarietyId, placementColorHex]);
+
+  // Selection ring tracking
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    if (!selectedPlantId) {
+      eng.selectionRing.visible = false;
+      eng.requestRender();
+      return;
+    }
+    const found = eng.plantGroups.get(selectedPlantId);
+    if (found) {
+      const wy = soilSurfaceHeightAt(found.wx, found.wz);
+      eng.selectionRing.position.set(found.wx, wy + 0.03, found.wz);
+      eng.selectionRing.visible = true;
+      eng.requestRender();
+    }
+  }, [selectedPlantId]);
+
+  // Handle "Find open spot" helper
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!eng || !findOpenSpotSignal || !placementMode) return;
+    const spot = findSuggestedPlantingSpot(placementSpecies, plants, preferredBedId);
+    eng.updatePreviewPos(spot.x, spot.z, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [findOpenSpotSignal]);
+
+  // Handle Zoom In / Out buttons cleanly
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!eng || !zoomSignal || !zoomSignal.seq) return;
+    if (viewMode === 'overview' || placementMode) {
+      const offset = eng.camera.position.clone().sub(eng.controls.target);
+      const factor = zoomSignal.dir > 0 ? 0.78 : 1.28;
+      const newLen = THREE.MathUtils.clamp(offset.length() * factor, 3.2, 92);
+      offset.setLength(newLen);
+      eng.camGoalPos = eng.controls.target.clone().add(offset);
+      eng.camGoalTarget = eng.controls.target.clone();
+    } else if (walkPerspective === 'third') {
+      eng.thirdPersonDist = THREE.MathUtils.clamp(
+        eng.thirdPersonDist + (zoomSignal.dir > 0 ? -0.9 : 0.9),
+        2.4,
+        8.0,
+      );
+    } else {
+      eng.camera.fov = THREE.MathUtils.clamp(eng.camera.fov + (zoomSignal.dir > 0 ? -5 : 5), 34, 58);
+      eng.camera.updateProjectionMatrix();
+    }
+    eng.requestRender();
+  }, [zoomSignal, viewMode, placementMode, walkPerspective]);
+
+  // Jump smoothly to any of the 7 connected park zones
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!eng || !focusZoneSignal.seq) return;
+    const zDef = PARK_ZONES.find((z) => z.id === focusZoneSignal.zone) || PARK_ZONES[0];
+    if (focusZoneSignal.zone === 'outer_loop' || viewMode === 'overview') {
+      eng.camGoalPos = new THREE.Vector3(zDef.overviewPos.x, zDef.overviewPos.y, zDef.overviewPos.z);
+      eng.camGoalTarget = new THREE.Vector3(
+        zDef.overviewTarget.x,
+        zDef.overviewTarget.y,
+        zDef.overviewTarget.z,
+      );
+    } else {
+      eng.teleportPlayerTo(zDef.spawn.x, zDef.spawn.z, zDef.yaw);
+    }
+    eng.requestRender();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusZoneSignal]);
+
+  // Transition cleanly when toggling between Walk and Overview view modes
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    if (viewMode === 'overview') {
+      const ov = PARK_ZONES.find((z) => z.id === 'outer_loop')!;
+      eng.camGoalPos = new THREE.Vector3(ov.overviewPos.x, ov.overviewPos.y, ov.overviewPos.z);
+      eng.camGoalTarget = new THREE.Vector3(ov.overviewTarget.x, ov.overviewTarget.y, ov.overviewTarget.z);
+    } else {
+      eng.camGoalPos = null;
+      eng.camGoalTarget = null;
+    }
+    eng.requestRender();
+  }, [viewMode]);
+
+  // Approach a specific flower bed smoothly (triggered when user clicks "Plant here" prompt near a bed)
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!eng || !approachBedSignal?.seq) return;
+    const bed = GARDEN_BEDS.find((b) => b.id === approachBedSignal.bedId);
+    if (!bed) return;
+    const vantage = getBedApproachCamera(bed, eng.playerPos.x, eng.playerPos.z);
+    eng.camGoalPos = new THREE.Vector3(vantage.pos.x, vantage.pos.y, vantage.pos.z);
+    eng.camGoalTarget = new THREE.Vector3(vantage.target.x, vantage.target.y, vantage.target.z);
+    eng.requestRender();
+  }, [approachBedSignal]);
+
+  // Reset camera back to Main Entrance facing the Apshan Thapa Magar Memorial Park sign
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!eng || !resetCameraSignal) return;
+    const entry = PARK_ZONES[0];
+    if (viewMode === 'overview') {
+      const ov = PARK_ZONES.find((z) => z.id === 'outer_loop')!;
+      eng.camGoalPos = new THREE.Vector3(ov.overviewPos.x, ov.overviewPos.y, ov.overviewPos.z);
+      eng.camGoalTarget = new THREE.Vector3(ov.overviewTarget.x, ov.overviewTarget.y, ov.overviewTarget.z);
+    } else {
+      eng.teleportPlayerTo(entry.spawn.x, entry.spawn.z, entry.yaw);
+    }
+    eng.requestRender();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetCameraSignal]);
+
+  return (
+    <div
+      ref={mountRef}
+      className="w-full h-full touch-none select-none cursor-grab active:cursor-grabbing"
+      aria-label="Interactive 3D Apshan Thapa Magar Memorial Park"
+    />
+  );
+}

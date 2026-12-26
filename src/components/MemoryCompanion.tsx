@@ -50,7 +50,7 @@ function renderInlineBold(text: string): React.ReactNode[] {
 function FormattedReply({ text, streaming }: { text: string; streaming?: boolean }) {
   const blocks = text.split(/\n{2,}/).filter((b) => b.trim());
   const renderCursor = (show: boolean) =>
-    show ? (
+    streaming && show ? (
       <span className="inline-block w-1.5 h-3.5 ml-1 bg-[#9A846E] align-middle animate-pulse" />
     ) : null;
 
@@ -313,10 +313,11 @@ export function MemoryCompanion({
                 ...m,
                 text: '',
                 sources: undefined,
+                relatedMemories: undefined,
                 error: false,
                 stopped: false,
                 streaming: true,
-                statusLabel: 'Searching the archive...',
+                statusLabel: 'Searching the memory archive...',
                 retryPrompt: clean,
               }
             : m,
@@ -336,7 +337,7 @@ export function MemoryCompanion({
         text: '',
         createdAt: new Date(now).toISOString(),
         streaming: true,
-        statusLabel: 'Searching the archive...',
+        statusLabel: 'Searching the memory archive...',
         retryPrompt: clean,
       };
       setMessages((prev) => [...prev, userMsg, placeholderMsg]);
@@ -359,14 +360,12 @@ export function MemoryCompanion({
           },
         },
         {
-          onStatus: ({ label }) => {
+          onStatus: () => {
+            // Keep loading indicator uniform and hide internal routing/search activity
             setMessages((prev) =>
-              prev.map((m) => (m.id === assistantId ? { ...m, statusLabel: label } : m)),
-            );
-          },
-          onSources: ({ sources }) => {
-            setMessages((prev) =>
-              prev.map((m) => (m.id === assistantId ? { ...m, sources } : m)),
+              prev.map((m) =>
+                m.id === assistantId ? { ...m, statusLabel: 'Searching the memory archive...' } : m,
+              ),
             );
           },
           onDelta: (delta) => {
@@ -379,14 +378,18 @@ export function MemoryCompanion({
               ),
             );
           },
-          onDone: ({ sources }) => {
+          onDone: ({ reply, sources, relatedMemories }) => {
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId
                   ? {
                       ...m,
-                      text: accumulated || 'I could not find matching details in the approved archive.',
+                      text:
+                        (reply && reply.trim()) ||
+                        accumulated ||
+                        'I could not find enough recorded evidence in the archive to answer that.',
                       sources,
+                      relatedMemories,
                       streaming: false,
                       statusLabel: undefined,
                     }
@@ -508,7 +511,7 @@ export function MemoryCompanion({
                 </h2>
               </div>
               <p className="text-[8.5px] sm:text-[11px] text-[#77736C] mt-0.5 sm:mt-1 truncate">
-                Answers drawn strictly from saved records in this archive.
+                Answers grounded in saved archive records.
               </p>
             </div>
             <div className="flex items-center gap-0.5 shrink-0">
@@ -636,7 +639,7 @@ export function MemoryCompanion({
                           </>
                         ) : msg.streaming ? (
                           <p className="text-xs text-[#77736C] italic">
-                            {msg.statusLabel || 'Searching the archive...'}
+                            Searching the memory archive...
                           </p>
                         ) : msg.stopped ? (
                           <div className="flex items-center gap-3 text-xs text-[#77736C]">
@@ -671,11 +674,11 @@ export function MemoryCompanion({
                       )}
                     </div>
 
-                    {/* Supporting Memory Citation Cards */}
-                    {msg.role === 'assistant' && msg.sources && msg.sources.length > 0 && (
-                      <div className="w-full space-y-2 pt-1">
+                    {/* Primary Supporting Archive Citations (shown ONLY after response completes) */}
+                    {msg.role === 'assistant' && !msg.streaming && msg.sources && msg.sources.length > 0 && (
+                      <div className="w-full space-y-1.5 pt-1">
                         <div className="text-[10.5px] uppercase tracking-[0.12em] text-[#77736C]">
-                          Supporting memories ({msg.sources.length})
+                          Sources
                         </div>
                         <div
                           className={`grid gap-2 ${
@@ -695,7 +698,7 @@ export function MemoryCompanion({
                                   className="flex items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer"
                                 >
                                   {src.thumbnailUrl ? (
-                                    <div className="w-12 h-12 shrink-0 overflow-hidden bg-[#ECE7DD]">
+                                    <div className="w-11 h-11 shrink-0 overflow-hidden bg-[#ECE7DD]">
                                       <ArchiveImage
                                         src={src.thumbnailUrl}
                                         alt={src.title}
@@ -703,28 +706,19 @@ export function MemoryCompanion({
                                         className="w-full h-full object-cover object-top"
                                       />
                                     </div>
-                                  ) : (
-                                    <div className="w-12 h-12 shrink-0 bg-[#EFECE5] border border-[#E4E0D8] flex items-center justify-center text-[10px] text-[#77736C] px-1 text-center leading-tight">
-                                      {src.category.slice(0, 5)}
-                                    </div>
-                                  )}
+                                  ) : null}
                                   <div className="min-w-0 flex-1">
                                     <div className="text-[10px] text-[#788574] truncate">
-                                      {src.typeLabel}
+                                      {src.evidenceLabel || src.typeLabel}
                                       {src.dateLabel ? ` · ${src.dateLabel}` : ''}
                                     </div>
-                                    <div className="font-serif text-[10px] sm:text-[15px] text-[#252525] leading-tight truncate">
+                                    <div className="font-serif text-[11px] sm:text-[14.5px] text-[#252525] leading-tight truncate">
                                       {src.title}
                                     </div>
                                     {src.snippet && (
                                       <p className="text-[11px] text-[#77736C] truncate mt-0.5">
                                         {src.snippet}
                                       </p>
-                                    )}
-                                    {src.matchReason && (
-                                      <div className="text-[10px] text-[#8B7460] truncate mt-0.5">
-                                        {src.matchReason}
-                                      </div>
                                     )}
                                   </div>
                                 </button>
@@ -745,6 +739,53 @@ export function MemoryCompanion({
                         </div>
                       </div>
                     )}
+
+                    {/* Strictly Separated Related Memories (0–3 genuinely connected records; omitted if empty) */}
+                    {msg.role === 'assistant' &&
+                      !msg.streaming &&
+                      msg.relatedMemories &&
+                      msg.relatedMemories.length > 0 && (
+                        <div className="w-full space-y-1.5 pt-2 border-t border-[#E6E0D6]">
+                          <div className="text-[10.5px] uppercase tracking-[0.12em] text-[#77736C]">
+                            Related Memories
+                          </div>
+                          <div
+                            className={`grid gap-2 ${
+                              fullScreen ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
+                            }`}
+                          >
+                            {msg.relatedMemories.map((src) => (
+                              <button
+                                key={src.key}
+                                type="button"
+                                onClick={() => handleOpenSource(src)}
+                                className="flex items-start gap-2.5 p-2.5 bg-[#FAF8F4] border border-[#E4E0D8] hover:border-[#9A846E] text-left transition-colors cursor-pointer"
+                              >
+                                {src.thumbnailUrl ? (
+                                  <div className="w-10 h-10 shrink-0 overflow-hidden bg-[#ECE7DD]">
+                                    <ArchiveImage
+                                      src={src.thumbnailUrl}
+                                      alt={src.title}
+                                      loading="lazy"
+                                      className="w-full h-full object-cover object-top"
+                                    />
+                                  </div>
+                                ) : null}
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-serif text-[11px] sm:text-[14px] text-[#252525] leading-tight truncate">
+                                    {src.title}
+                                  </div>
+                                  {src.snippet && (
+                                    <p className="text-[11px] text-[#6A655D] line-clamp-2 mt-0.5 leading-snug">
+                                      {src.snippet}
+                                    </p>
+                                  )}
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                   </div>
                 ))
               )}

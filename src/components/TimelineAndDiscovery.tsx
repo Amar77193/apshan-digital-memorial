@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Search, Shuffle } from 'lucide-react';
 import type { MemorialArchiveData, SectionId } from '../types/memorial';
+import { parseMemoryEntry } from '../lib/personalMemoryMeta';
 
 interface UnifiedArchiveEntry {
   id: string;
@@ -219,19 +220,26 @@ function buildUnifiedIndex(data: MemorialArchiveData): UnifiedArchiveEntry[] {
   });
 
   data.memories.forEach((mem) => {
+    const parsed = parseMemoryEntry(mem);
     const { year, month } = extractYearMonth(mem.dateLabel);
+    const people = Array.from(
+      new Set([
+        ...(mem.isAnonymous ? [] : [mem.contributorName].filter(Boolean)),
+        ...(parsed.meta?.relatedPeople || []),
+      ]),
+    );
     entries.push({
       id: `mem-${mem.id}`,
       category: 'memory',
       categoryLabel: 'Shared Memory',
       targetSection: 'memories',
       title: mem.title,
-      snippet: mem.body,
+      snippet: parsed.cleanBody,
       dateLabel: mem.dateLabel,
       year,
       month,
       platform: mem.format,
-      people: mem.isAnonymous ? [] : [mem.contributorName].filter(Boolean),
+      people,
       chapter: mem.category || 'memories',
     });
   });

@@ -170,6 +170,12 @@ function formatSectorCoord(cx: number, cy: number): string {
   return `Sector ${sx} · ${sy}`;
 }
 
+export function formatWorldSector(worldX: number, worldY: number): string {
+  const cx = Math.floor(worldX / CHUNK_SIZE);
+  const cy = Math.floor(worldY / CHUNK_SIZE);
+  return formatSectorCoord(cx, cy);
+}
+
 export function formatStarDescriptor(
   star: CelestialStar,
   revealApshanIdentity = false,
@@ -180,9 +186,7 @@ export function formatStarDescriptor(
   if (star.constellationId === APSHAN_CONSTELLATION_ID && revealApshanIdentity) {
     return `The Apshan Constellation · ${star.magnitudeLabel}`;
   }
-  const cx = Math.floor(star.x / CHUNK_SIZE);
-  const cy = Math.floor(star.y / CHUNK_SIZE);
-  return `${formatSectorCoord(cx, cy)} · ${star.magnitudeLabel}`;
+  return `${formatWorldSector(star.x, star.y)} · ${star.magnitudeLabel}`;
 }
 
 function computeConstellationBounds(stars: CelestialStar[]) {

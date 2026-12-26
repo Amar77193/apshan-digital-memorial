@@ -6,6 +6,7 @@ import { MediaInput } from './MediaInput';
 import { VideoPlayer } from './VideoEmbed';
 import { MEMORY_PROMPTS } from '../lib/defaults';
 import { formatContributor, formatTimestamp, submitMemoryEntry } from '../lib/memorialService';
+import { getVerificationStatusLabel, parseMemoryEntry } from '../lib/personalMemoryMeta';
 import type { MemoryEntry, MemoryFormat, MemoryPromptKey } from '../types/memorial';
 
 interface MemoryCollectionSectionProps {
@@ -412,25 +413,77 @@ export function MemoryCollectionSection({
                   </div>
                 )}
 
-                <div className="space-y-2">
-                  <div className="text-xs text-[#6E5B4A] tabular-nums">
-                    {mem.category} · {mem.dateLabel || formatTimestamp(mem.createdAt)}
-                  </div>
-                  <h3 className="font-serif text-2xl text-[#232323] leading-snug">
-                    {mem.title}
-                  </h3>
-                  <p
-                    className={`text-sm text-[#403C36] leading-relaxed whitespace-pre-line ${
-                      mem.format === 'note' ? 'font-serif italic text-[17px]' : ''
-                    }`}
-                  >
-                    {mem.body}
-                  </p>
-                </div>
+                {(() => {
+                  const parsed = parseMemoryEntry(mem);
+                  const meta = parsed.meta;
+                  const relatedPeople = meta?.relatedPeople || [];
+                  const tags = meta?.tags || [];
+                  const mediaSuitability = meta?.mediaSuitability || [];
+                  return (
+                    <>
+                      <div className="space-y-2">
+                        <div className="text-xs text-[#6E5B4A] tabular-nums">
+                          {mem.category} · {mem.dateLabel || formatTimestamp(mem.createdAt)}
+                          {meta?.memoryType ? ` · ${meta.memoryType}` : ''}
+                        </div>
+                        <h3 className="font-serif text-2xl text-[#232323] leading-snug">
+                          {mem.title}
+                        </h3>
+                        {meta?.subtitle && (
+                          <p className="font-serif italic text-sm text-[#6E5B4A] -mt-1">
+                            {meta.subtitle}
+                          </p>
+                        )}
+                        <p
+                          className={`text-sm text-[#403C36] leading-relaxed whitespace-pre-line ${
+                            mem.format === 'note' ? 'font-serif italic text-[17px]' : ''
+                          }`}
+                        >
+                          {parsed.cleanBody}
+                        </p>
+                        {meta && (meta.location || relatedPeople.length > 0 || tags.length > 0) && (
+                          <div className="pt-2 space-y-1 text-[11.5px] text-[#5E584F]">
+                            {meta.location && (
+                              <div>
+                                <span className="text-[#786D5F]">Location:</span> {meta.location}
+                              </div>
+                            )}
+                            {relatedPeople.length > 0 && (
+                              <div>
+                                <span className="text-[#786D5F]">Related people:</span>{' '}
+                                {relatedPeople.join(', ')}
+                              </div>
+                            )}
+                            {tags.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 pt-1">
+                                {tags.map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className="px-1.5 py-0.5 bg-[#EFEAE0] text-[#5E584F] text-[10.5px]"
+                                  >
+                                    {tag}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
 
-                <div className="pt-3 border-t border-[#E6DFD3] text-xs text-[#685545]">
-                  {formatContributor(mem.contributorName, mem.isAnonymous)}
-                </div>
+                      <div className="pt-3 border-t border-[#E6DFD3] flex flex-wrap items-center justify-between gap-2 text-xs text-[#685545]">
+                        <span>{formatContributor(mem.contributorName, mem.isAnonymous)}</span>
+                        {meta && (
+                          <span className="text-[11px] text-[#786D5F]">
+                            {getVerificationStatusLabel(meta.verificationStatus)}
+                            {!mem.mediaUrl && mediaSuitability.length > 0
+                              ? ' · Suitable for future photos'
+                              : ''}
+                          </span>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()}
               </article>
             ))}
           </div>

@@ -487,11 +487,11 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
               </div>
 
               <div className="space-y-3.5 sm:space-y-4">
-                <h1 className="font-serif text-[19px] sm:text-[clamp(2.5rem,5.2vw,4.75rem)] leading-[1.02] tracking-[-0.025em] text-[#232323] text-balance">
-                  A LIFE, PRESERVED
+                <h1 className="font-serif text-[18px] sm:text-[clamp(1.85rem,3.05vw,2.7rem)] leading-[1.08] tracking-[-0.025em] text-[#232323] text-balance">
+                  AN ATTEMPT TO GIVE MEMORIES A PLACE TO REMAIN
                 </h1>
-                <p className="font-serif italic text-[10.5px] sm:text-xl md:text-[26px] text-[#685545] leading-[1.32] max-w-[34ch] mx-auto lg:mx-0">
-                  A digital space dedicated to remembering Apshan Thapa Magar.
+                <p className="font-serif italic text-[11px] sm:text-lg md:text-[22px] text-[#685545] leading-[1.32] max-w-[38ch] mx-auto lg:mx-0">
+                  A space to preserve the moments, experiences and connections that remain part of a life.
                 </p>
               </div>
 

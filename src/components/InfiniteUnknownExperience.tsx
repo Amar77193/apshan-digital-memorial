@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Compass,
   Crosshair,
+  HelpCircle,
   Maximize2,
   Map as MapIcon,
   Minus,
@@ -29,6 +30,7 @@ import {
   findNearestInteractiveStar,
   findNearestProminentStar,
   formatStarDescriptor,
+  formatWorldSector,
   getDetailLevelInfo,
   getLastPointStar,
   getVisibleChunks,
@@ -98,6 +100,10 @@ interface ZoomAnchor {
 const MIN_ZOOM = 0.028;
 const MAX_ZOOM = 9.5;
 const DEFAULT_EXPLORE_ZOOM = 1.62; // Level 4 Stellar Neighborhood around The Last Point
+const APSHAN_SECTOR_LABEL = formatWorldSector(
+  APSHAN_CONSTELLATION.centerX,
+  APSHAN_CONSTELLATION.centerY,
+);
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -252,7 +258,11 @@ export function InfiniteUnknownExperience({
   );
   const [isDeepTraceActive, setIsDeepTraceActive] = useState(false);
   const [isApshanInView, setIsApshanInView] = useState(false);
+  const [currentSector, setCurrentSector] = useState(() => formatWorldSector(0, 0));
   const [overviewOpen, setOverviewOpen] = useState(false);
+  const [hintsOpen, setHintsOpen] = useState(false);
+  const [hintStep, setHintStep] = useState<1 | 2 | 3>(1);
+  const [hasDiscoveredApshan, setHasDiscoveredApshan] = useState(false);
   const [historyMeta, setHistoryMeta] = useState({ canBack: false, canForward: false });
 
   const inspectedStarRef = useRef<CelestialStar | null>(null);
@@ -697,6 +707,7 @@ export function InfiniteUnknownExperience({
     setInspectedStar(null);
     setInspectedConstellation(null);
     setOverviewOpen(false);
+    setHintsOpen(false);
 
     if (reducedMotion) {
       onReturnCompleteRef.current();
@@ -895,6 +906,16 @@ export function InfiniteUnknownExperience({
         oCtx.arc(size * 0.5, size * 0.5, mapRadius * rFrac, 0, Math.PI * 2);
         oCtx.stroke();
       }
+
+      // Subtle cardinal compass marks (N / E / S / W) for manual sky orientation
+      oCtx.fillStyle = 'rgba(148, 163, 184, 0.52)';
+      oCtx.font = '500 8px ui-monospace, SFMono-Regular, monospace';
+      oCtx.textAlign = 'center';
+      oCtx.textBaseline = 'middle';
+      oCtx.fillText('N', size * 0.5, 11);
+      oCtx.fillText('S', size * 0.5, size - 11);
+      oCtx.fillText('W', 11, size * 0.5);
+      oCtx.fillText('E', size - 11, size * 0.5);
 
       // Explored region beacons
       for (const pt of pts) {
@@ -1182,6 +1203,11 @@ export function InfiniteUnknownExperience({
         setIsApshanInView((prev) =>
           prev === s.apshanInView ? prev : s.apshanInView,
         );
+        const nextSector = formatWorldSector(s.camX, s.camY);
+        setCurrentSector((prev) => (prev === nextSector ? prev : nextSector));
+        if (hasDiscoveredApshanRef.current) {
+          setHasDiscoveredApshan(true);
+        }
         if (overviewOpenRef.current) {
           renderOverviewMap();
         }
@@ -2416,7 +2442,35 @@ export function InfiniteUnknownExperience({
 
               <button
                 type="button"
-                onClick={() => setOverviewOpen((v) => !v)}
+                onClick={() => {
+                  setHintsOpen((v) => {
+                    const next = !v;
+                    if (next) setOverviewOpen(false);
+                    return next;
+                  });
+                }}
+                aria-expanded={hintsOpen}
+                aria-label="Toggle exploration hints"
+                title="Region hints for finding the hidden constellation"
+                className={`inline-flex items-center gap-1 px-2 sm:px-3 py-1 sm:py-2 min-h-[24px] sm:min-h-[40px] rounded-[4px] border text-[9.5px] sm:text-xs transition-colors cursor-pointer whitespace-nowrap ${
+                  hintsOpen
+                    ? 'border-[#FBEBC2]/50 bg-[#1B2749]/92 text-[#FFF8E7]'
+                    : 'border-[#CBD5E1]/20 bg-[#080E20]/86 text-[#E2E8F0] hover:bg-[#131E3B]/92'
+                }`}
+              >
+                <HelpCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                <span className="hidden sm:inline">Hints</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setOverviewOpen((v) => {
+                    const next = !v;
+                    if (next) setHintsOpen(false);
+                    return next;
+                  });
+                }}
                 aria-expanded={overviewOpen}
                 aria-label="Toggle explored sky overview"
                 title="Toggle explored sky overview"
@@ -2431,6 +2485,85 @@ export function InfiniteUnknownExperience({
               </button>
             </div>
           </div>
+
+          {/* Optional Field Hints Popover (subtle manual exploration clues, no auto-jump) */}
+          {hintsOpen && (
+            <div className="fixed top-[max(2.5rem,calc(env(safe-area-inset-top)+2.15rem))] right-2 sm:top-18 sm:right-6 z-20 w-[238px] sm:w-[272px] p-2.5 sm:p-3.5 rounded-[6px] sm:rounded-[8px] border border-[#CBD5E1]/20 bg-[#070B1A]/94 shadow-xl text-left">
+              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#CBD5E1]/12">
+                <span className="font-mono text-[9px] sm:text-[10px] tracking-[0.14em] uppercase text-[#FBEBC2]/90">
+                  Exploration Hints
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setHintsOpen(false)}
+                  aria-label="Close hints"
+                  className="text-[#94A3B8] hover:text-[#E2E8F0] p-0.5 min-w-[20px] min-h-[20px] flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                </button>
+              </div>
+
+              <div className="mt-2 flex items-center justify-between font-mono text-[8.5px] sm:text-[10px] text-[#94A3B8]">
+                <span>Current</span>
+                <span className="text-[#DCEBFF] tabular-nums">{currentSector}</span>
+              </div>
+
+              {hasDiscoveredApshan ? (
+                <p className="mt-2.5 text-[10.5px] sm:text-xs leading-relaxed text-[#E2E8F0]/90 font-serif italic">
+                  You found the hidden arc inside {APSHAN_SECTOR_LABEL}. Zoom in to Level 2 (375%+) whenever you wish to see its lines again.
+                </p>
+              ) : (
+                <div className="mt-2.5 space-y-2 text-[10px] sm:text-[11.5px] leading-relaxed text-[#DCE4F0]/90">
+                  <div>
+                    <p className="font-mono text-[8px] sm:text-[9px] uppercase tracking-[0.12em] text-[#93C5FD]/85">
+                      1 · Direction
+                    </p>
+                    <p className="mt-0.5">
+                      Drift upward and to the right of The Last Point, toward the northeast sky.
+                    </p>
+                  </div>
+
+                  {hintStep >= 2 && (
+                    <div>
+                      <p className="font-mono text-[8px] sm:text-[9px] uppercase tracking-[0.12em] text-[#93C5FD]/85">
+                        2 · Region
+                      </p>
+                      <p className="mt-0.5">
+                        Search inside <span className="font-mono text-[#FBEBC2]">{APSHAN_SECTOR_LABEL}</span>, just beyond the upper-right edge of the starting view.
+                      </p>
+                    </div>
+                  )}
+
+                  {hintStep >= 3 && (
+                    <div>
+                      <p className="font-mono text-[8px] sm:text-[9px] uppercase tracking-[0.12em] text-[#93C5FD]/85">
+                        3 · Depth
+                      </p>
+                      <p className="mt-0.5">
+                        The pattern stays faint from afar. Once there, zoom in deeply to <span className="font-mono text-[#FBEBC2]">Level 2 (375%+)</span> to trace the lines.
+                      </p>
+                    </div>
+                  )}
+
+                  {hintStep < 3 && (
+                    <button
+                      type="button"
+                      onClick={() => setHintStep((s) => (s === 1 ? 2 : 3))}
+                      className="mt-1 inline-flex items-center px-2 py-1 rounded-[4px] border border-[#CBD5E1]/20 bg-[#0F1936]/90 font-mono text-[8.5px] sm:text-[9.5px] uppercase tracking-[0.08em] text-[#DCEBFF] hover:bg-[#192852] transition-colors cursor-pointer"
+                    >
+                      {hintStep === 1 ? 'Reveal region hint' : 'Reveal depth hint'}
+                    </button>
+                  )}
+
+                  {currentSector === APSHAN_SECTOR_LABEL && !isDeepTraceActive && (
+                    <p className="pt-1.5 border-t border-[#CBD5E1]/12 font-serif italic text-[10px] sm:text-[11px] text-[#FBEBC2]/90">
+                      You are in the right sector — zoom in closer (375%+) to reveal it.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Optional Compact Circular Explored-Region Overview */}
           {overviewOpen && (
@@ -2454,8 +2587,8 @@ export function InfiniteUnknownExperience({
                 title="Click to jump to explored region"
                 className="w-[78px] h-[78px] sm:w-[148px] sm:h-[148px] rounded-full border border-[#CBD5E1]/20 cursor-crosshair"
               />
-              <span className="font-mono text-[8px] sm:text-[10px] text-[#94A3B8]/80">
-                Origin anchored · Tap to pan
+              <span className="font-mono text-[8px] sm:text-[10px] text-[#94A3B8]/80 tabular-nums">
+                {currentSector} · Tap to pan
               </span>
             </div>
           )}

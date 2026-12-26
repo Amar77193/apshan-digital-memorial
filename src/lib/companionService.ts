@@ -118,6 +118,7 @@ export async function sendCompanionMessage(input: {
 }): Promise<{
   reply: string;
   sources: CompanionSource[];
+  relatedMemories: CompanionSource[];
   toolsUsed: string[];
   modelName: string;
 }> {
@@ -130,6 +131,7 @@ export async function sendCompanionMessage(input: {
     | {
         reply?: string;
         sources?: CompanionSource[];
+        relatedMemories?: CompanionSource[];
         toolsUsed?: string[];
         modelName?: string;
         error?: string;
@@ -141,6 +143,7 @@ export async function sendCompanionMessage(input: {
   return {
     reply: data.reply,
     sources: Array.isArray(data.sources) ? data.sources : [],
+    relatedMemories: Array.isArray(data.relatedMemories) ? data.relatedMemories : [],
     toolsUsed: Array.isArray(data.toolsUsed) ? data.toolsUsed : [],
     modelName: data.modelName || 'gemini-helium',
   };
@@ -156,7 +159,9 @@ export interface CompanionStreamCallbacks {
   }) => void;
   onDelta?: (text: string) => void;
   onDone?: (payload: {
+    reply?: string;
     sources: CompanionSource[];
+    relatedMemories: CompanionSource[];
     timing: CompanionTiming;
     modelName: string;
     intent: CompanionQueryIntent;
@@ -218,7 +223,9 @@ function dispatchSseBlock(
     }
   } else if (eventName === 'done') {
     const p = payload as {
+      reply?: string;
       sources?: CompanionSource[];
+      relatedMemories?: CompanionSource[];
       timing?: CompanionTiming;
       modelName?: string;
       intent?: CompanionQueryIntent;
@@ -226,7 +233,9 @@ function dispatchSseBlock(
     };
     if (p.timing) {
       callbacks.onDone?.({
+        reply: typeof p.reply === 'string' ? p.reply : undefined,
         sources: Array.isArray(p.sources) ? p.sources : [],
+        relatedMemories: Array.isArray(p.relatedMemories) ? p.relatedMemories : [],
         timing: p.timing,
         modelName: p.modelName || 'gemini-helium',
         intent: p.intent || 'general',
@@ -269,13 +278,30 @@ export async function streamCompanionMessage(
   if (!res.body) {
     // Fallback for environments without ReadableStream body support
     const fallback = await sendCompanionMessage(input);
-    callbacks.onSources?.({
-      sources: fallback.sources,
-      intent: 'general',
-      modelName: fallback.modelName,
-      retrievalMs: 0,
-    });
     callbacks.onDelta?.(fallback.reply);
+    callbacks.onDone?.({
+      sources: fallback.sources,
+      relatedMemories: fallback.relatedMemories,
+      timing: {
+        timestamp: new Date().toISOString(),
+        intent: 'general',
+        modelName: fallback.modelName,
+        thinkingLevel: 'low',
+        cacheHit: false,
+        sourceCount: fallback.sources.length,
+        classifyMs: 0,
+        dbRetrievalMs: 0,
+        searchMs: 0,
+        contextPrepMs: 0,
+        geminiInitMs: 0,
+        ttftMs: 0,
+        generationMs: 0,
+        totalMs: 0,
+      },
+      modelName: fallback.modelName,
+      intent: 'general',
+      cacheHit: false,
+    });
     return;
   }
 
