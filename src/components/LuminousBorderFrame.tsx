@@ -1,4 +1,4 @@
-import React, { useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 interface LuminousBorderFrameProps {
   /** Dominant event/chapter category hex color blended into the luminous gradient. */
@@ -24,8 +24,9 @@ const VALID_HEX = /^#[0-9a-fA-F]{6}$/;
  * the exact ResizeObserver-measured rounded-rectangle perimeter of any card.
  *
  * - Keeps the card interior 100% opaque and untouched so text remains crisp.
- * - Uses 5 phased layers sharing a single seamless pathLength=1000 loop so there is
- *   zero seam or jump at corners, and zero reset on hover.
+ * - Uses phased layers sharing a single seamless pathLength=1000 loop.
+ * - Pauses automatically when scrolled offscreen and uses a lighter single-pass
+ *   glow on smartphone viewports to preserve battery and frame rate.
  * - Respects prefers-reduced-motion with a static soft gradient border.
  */
 export function LuminousBorderFrame({
@@ -44,11 +45,38 @@ export function LuminousBorderFrame({
 }: LuminousBorderFrameProps) {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
+  const [isVisible, setIsVisible] = useState(true);
+  const [isCompactViewport, setIsCompactViewport] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 768,
+  );
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
 
   const cleanAccent = VALID_HEX.test(accentColor.trim()) ? accentColor.trim() : '#548A83';
   const cleanCore = VALID_HEX.test(contrastColor.trim()) ? contrastColor.trim() : '#FFFFFF';
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const sync = () => setIsCompactViewport(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
+
+  useEffect(() => {
+    const el = frameRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) setIsVisible(entry.isIntersecting);
+      },
+      { rootMargin: '140px 0px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   useLayoutEffect(() => {
     const el = frameRef.current;
@@ -78,9 +106,13 @@ export function LuminousBorderFrame({
   const durationSec = importance === 'major' ? 7.4 : importance === 'minor' ? 6.2 : 6.8;
   const negativeDelaySec = -(((staggerIndex * 1.15) % durationSec)).toFixed(2);
   const paddingClass =
-    importance === 'major' ? 'p-[2.5px]' : importance === 'minor' ? 'p-[1.5px]' : 'p-[2px]';
+    importance === 'major'
+      ? 'p-[1px] sm:p-[2.5px]'
+      : importance === 'minor'
+        ? 'p-[1px] sm:p-[1.5px]'
+        : 'p-[1px] sm:p-[2px]';
 
-  const bleed = 12;
+  const bleed = isCompactViewport ? 4 : 12;
   const hasMeasured = size.width > 8 && size.height > 8;
   const svgW = size.width + bleed * 2;
   const svgH = size.height + bleed * 2;
@@ -88,7 +120,7 @@ export function LuminousBorderFrame({
   const rectY = bleed + 1;
   const rectW = Math.max(size.width - 2, 4);
   const rectH = Math.max(size.height - 2, 4);
-  const rectRx = Math.max(borderRadius - 1, 3);
+  const rectRx = Math.max((isCompactViewport ? Math.round(borderRadius * 0.65) : borderRadius) - 1, 2);
 
   const gradSpectrumId = `life-spectrum-${safeId}`;
   const gradCoreId = `life-core-${safeId}`;
@@ -97,14 +129,18 @@ export function LuminousBorderFrame({
 
   const boosted = isHovered || isTracing;
 
-  // Ambient shadow + hover elevation kept outside the box
-  const ambientBoxShadow = isHovered
-    ? `0 16px 38px -12px rgba(24, 24, 22, 0.34), 0 0 22px -4px ${cleanAccent}66, 0 0 16px -6px rgba(34, 211, 238, 0.45)`
-    : isTracing
-      ? `0 14px 32px -14px rgba(24, 24, 22, 0.28), 0 0 16px -5px ${cleanAccent}52`
-      : importance === 'major'
-        ? `0 10px 26px -14px rgba(24, 24, 22, 0.24), 0 0 12px -6px ${cleanAccent}33`
-        : `0 6px 18px -12px rgba(24, 24, 22, 0.18), 0 0 10px -6px ${cleanAccent}26`;
+  // Ambient shadow + hover elevation kept outside the box (lighter on mobile GPUs)
+  const ambientBoxShadow = isCompactViewport
+    ? isTracing
+      ? `0 6px 16px -8px rgba(24, 24, 22, 0.24), 0 0 8px -4px ${cleanAccent}44`
+      : `0 3px 10px -8px rgba(24, 24, 22, 0.16)`
+    : isHovered
+      ? `0 16px 38px -12px rgba(24, 24, 22, 0.34), 0 0 22px -4px ${cleanAccent}66, 0 0 16px -6px rgba(34, 211, 238, 0.45)`
+      : isTracing
+        ? `0 14px 32px -14px rgba(24, 24, 22, 0.28), 0 0 16px -5px ${cleanAccent}52`
+        : importance === 'major'
+          ? `0 10px 26px -14px rgba(24, 24, 22, 0.24), 0 0 12px -6px ${cleanAccent}33`
+          : `0 6px 18px -12px rgba(24, 24, 22, 0.18), 0 0 10px -6px ${cleanAccent}26`;
 
   const staticBorderGradient = `linear-gradient(135deg, ${cleanAccent}, #22D3EE 22%, #2DD4BF 38%, #60A5FA 54%, #8B5CF6 70%, #E879F9 86%, #F59E0B)`;
 
@@ -113,9 +149,9 @@ export function LuminousBorderFrame({
       ref={frameRef}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      className={`relative ${paddingClass} transition-[transform,box-shadow,filter] duration-300 ease-out ${
-        isHovered ? '-translate-y-0.5' : ''
-      } ${className}`}
+      className={`relative ${paddingClass} transition-[transform,box-shadow] duration-300 ease-out ${
+        isHovered && !isCompactViewport ? '-translate-y-0.5' : ''
+      } ${!isVisible ? 'luminous-paused' : ''} ${className}`}
       style={
         {
           borderRadius: `${borderRadius}px`,
@@ -128,12 +164,12 @@ export function LuminousBorderFrame({
         } as React.CSSProperties
       }
     >
-      {/* OUTER GLOW & SECONDARY TRAIL SVG (sits strictly behind opaque card interior) */}
-      {!reducedMotion && hasMeasured && (
+      {/* OUTER GLOW & SECONDARY TRAIL SVG (desktop/tablet only; skipped on narrow mobile to avoid costly feGaussianBlur overdraw) */}
+      {!reducedMotion && hasMeasured && !isCompactViewport && (
         <svg
           aria-hidden="true"
           viewBox={`0 0 ${svgW} ${svgH}`}
-          className="pointer-events-none absolute -inset-[12px] w-[calc(100%+24px)] h-[calc(100%+24px)] z-0 overflow-visible transition-all duration-300"
+          className="pointer-events-none absolute -inset-[12px] w-[calc(100%+24px)] h-[calc(100%+24px)] z-0 overflow-visible transition-opacity duration-300"
           style={{
             filter: isHovered
               ? 'saturate(1.38) brightness(1.18)'
@@ -216,20 +252,26 @@ export function LuminousBorderFrame({
       )}
 
       {/* OPAQUE INNER CARD CONTENT (protected from glow/gradients so text is always crisp) */}
-      <div className="relative z-10 w-full">{children}</div>
+      <div className="relative z-10 w-full min-w-0">{children}</div>
 
       {/* CRISP PERIMETER TRACK & HIGH-LUMINANCE CENTRAL LIGHT STREAK (rides directly on border path) */}
       {!reducedMotion && hasMeasured && (
         <svg
           aria-hidden="true"
           viewBox={`0 0 ${svgW} ${svgH}`}
-          className="pointer-events-none absolute -inset-[12px] w-[calc(100%+24px)] h-[calc(100%+24px)] z-20 overflow-visible transition-all duration-300"
+          className={`pointer-events-none absolute z-20 overflow-visible ${
+            isCompactViewport
+              ? '-inset-[4px] w-[calc(100%+8px)] h-[calc(100%+8px)]'
+              : '-inset-[12px] w-[calc(100%+24px)] h-[calc(100%+24px)] transition-all duration-300'
+          }`}
           style={{
-            filter: isHovered
-              ? 'saturate(1.35) brightness(1.16)'
-              : isTracing
-                ? 'saturate(1.18) brightness(1.06)'
-                : 'none',
+            filter: !isCompactViewport
+              ? isHovered
+                ? 'saturate(1.35) brightness(1.16)'
+                : isTracing
+                  ? 'saturate(1.18) brightness(1.06)'
+                  : 'none'
+              : 'none',
           }}
         >
           <defs>

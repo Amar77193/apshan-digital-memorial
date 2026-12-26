@@ -79,49 +79,49 @@ export function LegacySection({ initiatives }: LegacySectionProps) {
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-12 border-b border-[#D8D1C6]">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-12 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-4 sm:gap-6 text-center lg:text-left">
+          <div className="space-y-2 sm:space-y-3 max-w-2xl mx-auto lg:mx-0">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
               Section 06 · Community action
             </p>
-            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
+            <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
               The Legacy Project
             </h1>
-            <p className="font-serif italic text-xl text-[#685545]">
-              Let a good memory become a good action.
+            <p className="font-serif italic text-[1rem] sm:text-xl text-[#685545]">
+              Practical efforts organized by friends and community in his name.
             </p>
           </div>
           <button
             type="button"
             onClick={() => openModal('general', 'New Legacy Suggestion', 'suggestion')}
-            className="px-6 py-3 bg-[#232323] text-[#F5F1E9] text-sm font-medium hover:bg-[#3A3834] self-start lg:self-auto whitespace-nowrap cursor-pointer"
+            className="px-5 min-h-[26px] sm:min-h-[44px] py-2.5 sm:px-6 sm:py-3 bg-[#232323] text-[#F5F1E9] text-sm font-medium hover:bg-[#3A3834] self-center lg:self-auto whitespace-nowrap cursor-pointer"
           >
             Suggest an initiative
           </button>
         </div>
-        <p className="text-xs text-[#6B645A] mt-6">
+        <p className="text-[11px] sm:text-xs text-[#6B645A] mt-4 sm:mt-6 text-center lg:text-left">
           This platform coordinates volunteers and community suggestions only. No online payment or donation collection is enabled.
         </p>
       </section>
 
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-14">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-7 sm:py-14">
         {initiatives.length === 0 ? (
-          <div className="border border-[#D8D1C6] bg-[#FAF7F2] p-10 md:p-14 text-center space-y-4">
-            <h2 className="font-serif text-3xl">Initiatives are awaiting curation</h2>
-            <p className="text-sm text-[#5E584F] max-w-xl mx-auto leading-relaxed">
-              Administrators can publish tree plantings, book drives, educational support, local sports activities, or community service efforts here. Visitors can already submit suggestions privately.
+          <div className="border border-[#D8D1C6] bg-[#FAF7F2] p-5 sm:p-10 md:p-14 text-center space-y-3 sm:space-y-4">
+            <h2 className="font-serif text-[12px] sm:text-3xl">No active initiatives listed yet</h2>
+            <p className="text-[9.5px] sm:text-sm text-[#5E584F] max-w-xl mx-auto leading-relaxed">
+              Plantings, book drives, student support, or neighborhood efforts appear here once confirmed. Visitors can still propose ideas privately.
             </p>
             <button
               type="button"
               onClick={() => openModal('general', 'New Legacy Suggestion', 'suggestion')}
-              className="px-5 py-2.5 border border-[#B8B3AA] text-sm hover:border-[#232323] cursor-pointer"
+              className="px-5 min-h-[26px] sm:min-h-[44px] py-2.5 border border-[#B8B3AA] text-sm hover:border-[#232323] cursor-pointer"
             >
               Submit a community suggestion
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-8">
             {initiatives.map((item) => (
               <article key={item.id} className="border border-[#D8D1C6] bg-[#FAF7F2] flex flex-col">
                 {item.photoUrl && (
@@ -129,13 +129,13 @@ export function LegacySection({ initiatives }: LegacySectionProps) {
                     <ArchiveImage src={item.photoUrl} alt={item.title} className="w-full h-full object-cover" />
                   </div>
                 )}
-                <div className="p-7 space-y-4 flex-1 flex flex-col justify-between">
-                  <div className="space-y-3">
-                    <div className="text-xs text-[#6E5B4A] tabular-nums">
+                <div className="p-4 sm:p-7 space-y-3 sm:space-y-4 flex-1 flex flex-col justify-between text-center sm:text-left">
+                  <div className="space-y-2.5 sm:space-y-3">
+                    <div className="text-[11px] sm:text-xs text-[#6E5B4A] tabular-nums">
                       {item.category} · {item.statusLabel}
                       {item.plannedDate ? ` · ${item.plannedDate}` : ''}
                     </div>
-                    <h2 className="font-serif text-3xl text-[#232323]">{item.title}</h2>
+                    <h2 className="font-serif text-[12px] sm:text-3xl text-[#232323] leading-tight">{item.title}</h2>
                     {item.purpose && (
                       <p className="font-serif italic text-base text-[#685545]">{item.purpose}</p>
                     )}
@@ -166,7 +166,7 @@ export function LegacySection({ initiatives }: LegacySectionProps) {
                     )}
                   </div>
 
-                  <div className="flex flex-wrap gap-2 pt-5">
+                  <div className="flex flex-wrap justify-center sm:justify-start gap-2 pt-5">
                     <button
                       type="button"
                       onClick={() => openModal(item.id, item.title, 'volunteer')}
@@ -212,7 +212,7 @@ export function LegacySection({ initiatives }: LegacySectionProps) {
               onClick={(e) => e.stopPropagation()}
               className="w-full max-w-lg bg-[#F5F1E9] border border-[#D8D1C6] max-h-[92dvh] overflow-y-auto touch-scroll pb-safe"
             >
-              <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-[#D8D1C6] flex items-start justify-between gap-3">
+              <div className="relative px-10 sm:px-6 py-4 sm:py-5 border-b border-[#D8D1C6] flex items-start justify-center sm:justify-between gap-3 text-center sm:text-left">
                 <div className="min-w-0">
                   <p className="text-xs text-[#6E5B4A]">{SUBMISSION_TYPE_LABELS[modalState.type]}</p>
                   <h3 className="font-serif text-xl sm:text-2xl mt-0.5 break-words">{modalState.initiativeTitle}</h3>
@@ -221,7 +221,7 @@ export function LegacySection({ initiatives }: LegacySectionProps) {
                   type="button"
                   onClick={() => setModalState(null)}
                   aria-label="Close legacy form"
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
+                  className="absolute right-3 top-3 sm:static min-w-[26px] sm:min-w-[44px] min-h-[26px] sm:min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>

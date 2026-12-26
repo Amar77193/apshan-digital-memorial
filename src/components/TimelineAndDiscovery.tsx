@@ -312,15 +312,15 @@ export function TimelineSection({
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">Life Timeline</p>
-            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
-              Moments Placed in Order
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-3 sm:gap-6 text-center lg:text-left">
+          <div className="space-y-2 sm:space-y-3 max-w-2xl">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">Dated Archive</p>
+            <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
+              Every Record in Sequence
             </h1>
-            <p className="font-serif italic text-xl text-[#685545]">
-              Every dated approved record across the archive gathers here automatically. Undated items remain clearly labeled rather than guessed.
+            <p className="font-serif italic text-[1rem] sm:text-xl text-[#685545]">
+              Approved photographs, chats, places, and papers with verified dates arrange themselves by year; undated items stay clearly marked.
             </p>
           </div>
           <p className="text-xs text-[#5E584F] tabular-nums">
@@ -328,7 +328,7 @@ export function TimelineSection({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 pt-8">
+        <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-8">
           <select
             aria-label="Filter by year"
             value={yearFilter}
@@ -357,12 +357,12 @@ export function TimelineSection({
         </div>
       </section>
 
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12 space-y-14">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-7 sm:py-12 space-y-8 sm:space-y-14">
         {groupedByYear.length === 0 && undated.length === 0 ? (
-          <div className="border border-[#D8D1C6] bg-[#FAF7F2] p-12 text-center space-y-4">
-            <h2 className="font-serif text-3xl">Timeline populates automatically</h2>
-            <p className="text-sm text-[#5E584F] max-w-xl mx-auto leading-relaxed">
-              As approved photographs, conversations, social posts, documents, places, and memories are added with dates, they will appear chronologically across this timeline.
+          <div className="border border-[#D8D1C6] bg-[#FAF7F2] p-5 sm:p-12 text-center space-y-3 sm:space-y-4">
+            <h2 className="font-serif text-[12px] sm:text-3xl leading-tight">Waiting for dated records</h2>
+            <p className="text-[9.5px] sm:text-sm text-[#5E584F] max-w-xl mx-auto leading-relaxed">
+              Once photographs, conversations, social posts, papers, or places carry confirmed dates, they arrange themselves by year across this sequence.
             </p>
             <button
               type="button"
@@ -376,8 +376,8 @@ export function TimelineSection({
           <>
             {groupedByYear.map(([yr, items]) => (
               <div key={yr} className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-                <div className="md:col-span-2 md:sticky md:top-28">
-                  <div className="font-serif text-5xl text-[#685545] tabular-nums">{yr}</div>
+                <div className="md:col-span-2 md:sticky md:top-28 text-center md:text-left">
+                  <div className="font-serif text-3xl sm:text-5xl text-[#685545] tabular-nums">{yr}</div>
                   <div className="text-xs text-[#6E675E] mt-1 tabular-nums">{items.length} records</div>
                 </div>
                 <div className="md:col-span-10 divide-y divide-[#D8D1C6] border-t border-[#D8D1C6]">
@@ -386,7 +386,7 @@ export function TimelineSection({
                       key={entry.id}
                       type="button"
                       onClick={() => onNavigate(entry.targetSection)}
-                      className="w-full py-5 text-left flex flex-col sm:flex-row sm:items-baseline justify-between gap-4 group cursor-pointer"
+                      className="w-full py-5 text-center sm:text-left flex flex-col sm:flex-row items-center sm:items-baseline justify-between gap-4 group cursor-pointer"
                     >
                       <div className="space-y-1 max-w-2xl">
                         <div className="text-[11px] uppercase tracking-[0.08em] text-[#6E5B4A] tabular-nums">
@@ -408,10 +408,10 @@ export function TimelineSection({
 
             {yearFilter === 'all' && undated.length > 0 && (
               <div className="pt-8 border-t border-[#D8D1C6] space-y-6">
-                <div>
-                  <h2 className="font-serif text-3xl text-[#232323]">Date unknown or approximate</h2>
+                <div className="text-center sm:text-left">
+                  <h2 className="font-serif text-[12px] sm:text-3xl text-[#232323]">Date unknown or approximate</h2>
                   <p className="text-xs text-[#6E675E] mt-1">
-                    Preserved without invented dates until verified.
+                    Kept separate until verified, rather than given a guessed year.
                   </p>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -420,7 +420,7 @@ export function TimelineSection({
                       key={entry.id}
                       type="button"
                       onClick={() => onNavigate(entry.targetSection)}
-                      className="text-left border border-[#D8D1C6] bg-[#FAF7F2] p-5 space-y-1.5 hover:border-[#617565] transition-colors cursor-pointer"
+                      className="text-center sm:text-left border border-[#D8D1C6] bg-[#FAF7F2] p-5 space-y-1.5 hover:border-[#617565] transition-colors cursor-pointer"
                     >
                       <div className="text-[11px] uppercase tracking-[0.08em] text-[#6E5B4A]">
                         {entry.categoryLabel} · Date unknown
@@ -517,21 +517,21 @@ export function SearchAndDiscoverySection({
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1320px] mx-auto px-4 sm:px-5 md:px-10 pt-10 sm:pt-12 pb-8 sm:pb-10 border-b border-[#D8D1C6] space-y-6">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 sm:gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
-              Central Search & Discovery
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-10 border-b border-[#D8D1C6] space-y-4 sm:space-y-6">
+        <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-4 sm:gap-6 text-center lg:text-left">
+          <div className="space-y-2 sm:space-y-3 max-w-2xl">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+              Archive Search
             </p>
-            <h1 className="font-serif text-[clamp(2.15rem,7.2vw,3.75rem)] leading-[1.06]">
-              Find Any Trace Across the Archive
+            <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
+              Search Every Saved Trace
             </h1>
           </div>
           <button
             type="button"
             onClick={pickRandom}
             disabled={index.length === 0}
-            className="inline-flex items-center justify-center gap-2 px-5 min-h-[44px] py-2.5 bg-[#617565] text-[#F5F1E9] text-xs font-medium hover:bg-[#445648] disabled:opacity-40 cursor-pointer shrink-0 w-full sm:w-auto self-start lg:self-auto"
+            className="inline-flex items-center justify-center gap-2 px-5 min-h-[26px] sm:min-h-[44px] py-2.5 bg-[#617565] text-[#F5F1E9] text-xs font-medium hover:bg-[#445648] disabled:opacity-40 cursor-pointer shrink-0 w-full max-w-[260px] sm:w-auto sm:max-w-none self-center lg:self-auto"
           >
             <Shuffle className="w-3.5 h-3.5" /> Discover another memory
           </button>
@@ -597,20 +597,20 @@ export function SearchAndDiscoverySection({
         </div>
       </section>
 
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-10 space-y-8">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-6 sm:py-10 space-y-5 sm:space-y-8">
         {randomItem && (
-          <div className="border border-[#617565] bg-[#EAEFE9] p-6 md:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-2xl">
+          <div className="border border-[#617565] bg-[#EAEFE9] p-4 sm:p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-4 sm:gap-6 text-center md:text-left">
+            <div className="space-y-1.5 sm:space-y-2 max-w-2xl">
               <p className="text-[11px] uppercase tracking-[0.12em] text-[#445648]">
                 Random Memory Discovery · {randomItem.categoryLabel}
                 {randomItem.dateLabel ? ` · ${randomItem.dateLabel}` : ''}
               </p>
-              <h2 className="font-serif text-3xl text-[#232323]">{randomItem.title}</h2>
+              <h2 className="font-serif text-[12px] sm:text-3xl text-[#232323] leading-tight">{randomItem.title}</h2>
               {randomItem.snippet && (
-                <p className="text-sm text-[#3E4B40] leading-relaxed">{randomItem.snippet}</p>
+                <p className="text-[9.5px] sm:text-sm text-[#3E4B40] leading-relaxed">{randomItem.snippet}</p>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <div className="flex flex-wrap items-center justify-center md:justify-end gap-3 shrink-0">
               <button
                 type="button"
                 onClick={() => onNavigate(randomItem.targetSection)}
@@ -629,7 +629,7 @@ export function SearchAndDiscoverySection({
           </div>
         )}
 
-        <div className="flex items-center justify-between text-xs text-[#5E584F] tabular-nums">
+        <div className="flex flex-wrap items-center justify-center sm:justify-between gap-2 text-xs text-[#5E584F] tabular-nums text-center sm:text-left">
           <span>
             Showing {results.length} of {index.length} approved archive records
           </span>
@@ -662,7 +662,7 @@ export function SearchAndDiscoverySection({
                 key={entry.id}
                 type="button"
                 onClick={() => onNavigate(entry.targetSection)}
-                className="w-full p-5 md:p-6 text-left flex items-center justify-between gap-4 hover:bg-[#F1ECE2] transition-colors cursor-pointer"
+                className="w-full p-5 md:p-6 text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-4 hover:bg-[#F1ECE2] transition-colors cursor-pointer"
               >
                 <div className="space-y-1 max-w-3xl">
                   <div className="text-[11px] uppercase tracking-[0.08em] text-[#6E5B4A] tabular-nums">

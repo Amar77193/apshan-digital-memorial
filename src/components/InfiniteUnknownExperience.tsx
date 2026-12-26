@@ -15,16 +15,16 @@ import {
   X,
 } from 'lucide-react';
 import {
-  APSHAN_AMBIENT_PARTICLES,
-  APSHAN_ATMOSPHERE_GLOWS,
   APSHAN_CONSTELLATION,
   APSHAN_CONSTELLATION_ID,
   APSHAN_EDGES,
   APSHAN_STARS,
+  LAST_POINT_STAR,
 } from '../lib/apshanConstellation';
 import {
   type CelestialConstellation,
   type CelestialStar,
+  DEEP_TRACE_ENTER_ZOOM,
   findConstellationById,
   findNearestInteractiveStar,
   findNearestProminentStar,
@@ -32,6 +32,7 @@ import {
   getDetailLevelInfo,
   getLastPointStar,
   getVisibleChunks,
+  isDeepApshanTraceActive,
 } from '../lib/celestialSkyEngine';
 
 interface InfiniteUnknownExperienceProps {
@@ -94,19 +95,9 @@ interface ZoomAnchor {
   screenY: number;
 }
 
-const MIN_ZOOM = 0.045;
-const MAX_ZOOM = 9.0;
-const DEFAULT_EXPLORE_ZOOM = 0.92;
-
-function getApshanOverviewZoom(viewW: number, viewH: number): number {
-  const spanX = APSHAN_CONSTELLATION.bounds.maxX - APSHAN_CONSTELLATION.bounds.minX;
-  const spanY = APSHAN_CONSTELLATION.bounds.maxY - APSHAN_CONSTELLATION.bounds.minY;
-  return clamp(
-    Math.min((viewW * 0.78) / Math.max(1, spanX), (viewH * 0.44) / Math.max(1, spanY)),
-    0.24,
-    1.05,
-  );
-}
+const MIN_ZOOM = 0.028;
+const MAX_ZOOM = 9.5;
+const DEFAULT_EXPLORE_ZOOM = 1.62; // Level 4 Stellar Neighborhood around The Last Point
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -142,6 +133,84 @@ function buildTransitionParticles(): TransitionParticle[] {
   return list;
 }
 
+const haloSpriteCache = new Map<string, HTMLCanvasElement>();
+const nebulaSpriteCache = new Map<string, HTMLCanvasElement>();
+const raySpriteCache = new Map<string, HTMLCanvasElement>();
+
+function getHaloSprite(glowColor: string): HTMLCanvasElement {
+  const hit = haloSpriteCache.get(glowColor);
+  if (hit) return hit;
+  const size = 96;
+  const half = size * 0.5;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const c = canvas.getContext('2d');
+  if (c) {
+    const grad = c.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0, glowColor);
+    grad.addColorStop(0.42, glowColor.replace(/[\d.]+\)$/, '0.20)'));
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = grad;
+    c.fillRect(0, 0, size, size);
+  }
+  haloSpriteCache.set(glowColor, canvas);
+  return canvas;
+}
+
+function getNebulaSprite(colorInner: string, colorOuter: string): HTMLCanvasElement {
+  const key = `${colorInner}|${colorOuter}`;
+  const hit = nebulaSpriteCache.get(key);
+  if (hit) return hit;
+  const size = 160;
+  const half = size * 0.5;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const c = canvas.getContext('2d');
+  if (c) {
+    const grad = c.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0, colorInner);
+    grad.addColorStop(1, colorOuter);
+    c.fillStyle = grad;
+    c.fillRect(0, 0, size, size);
+  }
+  nebulaSpriteCache.set(key, canvas);
+  return canvas;
+}
+
+function getRaySprite(color: string, rayCount: 4 | 6): HTMLCanvasElement {
+  const key = `${color}|${rayCount}`;
+  const hit = raySpriteCache.get(key);
+  if (hit) return hit;
+  const size = 128;
+  const half = size * 0.5;
+  const len = half - 4;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const c = canvas.getContext('2d');
+  if (c) {
+    const angles = rayCount === 6 ? [0, Math.PI / 3, (2 * Math.PI) / 3] : [0, Math.PI / 2];
+    for (const ang of angles) {
+      const dx = Math.cos(ang) * len;
+      const dy = Math.sin(ang) * len;
+      const grad = c.createLinearGradient(half - dx, half - dy, half + dx, half + dy);
+      grad.addColorStop(0, 'rgba(255,255,255,0)');
+      grad.addColorStop(0.5, color);
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      c.strokeStyle = grad;
+      c.lineWidth = ang === 0 || Math.abs(ang - Math.PI / 2) < 0.05 ? 2.2 : 1.7;
+      c.beginPath();
+      c.moveTo(half - dx, half - dy);
+      c.lineTo(half + dx, half + dy);
+      c.stroke();
+    }
+  }
+  raySpriteCache.set(key, canvas);
+  return canvas;
+}
+
 function drawDiffractionRays(
   ctx: CanvasRenderingContext2D,
   sx: number,
@@ -151,24 +220,11 @@ function drawDiffractionRays(
   color: string,
   rayCount: 4 | 6 = 4,
 ) {
-  ctx.save();
+  const sprite = getRaySprite(color, rayCount);
+  const prevAlpha = ctx.globalAlpha;
   ctx.globalAlpha = alpha;
-  const angles = rayCount === 6 ? [0, Math.PI / 3, (2 * Math.PI) / 3] : [0, Math.PI / 2];
-  for (const ang of angles) {
-    const dx = Math.cos(ang) * length;
-    const dy = Math.sin(ang) * length;
-    const grad = ctx.createLinearGradient(sx - dx, sy - dy, sx + dx, sy + dy);
-    grad.addColorStop(0, 'rgba(255,255,255,0)');
-    grad.addColorStop(0.5, color);
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.strokeStyle = grad;
-    ctx.lineWidth = ang === 0 || Math.abs(ang - Math.PI / 2) < 0.05 ? 1.1 : 0.85;
-    ctx.beginPath();
-    ctx.moveTo(sx - dx, sy - dy);
-    ctx.lineTo(sx + dx, sy + dy);
-    ctx.stroke();
-  }
-  ctx.restore();
+  ctx.drawImage(sprite, sx - length, sy - length, length * 2, length * 2);
+  ctx.globalAlpha = prevAlpha;
 }
 
 export function InfiniteUnknownExperience({
@@ -194,12 +250,15 @@ export function InfiniteUnknownExperience({
   const [detailLabel, setDetailLabel] = useState(() =>
     getDetailLevelInfo(DEFAULT_EXPLORE_ZOOM),
   );
+  const [isDeepTraceActive, setIsDeepTraceActive] = useState(false);
+  const [isApshanInView, setIsApshanInView] = useState(false);
   const [overviewOpen, setOverviewOpen] = useState(false);
   const [historyMeta, setHistoryMeta] = useState({ canBack: false, canForward: false });
 
   const inspectedStarRef = useRef<CelestialStar | null>(null);
   const inspectedConstellationRef = useRef<CelestialConstellation | null>(null);
   const overviewOpenRef = useRef(false);
+  const hasDiscoveredApshanRef = useRef(false);
 
   useEffect(() => {
     inspectedStarRef.current = inspectedStar;
@@ -213,18 +272,13 @@ export function InfiniteUnknownExperience({
     overviewOpenRef.current = overviewOpen;
   }, [overviewOpen]);
 
-  // Exploration history & discovered coordinate waypoints
-  const initialExploreZoom =
-    typeof window !== 'undefined'
-      ? getApshanOverviewZoom(window.innerWidth, window.innerHeight)
-      : DEFAULT_EXPLORE_ZOOM;
-
+  // Exploration history & discovered coordinate waypoints (begin unmarked around Last Point)
   const historyRef = useRef<{ stack: HistorySnapshot[]; index: number }>({
     stack: [
       {
-        camX: APSHAN_CONSTELLATION.centerX,
-        camY: APSHAN_CONSTELLATION.centerY,
-        zoom: initialExploreZoom,
+        camX: 0,
+        camY: 0,
+        zoom: DEFAULT_EXPLORE_ZOOM,
         selectedStar: null,
         selectedConstellation: null,
       },
@@ -242,10 +296,10 @@ export function InfiniteUnknownExperience({
     stageStartTime: performance.now(),
     returnStartCamX: 0,
     returnStartCamY: 0,
-    returnStartZoom: initialExploreZoom,
-    camX: reducedMotion ? APSHAN_CONSTELLATION.centerX : 0,
-    camY: reducedMotion ? APSHAN_CONSTELLATION.centerY : 0,
-    zoom: reducedMotion ? initialExploreZoom : 2.15,
+    returnStartZoom: DEFAULT_EXPLORE_ZOOM,
+    camX: 0,
+    camY: 0,
+    zoom: reducedMotion ? DEFAULT_EXPLORE_ZOOM : 2.15,
     targetCamX: null as number | null,
     targetCamY: null as number | null,
     targetZoom: null as number | null,
@@ -268,6 +322,9 @@ export function InfiniteUnknownExperience({
     selectedConstellationId: null as string | null,
     selectedAt: 0,
     focusMode: 'none' as FocusMode,
+    deepTraceActive: false,
+    deepTraceProgress: 0,
+    apshanInView: false,
     ripples: [] as RippleEffect[],
     particles: buildTransitionParticles(),
     shootingStar: null as ShootingStar | null,
@@ -416,12 +473,16 @@ export function InfiniteUnknownExperience({
 
       const viewW = window.innerWidth;
       const viewH = window.innerHeight;
-      const padMargin = Math.min(viewW, viewH) < 640 ? 0.62 : 0.66;
+      const padMargin = Math.min(viewW, viewH) < 640 ? 0.68 : 0.72;
       const spanX = Math.max(80, constellation.bounds.maxX - constellation.bounds.minX);
       const spanY = Math.max(80, constellation.bounds.maxY - constellation.bounds.minY);
       const fitZoomX = (viewW * padMargin) / spanX;
       const fitZoomY = (viewH * padMargin) / spanY;
-      const targetFitZoom = clamp(Math.min(fitZoomX, fitZoomY), MIN_ZOOM, MAX_ZOOM);
+      const rawFitZoom = clamp(Math.min(fitZoomX, fitZoomY), MIN_ZOOM, MAX_ZOOM);
+      const targetFitZoom =
+        constellation.id === APSHAN_CONSTELLATION_ID
+          ? clamp(Math.max(rawFitZoom, DEEP_TRACE_ENTER_ZOOM + 0.2), DEEP_TRACE_ENTER_ZOOM + 0.15, MAX_ZOOM)
+          : rawFitZoom;
 
       const nextSelectedStar =
         inspectedStar && inspectedStar.constellationId === constellation.id
@@ -482,13 +543,19 @@ export function InfiniteUnknownExperience({
     );
     const nearest = findNearestProminentStar(s.camX, s.camY, s.zoom, visible);
     if (nearest) {
-      applyFocusStar(nearest.star, nearest.constellation, true, true);
+      const allowApshanReveal = s.deepTraceActive || s.zoom >= DEEP_TRACE_ENTER_ZOOM;
+      const maskedConstellation =
+        nearest.constellation?.id === APSHAN_CONSTELLATION_ID && !allowApshanReveal
+          ? undefined
+          : nearest.constellation;
+      applyFocusStar(nearest.star, maskedConstellation, true, true);
     }
   }, [applyFocusStar, inspectedConstellation, inspectedStar]);
 
   const handleFocusSelectedConstellationAction = useCallback(() => {
     const s = simRef.current;
     if (s.stage !== 'exploring') return;
+    const allowApshanReveal = s.deepTraceActive || s.zoom >= DEEP_TRACE_ENTER_ZOOM;
 
     if (inspectedConstellation) {
       applyFocusConstellation(inspectedConstellation, true);
@@ -503,7 +570,10 @@ export function InfiniteUnknownExperience({
       s.zoom,
     );
 
-    if (inspectedStar?.constellationId) {
+    if (
+      inspectedStar?.constellationId &&
+      (inspectedStar.constellationId !== APSHAN_CONSTELLATION_ID || allowApshanReveal)
+    ) {
       const found = findConstellationById(inspectedStar.constellationId, visible);
       if (found) {
         applyFocusConstellation(found, true);
@@ -555,26 +625,19 @@ export function InfiniteUnknownExperience({
     const s = simRef.current;
     if (s.stage !== 'exploring') return;
     const originStar = getLastPointStar();
-    applyFocusStar(originStar, APSHAN_CONSTELLATION, true, true);
+    applyFocusStar(originStar, undefined, true, true);
   }, [applyFocusStar]);
-
-  const findApshanConstellation = useCallback(() => {
-    const s = simRef.current;
-    if (s.stage !== 'exploring') return;
-    applyFocusConstellation(APSHAN_CONSTELLATION, true);
-  }, [applyFocusConstellation]);
 
   const resetViewToOverview = useCallback(() => {
     const s = simRef.current;
     if (s.stage !== 'exploring') return;
     dismissIntroEarly();
-    const fitZoom = getApshanOverviewZoom(window.innerWidth, window.innerHeight);
     s.velX = 0;
     s.velY = 0;
     s.zoomAnchor = null;
-    s.targetCamX = APSHAN_CONSTELLATION.centerX;
-    s.targetCamY = APSHAN_CONSTELLATION.centerY;
-    s.targetZoom = fitZoom;
+    s.targetCamX = 0;
+    s.targetCamY = 0;
+    s.targetZoom = DEFAULT_EXPLORE_ZOOM;
     s.selectedStarId = null;
     s.selectedConstellationId = null;
     s.focusMode = 'none';
@@ -588,9 +651,9 @@ export function InfiniteUnknownExperience({
       color: '#EEF2FA',
     });
     pushHistorySnapshot({
-      camX: APSHAN_CONSTELLATION.centerX,
-      camY: APSHAN_CONSTELLATION.centerY,
-      zoom: fitZoom,
+      camX: 0,
+      camY: 0,
+      zoom: DEFAULT_EXPLORE_ZOOM,
       selectedStar: null,
       selectedConstellation: null,
     });
@@ -741,11 +804,23 @@ export function InfiniteUnknownExperience({
     if (!ctx) return;
 
     let animationFrameId = 0;
+    let idleTimerId = 0;
     let lastFrameTime = performance.now();
     let lastUiSyncTime = 0;
 
+    const getEffectiveDpr = () => {
+      const raw = window.devicePixelRatio || 1;
+      const isNarrow = window.innerWidth < 768;
+      if (!isNarrow) return Math.min(raw, 2.25);
+      const lowCore =
+        typeof navigator !== 'undefined' &&
+        typeof navigator.hardwareConcurrency === 'number' &&
+        navigator.hardwareConcurrency <= 4;
+      return Math.min(raw, lowCore ? 1.5 : 1.75);
+    };
+
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      const dpr = getEffectiveDpr();
       const w = window.innerWidth;
       const h = window.innerHeight;
       canvas.width = Math.floor(w * dpr);
@@ -753,6 +828,18 @@ export function InfiniteUnknownExperience({
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
     };
+
+    const prevBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    let isPausedHidden = typeof document !== 'undefined' && document.hidden;
+    const onVisibilityChange = () => {
+      isPausedHidden = document.hidden;
+      if (!isPausedHidden) {
+        lastFrameTime = performance.now();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     resize();
     window.addEventListener('resize', resize);
@@ -823,13 +910,23 @@ export function InfiniteUnknownExperience({
         oCtx.fill();
       }
 
-      // Apshan dedicated landmark span on radar
-      oCtx.strokeStyle = 'rgba(248, 236, 208, 0.72)';
-      oCtx.lineWidth = 1.4;
-      oCtx.beginPath();
-      oCtx.moveTo(toMapX(APSHAN_CONSTELLATION.bounds.minX), toMapY(APSHAN_CONSTELLATION.centerY));
-      oCtx.lineTo(toMapX(APSHAN_CONSTELLATION.bounds.maxX), toMapY(APSHAN_CONSTELLATION.centerY));
-      oCtx.stroke();
+      // Apshan constellation arc appears on explored overview ONLY after visitor discovers it at deep zoom
+      if (hasDiscoveredApshanRef.current && s.deepTraceProgress > 0.12) {
+        oCtx.save();
+        oCtx.globalAlpha = s.deepTraceProgress;
+        oCtx.strokeStyle = 'rgba(207, 227, 255, 0.72)';
+        oCtx.lineWidth = 1.25;
+        oCtx.beginPath();
+        oCtx.moveTo(toMapX(APSHAN_CONSTELLATION.bounds.minX), toMapY(APSHAN_CONSTELLATION.bounds.maxY));
+        oCtx.quadraticCurveTo(
+          toMapX(APSHAN_CONSTELLATION.centerX),
+          toMapY(APSHAN_CONSTELLATION.bounds.minY),
+          toMapX(APSHAN_CONSTELLATION.bounds.maxX),
+          toMapY(APSHAN_CONSTELLATION.centerY),
+        );
+        oCtx.stroke();
+        oCtx.restore();
+      }
 
       // Origin Last Point star
       const ox = toMapX(0);
@@ -859,27 +956,33 @@ export function InfiniteUnknownExperience({
     };
 
     const renderFrame = (now: number) => {
-      const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
+      animationFrameId = 0;
+      if (isPausedHidden) {
+        idleTimerId = window.setTimeout(() => {
+          idleTimerId = 0;
+          animationFrameId = window.requestAnimationFrame(renderFrame);
+        }, 250);
+        return;
+      }
+      const dt = Math.min((now - lastFrameTime) / 1000, 0.085);
       lastFrameTime = now;
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      const dpr = getEffectiveDpr();
       const viewW = window.innerWidth;
       const viewH = window.innerHeight;
       const s = simRef.current;
       const originX = originPoint ? originPoint.x : viewW * 0.5;
       const originY = originPoint ? originPoint.y : viewH * 0.72;
-      const apshanFitZoom = getApshanOverviewZoom(viewW, viewH);
 
       // ---------------------------------------------------------------------
-      // STAGE & CAMERA INTERPOLATION (5-Stage APSHAN Reveal -> Infinite Sky)
+      // STAGE & CAMERA INTERPOLATION (Natural Last Point Entry -> Infinite Sky)
       // ---------------------------------------------------------------------
       const elapsedSec = (now - s.stageStartTime) / 1000;
       let skyOpacity = 1;
       let starRevealFactor = 1;
       let constellationRevealFactor = 1;
-      let apshanStarProgress = 1;   // 0..1 progressive emergence of APSHAN stars
-      let apshanEdgeProgress = 1;   // 0..1 progressive drawing of APSHAN lines
-      let apshanWavePulseX: number | null = null;
+      let apshanStarProgress = 1;
+      let apshanEdgeProgress = 0; // Hidden across Levels 1-11; reveals strictly at Level 12
       let anchorScreenX = viewW * 0.5;
       let anchorScreenY = viewH * 0.5;
 
@@ -898,7 +1001,7 @@ export function InfiniteUnknownExperience({
           setStage('transforming');
         }
       } else if (s.stage === 'transforming') {
-        // Stage 1 — The First Star: Last Point glows brightly & glides to screen center
+        // Stage 1 — The First Star: Last Point glows calmly & glides to screen center
         const t = clamp(elapsedSec / 0.95, 0, 1);
         const eased = easeInOutCubic(t);
         skyOpacity = 0.82 + eased * 0.18;
@@ -917,33 +1020,25 @@ export function InfiniteUnknownExperience({
           setStage('revealing');
         }
       } else if (s.stage === 'revealing') {
-        // Stages 2..5: Stars Emerge -> Connecting Light -> Complete Name Pulse -> Infinite Sky
-        const totalDuration = 4.45;
-        const camT = easeInOutCubic(clamp(elapsedSec / 1.8, 0, 1));
+        // Quiet transition from Last Point into unmarked surrounding deep sky (Levels 4-5)
+        const totalDuration = 1.95;
+        const camT = easeInOutCubic(clamp(elapsedSec / totalDuration, 0, 1));
         skyOpacity = 1;
-        s.camX = APSHAN_CONSTELLATION.centerX * camT;
-        s.camY = APSHAN_CONSTELLATION.centerY * camT;
-        s.zoom = 2.15 + (apshanFitZoom - 2.15) * camT;
+        s.camX = 0;
+        s.camY = 0;
+        s.zoom = 2.15 + (DEFAULT_EXPLORE_ZOOM - 2.15) * camT;
 
-        apshanStarProgress = clamp((elapsedSec - 0.1) / 1.3, 0.02, 1);
-        apshanEdgeProgress = clamp((elapsedSec - 1.15) / 1.45, 0, 1);
-
-        // Stage 4: One luminous wave pulse travels gently across APSHAN once
-        if (elapsedSec >= 2.5 && elapsedSec <= 3.55) {
-          const pT = clamp((elapsedSec - 2.5) / 1.05, 0, 1);
-          apshanWavePulseX = -110 + easeInOutCubic(pT) * 1120;
-        }
-
-        // Stage 5: Surrounding infinite sky blooms gently around APSHAN
-        starRevealFactor = smoothstep(3.15, 4.35, elapsedSec);
-        constellationRevealFactor = smoothstep(3.45, 4.45, elapsedSec);
+        apshanStarProgress = smoothstep(0.1, 1.35, elapsedSec);
+        apshanEdgeProgress = 0;
+        starRevealFactor = smoothstep(0.25, 1.65, elapsedSec);
+        constellationRevealFactor = smoothstep(0.45, 1.85, elapsedSec);
 
         if (elapsedSec >= totalDuration) {
           s.stage = 'exploring';
           s.stageStartTime = now;
-          s.camX = APSHAN_CONSTELLATION.centerX;
-          s.camY = APSHAN_CONSTELLATION.centerY;
-          s.zoom = apshanFitZoom;
+          s.camX = 0;
+          s.camY = 0;
+          s.zoom = DEFAULT_EXPLORE_ZOOM;
           setStage('exploring');
           if (!s.introTriggered && !s.introDismissed) {
             s.introTriggered = true;
@@ -967,7 +1062,8 @@ export function InfiniteUnknownExperience({
         starRevealFactor = 1 - smoothstep(0.1, 0.65, t);
         constellationRevealFactor = 1 - smoothstep(0, 0.48, t);
         apshanStarProgress = 1 - smoothstep(0.12, 0.62, t);
-        apshanEdgeProgress = 1 - smoothstep(0, 0.44, t);
+        s.deepTraceProgress *= 1 - smoothstep(0, 0.44, t);
+        apshanEdgeProgress = s.deepTraceProgress;
         skyOpacity = 1 - smoothstep(0.55, 1, eased);
 
         if (elapsedSec >= 1.35) {
@@ -1029,7 +1125,31 @@ export function InfiniteUnknownExperience({
           }
         }
 
-        // 4. Auto-commit free-pan/zoom exploration milestone to history & explored overview
+        // 4. Deep-Zoom Apshan Trace-Back Activation (reveals ONLY when zoomed in deeply over its region)
+        const nextDeepTrace = isDeepApshanTraceActive(s.zoom, s.deepTraceActive);
+        s.deepTraceActive = nextDeepTrace;
+        const halfWorldW = viewW / (2 * s.zoom);
+        const halfWorldH = viewH / (2 * s.zoom);
+        const b = APSHAN_CONSTELLATION.bounds;
+        const inView =
+          b.maxX >= s.camX - halfWorldW &&
+          b.minX <= s.camX + halfWorldW &&
+          b.maxY >= s.camY - halfWorldH &&
+          b.minY <= s.camY + halfWorldH;
+        s.apshanInView = inView;
+        if (nextDeepTrace && inView) {
+          hasDiscoveredApshanRef.current = true;
+          s.deepTraceProgress = reducedMotion
+            ? 1
+            : clamp(s.deepTraceProgress + dt / 0.85, 0, 1);
+        } else {
+          s.deepTraceProgress = reducedMotion
+            ? 0
+            : clamp(s.deepTraceProgress - dt / 0.36, 0, 1);
+        }
+        apshanEdgeProgress = s.deepTraceProgress;
+
+        // 5. Auto-commit free-pan/zoom exploration milestone to history & explored overview
         if (
           s.pendingSettleCommit &&
           !s.isDragging &&
@@ -1056,6 +1176,12 @@ export function InfiniteUnknownExperience({
         setZoomPercent((prev) => (prev === nextPct ? prev : nextPct));
         const lvl = getDetailLevelInfo(s.zoom);
         setDetailLabel((prev) => (prev.level === lvl.level ? prev : lvl));
+        setIsDeepTraceActive((prev) =>
+          prev === s.deepTraceActive ? prev : s.deepTraceActive,
+        );
+        setIsApshanInView((prev) =>
+          prev === s.apshanInView ? prev : s.apshanInView,
+        );
         if (overviewOpenRef.current) {
           renderOverviewMap();
         }
@@ -1098,7 +1224,7 @@ export function InfiniteUnknownExperience({
           ? getVisibleChunks(s.camX, s.camY, viewW, viewH, s.zoom)
           : [];
 
-      // Layer 2: Soft cosmic nebula haze (subtle drifting atmospheric depth)
+      // Layer 2: Soft cosmic nebula haze (sprite-cached drifting atmospheric depth)
       if (starRevealFactor > 0.02) {
         const driftX = reducedMotion ? 0 : Math.sin(now * 0.00009) * 14;
         const driftY = reducedMotion ? 0 : Math.cos(now * 0.00007) * 10;
@@ -1116,18 +1242,12 @@ export function InfiniteUnknownExperience({
                 : smoothstep(0.16, 0.35, s.zoom);
             const alpha = neb.alpha * starRevealFactor * skyOpacity * layerFade;
             if (alpha <= 0.01) continue;
-            ctx.save();
+            const nebSprite = getNebulaSprite(neb.colorInner, neb.colorOuter);
             ctx.globalAlpha = alpha;
-            const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
-            grad.addColorStop(0, neb.colorInner);
-            grad.addColorStop(1, neb.colorOuter);
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
+            ctx.drawImage(nebSprite, sx - sr, sy - sr, sr * 2, sr * 2);
           }
         }
+        ctx.globalAlpha = 1;
       }
 
       // Layer 3: Multi-scale Constellation lines
@@ -1162,10 +1282,28 @@ export function InfiniteUnknownExperience({
                 continue;
               }
 
+              // Attenuate nearby constellation lines gently when deep Apshan trace-back is active,
+              // so the revealed micro constellation reads clearly.
+              let corridorDim = 1;
+              if (s.deepTraceProgress > 0.01 && !isSelected && !isHovered) {
+                const pad = 45;
+                const b = APSHAN_CONSTELLATION.bounds;
+                const mx = (edge.x1 + edge.x2) * 0.5;
+                const my = (edge.y1 + edge.y2) * 0.5;
+                const inCorridor =
+                  (mx >= b.minX - pad && mx <= b.maxX + pad && my >= b.minY - pad && my <= b.maxY + pad) ||
+                  (edge.x1 >= b.minX - pad && edge.x1 <= b.maxX + pad && edge.y1 >= b.minY - pad && edge.y1 <= b.maxY + pad) ||
+                  (edge.x2 >= b.minX - pad && edge.x2 <= b.maxX + pad && edge.y2 >= b.minY - pad && edge.y2 <= b.maxY + pad);
+                if (inCorridor) {
+                  corridorDim = 1 - s.deepTraceProgress * 0.78;
+                }
+              }
+              const traceContrastDim = (1 - s.deepTraceProgress * 0.34) * corridorDim;
               let lineAlpha =
                 (c.scaleLayer === 'macro' ? 0.25 : c.scaleLayer === 'micro' ? 0.2 : 0.22) *
                 zoomFade *
                 farFade *
+                traceContrastDim *
                 constellationRevealFactor *
                 skyOpacity;
               let lineWidth = c.scaleLayer === 'macro' ? 1.05 : 0.88;
@@ -1188,7 +1326,6 @@ export function InfiniteUnknownExperience({
                 strokeColor = '#DCEBFF';
               }
 
-              ctx.save();
               ctx.globalAlpha = lineAlpha;
               ctx.strokeStyle = strokeColor;
               ctx.lineWidth = lineWidth;
@@ -1196,10 +1333,10 @@ export function InfiniteUnknownExperience({
               ctx.moveTo(x1, y1);
               ctx.lineTo(x2, y2);
               ctx.stroke();
-              ctx.restore();
             }
           }
         }
+        ctx.globalAlpha = 1;
       }
 
       // Layer 4: Multi-scale LOD Stars
@@ -1276,18 +1413,16 @@ export function InfiniteUnknownExperience({
                 r *
                 (star.isLastPoint ? 5.8 : isSelected ? 5.5 : isHovered ? 4.5 : 3.2) *
                 closeDetailBoost;
-              ctx.save();
               ctx.globalAlpha =
                 alpha * (isHovered || isSelected ? 0.76 : star.tier === 'medium' ? 0.26 : 0.46);
-              const haloGrad = ctx.createRadialGradient(sx, sy, 0, sx, sy, haloRadius);
-              haloGrad.addColorStop(0, star.glowColor);
-              haloGrad.addColorStop(0.42, star.glowColor.replace(/[\d.]+\)$/, '0.20)'));
-              haloGrad.addColorStop(1, 'rgba(0,0,0,0)');
-              ctx.fillStyle = haloGrad;
-              ctx.beginPath();
-              ctx.arc(sx, sy, haloRadius, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.restore();
+              const haloSprite = getHaloSprite(star.glowColor);
+              ctx.drawImage(
+                haloSprite,
+                sx - haloRadius,
+                sy - haloRadius,
+                haloRadius * 2,
+                haloRadius * 2,
+              );
             }
 
             // Diffraction optics for bright anchors & Close Exploration stars
@@ -1310,51 +1445,104 @@ export function InfiniteUnknownExperience({
             }
 
             // Crisp luminous core
-            ctx.save();
             ctx.globalAlpha = alpha;
             ctx.fillStyle = star.color;
             ctx.beginPath();
             ctx.arc(sx, sy, r, 0, Math.PI * 2);
             ctx.fill();
-            ctx.restore();
 
             // Selected star subtle focus reticle ring
             if (isSelected) {
               const ringPulse = reducedMotion ? 1 : 1 + 0.06 * Math.sin(timeSec * 2.1);
-              ctx.save();
               ctx.globalAlpha = alpha * 0.65;
               ctx.strokeStyle = star.color;
               ctx.lineWidth = 1.1;
               ctx.beginPath();
               ctx.arc(sx, sy, (r + 8) * ringPulse, 0, Math.PI * 2);
               ctx.stroke();
-              ctx.restore();
             }
 
             // Permanent beacon ring around The Last Point origin star (0, 0)
             if (star.isLastPoint) {
               const breath = reducedMotion ? 1 : 1 + 0.08 * Math.sin(timeSec * 1.4);
               const ringR = Math.max(9, r * 3.1) * breath;
-              ctx.save();
               ctx.globalAlpha = alpha * 0.48;
               ctx.strokeStyle = '#E8EDF6';
               ctx.lineWidth = 1;
               ctx.beginPath();
               ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
               ctx.stroke();
-              ctx.restore();
             }
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // Layer 4.25: Standalone Last Point Anchor Star at (0, 0)
+      if (s.stage !== 'last_light' && s.stage !== 'transforming') {
+        const sx = worldToScreenX(LAST_POINT_STAR.x);
+        const sy = worldToScreenY(LAST_POINT_STAR.y);
+        if (sx >= -80 && sx <= viewW + 80 && sy >= -80 && sy <= viewH + 80) {
+          const timeSec = now * 0.001;
+          const isHovered = s.hoveredStarId === LAST_POINT_STAR.id;
+          const isSelected = s.selectedStarId === LAST_POINT_STAR.id;
+          const baseR = LAST_POINT_STAR.radius * clamp(Math.pow(s.zoom, 0.32), 0.48, 2.15);
+          const r = baseR * (isSelected ? 1.48 : isHovered ? 1.32 : 1);
+          const twinkle = reducedMotion ? 1 : 0.84 + 0.16 * Math.sin(timeSec * LAST_POINT_STAR.twinkleSpeed);
+          const alpha = clamp(LAST_POINT_STAR.baseAlpha * twinkle * skyOpacity, 0, 1);
+          if (alpha > 0.01) {
+            const closeDetailBoost = 1 + smoothstep(1.5, 5.5, s.zoom) * 0.42;
+            const haloR = r * 5.6 * closeDetailBoost;
+            ctx.globalAlpha = alpha * (isHovered || isSelected ? 0.78 : 0.52);
+            const haloSprite = getHaloSprite(LAST_POINT_STAR.glowColor);
+            ctx.drawImage(haloSprite, sx - haloR, sy - haloR, haloR * 2, haloR * 2);
+
+            drawDiffractionRays(
+              ctx,
+              sx,
+              sy,
+              r * 4.6,
+              alpha * (s.zoom > 2.4 ? 0.72 : 0.58),
+              LAST_POINT_STAR.color,
+              LAST_POINT_STAR.rayCount || 4,
+            );
+
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = LAST_POINT_STAR.color;
+            ctx.beginPath();
+            ctx.arc(sx, sy, r, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (isSelected) {
+              const ringPulse = reducedMotion ? 1 : 1 + 0.06 * Math.sin(timeSec * 2.1);
+              ctx.globalAlpha = alpha * 0.68;
+              ctx.strokeStyle = LAST_POINT_STAR.color;
+              ctx.lineWidth = 1.1;
+              ctx.beginPath();
+              ctx.arc(sx, sy, (r + 8) * ringPulse, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            const breath = reducedMotion ? 1 : 1 + 0.08 * Math.sin(timeSec * 1.4);
+            const ringR = Math.max(9, r * 3.1) * breath;
+            ctx.globalAlpha = alpha * 0.52;
+            ctx.strokeStyle = '#E8EDF6';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
           }
         }
       }
 
-      // Layer 4.5: THE APSHAN CONSTELLATION (Dedicated Permanent Formation)
+      // Layer 4.5: THE APSHAN CONSTELLATION (Blends naturally across wide/default zooms; traces ONLY at deep zoom)
       if (s.stage !== 'last_light' && s.stage !== 'transforming') {
         const timeSec = now * 0.001;
-        const apshanLeft = worldToScreenX(APSHAN_CONSTELLATION.bounds.minX - 380);
-        const apshanRight = worldToScreenX(APSHAN_CONSTELLATION.bounds.maxX + 380);
-        const apshanTop = worldToScreenY(APSHAN_CONSTELLATION.bounds.minY - 320);
-        const apshanBot = worldToScreenY(APSHAN_CONSTELLATION.bounds.maxY + 320);
+        const apshanLeft = worldToScreenX(APSHAN_CONSTELLATION.bounds.minX - 45);
+        const apshanRight = worldToScreenX(APSHAN_CONSTELLATION.bounds.maxX + 45);
+        const apshanTop = worldToScreenY(APSHAN_CONSTELLATION.bounds.minY - 45);
+        const apshanBot = worldToScreenY(APSHAN_CONSTELLATION.bounds.maxY + 45);
 
         if (
           apshanRight >= -60 &&
@@ -1362,54 +1550,19 @@ export function InfiniteUnknownExperience({
           apshanBot >= -60 &&
           apshanTop <= viewH + 60
         ) {
-          const isApshanHovered = s.hoveredConstellationId === APSHAN_CONSTELLATION_ID;
-          const isApshanSelected = s.selectedConstellationId === APSHAN_CONSTELLATION_ID;
-          const selAge = isApshanSelected ? (now - s.selectedAt) / 1000 : 0;
+          const isApshanHovered =
+            apshanEdgeProgress > 0.12 && s.hoveredConstellationId === APSHAN_CONSTELLATION_ID;
+          const isApshanSelected =
+            apshanEdgeProgress > 0.12 && s.selectedConstellationId === APSHAN_CONSTELLATION_ID;
 
-          // 1. Subtle blue, violet & champagne ambient nebula aura
-          const auraAlpha = skyOpacity * clamp(apshanStarProgress * 1.1, 0, 1);
-          for (const glow of APSHAN_ATMOSPHERE_GLOWS) {
-            const gx = worldToScreenX(glow.x);
-            const gy = worldToScreenY(glow.y);
-            const gr = glow.radius * Math.max(0.25, s.zoom);
-            ctx.save();
-            ctx.globalAlpha = auraAlpha * (isApshanSelected ? 1.28 : 1);
-            const gGrad = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
-            gGrad.addColorStop(0, glow.innerColor);
-            gGrad.addColorStop(1, glow.outerColor);
-            ctx.fillStyle = gGrad;
-            ctx.beginPath();
-            ctx.arc(gx, gy, gr, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-          }
-
-          // 2. Very subtle ambient micro-particles cradling APSHAN
-          if (apshanStarProgress > 0.25 && s.zoom > 0.22) {
-            const pFade = smoothstep(0.22, 0.55, s.zoom) * smoothstep(0.25, 0.85, apshanStarProgress);
-            for (const pt of APSHAN_AMBIENT_PARTICLES) {
-              const ox = reducedMotion ? 0 : Math.cos(timeSec * pt.speed + pt.phase) * pt.driftRadius;
-              const oy = reducedMotion ? 0 : Math.sin(timeSec * pt.speed * 0.85 + pt.phase) * pt.driftRadius;
-              const px = worldToScreenX(pt.baseX + ox);
-              const py = worldToScreenY(pt.baseY + oy);
-              ctx.save();
-              ctx.globalAlpha = pt.alpha * pFade * skyOpacity;
-              ctx.fillStyle = pt.color;
-              ctx.beginPath();
-              ctx.arc(px, py, pt.radius, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.restore();
-            }
-          }
-
-          // 3. Delicate silver-blue connecting lines forming A P S H A N
-          if (apshanEdgeProgress > 0.005) {
+          // 1. Delicate Deep-Zoom Trace-Back Filaments (strictly hidden across wider zoom levels)
+          if (apshanEdgeProgress > 0.008) {
             const totalEdges = APSHAN_EDGES.length;
-            const flowHead = reducedMotion ? -1 : (timeSec * 4.5) % (totalEdges + 14);
+            const traceHead = apshanEdgeProgress * totalEdges;
 
             for (const edge of APSHAN_EDGES) {
-              const startT = (edge.revealOrder / totalEdges) * 0.78;
-              const segProg = smoothstep(startT, startT + 0.22, apshanEdgeProgress);
+              const startT = (edge.revealOrder / totalEdges) * 0.72;
+              const segProg = smoothstep(startT, startT + 0.28, apshanEdgeProgress);
               if (segProg <= 0.01) continue;
 
               const x1 = worldToScreenX(edge.x1);
@@ -1419,68 +1572,50 @@ export function InfiniteUnknownExperience({
               const x2 = x1 + (targetX2 - x1) * segProg;
               const y2 = y1 + (targetY2 - y1) * segProg;
 
-              const midWorldX = (edge.x1 + edge.x2) * 0.5;
-              const pulseBoost =
-                apshanWavePulseX !== null
-                  ? Math.exp(-Math.pow((midWorldX - apshanWavePulseX) / 85, 2))
-                  : 0;
-              const flowBoost =
-                !reducedMotion && s.stage === 'exploring'
-                  ? Math.exp(-Math.pow((edge.revealOrder - flowHead) / 2.2, 2)) * 0.35
+              // Subtle leading glint strictly while tracing outward
+              const tipProximity =
+                !reducedMotion && apshanEdgeProgress < 0.98
+                  ? Math.exp(-Math.pow((edge.revealOrder - traceHead) / 2.4, 2)) * 0.34
                   : 0;
 
-              const seqSelectBoost = isApshanSelected
-                ? reducedMotion
-                  ? 1
-                  : smoothstep(edge.orderIndex * 0.035, edge.orderIndex * 0.035 + 0.22, selAge)
-                : 0;
-
-              // Visible from wide overview gently up to crisp close inspection
-              const zoomLineVisibility = smoothstep(0.06, 0.22, s.zoom);
               const baseLineAlpha =
-                (0.42 +
-                  pulseBoost * 0.45 +
-                  flowBoost * 0.35 +
-                  (isApshanSelected ? 0.36 * seqSelectBoost : isApshanHovered ? 0.24 : 0)) *
-                zoomLineVisibility *
+                (0.5 +
+                  tipProximity +
+                  (isApshanSelected ? 0.26 : isApshanHovered ? 0.16 : 0)) *
+                apshanEdgeProgress *
                 skyOpacity;
 
               if (baseLineAlpha <= 0.01) continue;
 
-              // Soft outer glow stroke
-              ctx.save();
-              ctx.globalAlpha = baseLineAlpha * 0.36;
-              ctx.strokeStyle = pulseBoost > 0.25 ? '#FBEBC2' : '#9DC2FF';
-              ctx.lineWidth = isApshanSelected ? 4.2 : 3.2;
+              // Faint celestial chart glow
+              ctx.globalAlpha = baseLineAlpha * 0.28;
+              ctx.strokeStyle = '#9BB7E0';
+              ctx.lineWidth = isApshanSelected ? 2.8 : 2.1;
               ctx.lineCap = 'round';
               ctx.beginPath();
               ctx.moveTo(x1, y1);
               ctx.lineTo(x2, y2);
               ctx.stroke();
-              ctx.restore();
 
-              // Crisp inner silver-blue stroke
-              ctx.save();
-              ctx.globalAlpha = clamp(baseLineAlpha, 0, 0.96);
-              ctx.strokeStyle = pulseBoost > 0.35 ? '#FFF7E2' : '#CFE3FF';
-              ctx.lineWidth = isApshanSelected ? 1.55 : isApshanHovered ? 1.4 : 1.15;
-              ctx.lineCap = 'round';
+              // Crisp hair-thin astrometric trace filament
+              ctx.globalAlpha = clamp(baseLineAlpha, 0, 0.88);
+              ctx.strokeStyle = tipProximity > 0.18 ? '#FBEBC2' : '#CFE3FF';
+              ctx.lineWidth = isApshanSelected ? 1.3 : 1.0;
               ctx.beginPath();
               ctx.moveTo(x1, y1);
               ctx.lineTo(x2, y2);
               ctx.stroke();
-              ctx.restore();
             }
+            ctx.globalAlpha = 1;
           }
 
-          // 4. Primary stars forming A P S H A N (with The Last Point anchored at 0,0)
-          const totalStars = APSHAN_STARS.length;
+          // 2. Micro-scale stars (optically indistinguishable from surrounding field stars until deep trace activates)
           for (const star of APSHAN_STARS) {
-            const starStart = star.isLastPoint ? 0 : (star.revealOrder / totalStars) * 0.82;
-            const emerge = star.isLastPoint
-              ? 1
-              : smoothstep(starStart, starStart + 0.18, apshanStarProgress);
+            const emerge = apshanStarProgress;
             if (emerge <= 0.01) continue;
+
+            const lodFade = smoothstep(star.minZoom * 0.65, star.minZoom * 1.25, s.zoom);
+            if (lodFade <= 0.01) continue;
 
             const sx = worldToScreenX(star.x);
             const sy = worldToScreenY(star.y);
@@ -1488,86 +1623,93 @@ export function InfiniteUnknownExperience({
 
             const isHovered = s.hoveredStarId === star.id;
             const isSelected = s.selectedStarId === star.id;
-            const pulseBoost =
-              apshanWavePulseX !== null
-                ? Math.exp(-Math.pow((star.x - apshanWavePulseX) / 80, 2))
-                : 0;
 
-            const zoomScale = Math.pow(s.zoom, 0.36);
-            const baseR = star.radius * clamp(zoomScale, 0.45, 2.05);
+            // Identical scale-aware optical sizing formula to Layer 4 micro background stars
+            const zoomScale =
+              star.tier === 'micro'
+                ? Math.pow(s.zoom, 0.22)
+                : Math.pow(s.zoom, 0.34);
+            const baseR = star.radius * clamp(zoomScale, 0.48, 2.15);
+            const traceLuminanceBoost = 1 + apshanEdgeProgress * 0.16;
             const r =
               baseR *
-              (isSelected ? 1.48 : isHovered ? 1.32 : isApshanSelected ? 1.14 : 1) *
-              (1 + pulseBoost * 0.28);
+              traceLuminanceBoost *
+              (isSelected ? 1.48 : isHovered ? 1.32 : isApshanSelected ? 1.12 : 1);
 
             const twinkle = reducedMotion
               ? 1
-              : 0.82 + 0.18 * Math.sin(timeSec * star.twinkleSpeed + star.twinklePhase);
+              : 0.78 + 0.22 * Math.sin(timeSec * star.twinkleSpeed + star.twinklePhase);
 
-            const alpha = clamp(star.baseAlpha * emerge * twinkle * skyOpacity, 0, 1);
+            const alpha = clamp(
+              star.baseAlpha *
+                emerge *
+                lodFade *
+                twinkle *
+                skyOpacity *
+                (isHovered || isSelected ? 1.2 : 1),
+              0,
+              1,
+            );
+            if (alpha <= 0.01) continue;
 
-            // Gentle luminous halo
-            const haloR = r * (star.isLastPoint ? 6.0 : star.isIntersection ? 4.4 : 3.2) * (1 + pulseBoost * 0.35);
-            ctx.save();
-            ctx.globalAlpha = alpha * (isApshanSelected || isHovered ? 0.72 : 0.52);
-            const haloGrad = ctx.createRadialGradient(sx, sy, 0, sx, sy, haloR);
-            haloGrad.addColorStop(0, star.glowColor);
-            haloGrad.addColorStop(0.45, star.glowColor.replace(/[\d.]+\)$/, '0.20)'));
-            haloGrad.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = haloGrad;
-            ctx.beginPath();
-            ctx.arc(sx, sy, haloR, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
+            // Identical halo falloff to Layer 4 stars (no spotlight halo before trace)
+            if (
+              star.tier === 'prominent' ||
+              isHovered ||
+              isSelected ||
+              (apshanEdgeProgress > 0.25 && star.isIntersection)
+            ) {
+              const closeDetailBoost = 1 + smoothstep(1.5, 5.5, s.zoom) * 0.42;
+              const haloR =
+                r *
+                (isSelected ? 5.2 : isHovered ? 4.4 : 3.1) *
+                closeDetailBoost;
+              ctx.globalAlpha =
+                alpha * (isHovered || isSelected ? 0.74 : 0.4);
+              const haloSprite = getHaloSprite(star.glowColor);
+              ctx.drawImage(haloSprite, sx - haloR, sy - haloR, haloR * 2, haloR * 2);
+            }
 
-            // Delicate diffraction rays at key intersections & The Last Point
-            if ((star.hasRays && s.zoom > 0.2) || isSelected || star.isLastPoint) {
+            if (isSelected) {
               drawDiffractionRays(
                 ctx,
                 sx,
                 sy,
-                r * (star.isLastPoint ? 4.8 : isSelected ? 4.4 : 3.4),
-                alpha * (star.isLastPoint ? 0.78 : 0.62),
+                r * 4.2,
+                alpha * 0.72,
                 star.color,
                 4,
               );
             }
 
-            // Crisp core star
-            ctx.save();
+            // Crisp luminous core
             ctx.globalAlpha = alpha;
             ctx.fillStyle = star.color;
             ctx.beginPath();
             ctx.arc(sx, sy, r, 0, Math.PI * 2);
             ctx.fill();
-            ctx.restore();
+
+            // Astrometric trace node crosshair ring exclusively when deep zoom trace is active
+            if (apshanEdgeProgress > 0.2 && star.isIntersection) {
+              ctx.globalAlpha = alpha * apshanEdgeProgress * 0.34;
+              ctx.strokeStyle = '#9BB7E0';
+              ctx.lineWidth = 0.8;
+              ctx.beginPath();
+              ctx.arc(sx, sy, r + 4.2, 0, Math.PI * 2);
+              ctx.stroke();
+            }
 
             if (isSelected) {
               const ringPulse = reducedMotion ? 1 : 1 + 0.06 * Math.sin(timeSec * 2.1);
-              ctx.save();
               ctx.globalAlpha = alpha * 0.68;
               ctx.strokeStyle = star.color;
               ctx.lineWidth = 1.1;
               ctx.beginPath();
               ctx.arc(sx, sy, (r + 8) * ringPulse, 0, Math.PI * 2);
               ctx.stroke();
-              ctx.restore();
-            }
-
-            // Permanent quiet silver ring around The Last Point anchor star
-            if (star.isLastPoint) {
-              const breath = reducedMotion ? 1 : 1 + 0.08 * Math.sin(timeSec * 1.4);
-              const ringR = Math.max(9, r * 3.1) * breath;
-              ctx.save();
-              ctx.globalAlpha = alpha * 0.52;
-              ctx.strokeStyle = '#E8EDF6';
-              ctx.lineWidth = 1;
-              ctx.beginPath();
-              ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
-              ctx.stroke();
-              ctx.restore();
             }
           }
+          ctx.globalAlpha = 1;
         }
       }
 
@@ -1750,14 +1892,61 @@ export function InfiniteUnknownExperience({
       }
 
       ctx.restore();
-      animationFrameId = window.requestAnimationFrame(renderFrame);
+      const isTraceAnimating = (s.deepTraceActive && s.apshanInView)
+        ? s.deepTraceProgress < 0.995
+        : s.deepTraceProgress > 0.005;
+      const isActiveMotion =
+        s.stage !== 'exploring' ||
+        s.isDragging ||
+        s.targetCamX !== null ||
+        s.targetZoom !== null ||
+        Math.abs(s.velX) > 0.01 ||
+        Math.abs(s.velY) > 0.01 ||
+        s.ripples.length > 0 ||
+        s.shootingStar !== null ||
+        isTraceAnimating ||
+        s.pendingSettleCommit;
+
+      if (isActiveMotion) {
+        animationFrameId = window.requestAnimationFrame(renderFrame);
+      } else {
+        idleTimerId = window.setTimeout(() => {
+          idleTimerId = 0;
+          animationFrameId = window.requestAnimationFrame(renderFrame);
+        }, 95);
+      }
     };
+
+    const wakeLoop = () => {
+      if (idleTimerId) {
+        window.clearTimeout(idleTimerId);
+        idleTimerId = 0;
+        if (!animationFrameId) {
+          lastFrameTime = performance.now();
+          animationFrameId = window.requestAnimationFrame(renderFrame);
+        }
+      }
+    };
+
+    window.addEventListener('pointerdown', wakeLoop, { passive: true });
+    window.addEventListener('wheel', wakeLoop, { passive: true });
+    window.addEventListener('keydown', wakeLoop, { passive: true });
+    canvas.addEventListener('pointermove', wakeLoop, { passive: true });
+    canvas.addEventListener('touchstart', wakeLoop, { passive: true });
 
     animationFrameId = window.requestAnimationFrame(renderFrame);
 
     return () => {
-      window.cancelAnimationFrame(animationFrameId);
+      if (idleTimerId) window.clearTimeout(idleTimerId);
+      if (animationFrameId) window.cancelAnimationFrame(animationFrameId);
+      window.removeEventListener('pointerdown', wakeLoop);
+      window.removeEventListener('wheel', wakeLoop);
+      window.removeEventListener('keydown', wakeLoop);
+      canvas.removeEventListener('pointermove', wakeLoop);
+      canvas.removeEventListener('touchstart', wakeLoop);
       window.removeEventListener('resize', resize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      document.body.style.overflow = prevBodyOverflow;
     };
   }, [
     originPoint,
@@ -1794,12 +1983,18 @@ export function InfiniteUnknownExperience({
       const hit = findNearestInteractiveStar(world.x, world.y, s.zoom, visible);
 
       if (hit) {
+        const allowApshanReveal = s.deepTraceActive || s.zoom >= DEEP_TRACE_ENTER_ZOOM;
+        const maskedConstellation =
+          hit.constellation?.id === APSHAN_CONSTELLATION_ID && !allowApshanReveal
+            ? undefined
+            : hit.constellation;
+
         if (isClickOrTap) {
-          applyFocusStar(hit.star, hit.constellation, true, true);
+          applyFocusStar(hit.star, maskedConstellation, true, true);
         } else {
           s.hoveredStarId = hit.star.id;
-          s.hoveredConstellationId = hit.constellation?.id || null;
-          setHoveredDescriptor(formatStarDescriptor(hit.star));
+          s.hoveredConstellationId = maskedConstellation?.id || null;
+          setHoveredDescriptor(formatStarDescriptor(hit.star, allowApshanReveal));
         }
       } else if (isClickOrTap) {
         s.selectedStarId = null;
@@ -2096,19 +2291,29 @@ export function InfiniteUnknownExperience({
     });
   };
 
+  const isApshanRevealed =
+    isDeepTraceActive &&
+    (isApshanInView || inspectedConstellation?.id === APSHAN_CONSTELLATION_ID);
+
   const activeCaptionText = inspectedStar
-    ? `${formatStarDescriptor(inspectedStar)}${
-        inspectedConstellation
-          ? ` · Constellation (${inspectedConstellation.starIds.length} nodes)`
+    ? `${formatStarDescriptor(inspectedStar, isApshanRevealed)}${
+        inspectedConstellation &&
+        inspectedConstellation.id !== APSHAN_CONSTELLATION_ID
+          ? ` · Constellation (${inspectedConstellation.starIds.length})`
           : ''
       }`
-    : hoveredDescriptor;
+    : inspectedConstellation?.id === APSHAN_CONSTELLATION_ID && isApshanRevealed
+      ? `The Apshan Constellation · ${inspectedConstellation.starIds.length} stars`
+      : hoveredDescriptor;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Beyond the Last Point — Interactive Constellation Sky"
+      data-stage={stage}
+      data-detail-level={detailLabel.level}
+      data-apshan-trace={isApshanRevealed ? 'revealed' : 'hidden'}
       className="fixed inset-0 z-50 overflow-hidden overscroll-none select-none"
     >
       <canvas
@@ -2126,6 +2331,7 @@ export function InfiniteUnknownExperience({
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
         className={`block w-full h-full touch-none ${
           stage === 'exploring'
             ? hoveredDescriptor
@@ -2143,11 +2349,11 @@ export function InfiniteUnknownExperience({
             : 'opacity-0 -translate-y-2'
         }`}
       >
-        <p className="font-mono text-[11px] sm:text-xs tracking-[0.28em] text-[#D8E1F0]/85 uppercase">
+        <p className="font-mono text-[8.5px] sm:text-xs tracking-[0.2em] sm:tracking-[0.28em] text-[#D8E1F0]/85 uppercase">
           BEYOND THE LAST POINT
         </p>
-        <p className="font-serif italic text-base sm:text-xl text-[#E9EEF7]/80 mt-2 max-w-md">
-          Beyond what we know, the rest remains unknown.
+        <p className="font-serif italic text-[11px] sm:text-xl text-[#E9EEF7]/80 mt-1 sm:mt-2 max-w-md">
+          Where the dated record closes, a quiet night sky stays open to wander through.
         </p>
       </div>
 
@@ -2155,49 +2361,57 @@ export function InfiniteUnknownExperience({
       {stage === 'exploring' && (
         <>
           {/* Top Bar: Return, Exploration History, Overview Toggle & Scale Readout */}
-          <div className="fixed top-4 left-4 right-4 sm:top-5 sm:left-6 sm:right-6 z-10 flex items-center justify-between gap-2 pointer-events-none">
-            <div className="flex items-center gap-1.5 pointer-events-auto">
+          <div className="fixed top-[max(0.5rem,env(safe-area-inset-top))] left-2 right-2 sm:top-5 sm:left-6 sm:right-6 z-10 flex items-center justify-between gap-1.5 sm:gap-2 pointer-events-none">
+            <div className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto min-w-0">
               <button
                 type="button"
                 onClick={beginReturnToTimeline}
-                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-[4px] border border-[#CBD5E1]/20 bg-[#080E20]/70 backdrop-blur-sm text-xs text-[#E2E8F0] hover:bg-[#131E3B]/85 hover:border-[#E2E8F0]/40 transition-colors cursor-pointer whitespace-nowrap"
+                aria-label="Return to Timeline"
+                className="inline-flex items-center gap-1 px-2 sm:px-3 py-1 sm:py-2 min-h-[24px] sm:min-h-[40px] rounded-[4px] border border-[#CBD5E1]/20 bg-[#080E20]/86 text-[9.5px] sm:text-xs text-[#E2E8F0] hover:bg-[#131E3B]/92 hover:border-[#E2E8F0]/40 transition-colors cursor-pointer whitespace-nowrap"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Return to Timeline</span>
+                <ArrowLeft className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                <span className="sm:hidden">Timeline</span>
+                <span className="hidden sm:inline">Return to Timeline</span>
               </button>
 
-              <div className="flex items-center rounded-[4px] border border-[#CBD5E1]/20 bg-[#080E20]/70 backdrop-blur-sm overflow-hidden">
+              <div className="flex items-center rounded-[4px] border border-[#CBD5E1]/20 bg-[#080E20]/86 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => navigateHistory(-1)}
                   disabled={!historyMeta.canBack}
                   aria-label="Back to previous view"
                   title="Back to previous view"
-                  className="p-2.5 min-h-[40px] min-w-[38px] flex items-center justify-center text-[#E2E8F0] hover:bg-[#131E3B]/85 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  className="p-1 sm:p-2.5 min-h-[24px] min-w-[24px] sm:min-h-[40px] sm:min-w-[38px] flex items-center justify-center text-[#E2E8F0] hover:bg-[#131E3B]/90 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <ChevronLeft className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 </button>
-                <span className="w-px h-4 bg-[#CBD5E1]/15" aria-hidden="true" />
+                <span className="w-px h-3 sm:h-4 bg-[#CBD5E1]/15" aria-hidden="true" />
                 <button
                   type="button"
                   onClick={() => navigateHistory(1)}
                   disabled={!historyMeta.canForward}
                   aria-label="Forward to next view"
                   title="Forward to next view"
-                  className="p-2.5 min-h-[40px] min-w-[38px] flex items-center justify-center text-[#E2E8F0] hover:bg-[#131E3B]/85 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  className="p-1 sm:p-2.5 min-h-[24px] min-w-[24px] sm:min-h-[40px] sm:min-w-[38px] flex items-center justify-center text-[#E2E8F0] hover:bg-[#131E3B]/90 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 </button>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 pointer-events-auto">
-              <div className="hidden md:flex items-center gap-2 px-3 py-2 min-h-[40px] rounded-[4px] border border-[#CBD5E1]/15 bg-[#080E20]/65 backdrop-blur-sm text-[11px] font-mono text-[#CBD5E1]/85">
-                <span className="text-[#93C5FD]">L{detailLabel.level}</span>
-                <span className="text-[#CBD5E1]/40">·</span>
-                <span>{detailLabel.label}</span>
+            <div className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto">
+              <div className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1 sm:py-2 min-h-[24px] sm:min-h-[40px] rounded-[4px] border border-[#CBD5E1]/15 bg-[#080E20]/84 text-[9.5px] sm:text-[11px] font-mono text-[#CBD5E1]/85 whitespace-nowrap">
+                <span className="text-[#93C5FD] tabular-nums">L{detailLabel.level}</span>
+                <span className="hidden md:inline text-[#CBD5E1]/40">·</span>
+                <span className="hidden md:inline">{detailLabel.label}</span>
                 <span className="text-[#CBD5E1]/40">·</span>
                 <span className="tabular-nums">{zoomPercent}%</span>
+                {isApshanRevealed && (
+                  <>
+                    <span className="hidden sm:inline text-[#CBD5E1]/40">·</span>
+                    <span className="hidden sm:inline text-[#FBEBC2]">Trace Revealed</span>
+                  </>
+                )}
               </div>
 
               <button
@@ -2206,13 +2420,13 @@ export function InfiniteUnknownExperience({
                 aria-expanded={overviewOpen}
                 aria-label="Toggle explored sky overview"
                 title="Toggle explored sky overview"
-                className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-[4px] border backdrop-blur-sm text-xs transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 px-2 sm:px-3 py-1 sm:py-2 min-h-[24px] sm:min-h-[40px] rounded-[4px] border text-[9.5px] sm:text-xs transition-colors cursor-pointer whitespace-nowrap ${
                   overviewOpen
-                    ? 'border-[#93C5FD]/50 bg-[#172549]/85 text-[#F1F5F9]'
-                    : 'border-[#CBD5E1]/20 bg-[#080E20]/70 text-[#E2E8F0] hover:bg-[#131E3B]/85'
+                    ? 'border-[#93C5FD]/50 bg-[#172549]/92 text-[#F1F5F9]'
+                    : 'border-[#CBD5E1]/20 bg-[#080E20]/86 text-[#E2E8F0] hover:bg-[#131E3B]/92'
                 }`}
               >
-                <MapIcon className="w-3.5 h-3.5" />
+                <MapIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 <span className="hidden sm:inline">Overview</span>
               </button>
             </div>
@@ -2220,42 +2434,41 @@ export function InfiniteUnknownExperience({
 
           {/* Optional Compact Circular Explored-Region Overview */}
           {overviewOpen && (
-            <div className="fixed top-16 right-4 sm:top-18 sm:right-6 z-20 p-2.5 rounded-[8px] border border-[#CBD5E1]/20 bg-[#070B1A]/85 backdrop-blur-md shadow-xl flex flex-col items-center gap-1.5">
-              <div className="w-full flex items-center justify-between px-1">
-                <span className="font-mono text-[10px] tracking-[0.12em] uppercase text-[#94A3B8]">
+            <div className="fixed top-[max(2.5rem,calc(env(safe-area-inset-top)+2.15rem))] right-2 sm:top-18 sm:right-6 z-20 p-1.5 sm:p-2.5 rounded-[6px] sm:rounded-[8px] border border-[#CBD5E1]/20 bg-[#070B1A]/92 shadow-xl flex flex-col items-center gap-1 sm:gap-1.5">
+              <div className="w-full flex items-center justify-between px-0.5 sm:px-1">
+                <span className="font-mono text-[8px] sm:text-[10px] tracking-[0.1em] sm:tracking-[0.12em] uppercase text-[#94A3B8]">
                   Explored Region
                 </span>
                 <button
                   type="button"
                   onClick={() => setOverviewOpen(false)}
                   aria-label="Close overview"
-                  className="text-[#94A3B8] hover:text-[#E2E8F0] p-0.5 cursor-pointer"
+                  className="text-[#94A3B8] hover:text-[#E2E8F0] p-0.5 sm:p-1 min-w-[20px] min-h-[20px] sm:min-w-[28px] sm:min-h-[28px] flex items-center justify-center cursor-pointer"
                 >
-                  <X className="w-3 h-3" />
+                  <X className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 </button>
               </div>
               <canvas
                 ref={overviewCanvasRef}
                 onClick={handleOverviewClick}
                 title="Click to jump to explored region"
-                className="w-[148px] h-[148px] rounded-full border border-[#CBD5E1]/20 cursor-crosshair"
+                className="w-[78px] h-[78px] sm:w-[148px] sm:h-[148px] rounded-full border border-[#CBD5E1]/20 cursor-crosshair"
               />
-              <span className="font-mono text-[10px] text-[#94A3B8]/80">
-                Origin anchored · Click to pan
+              <span className="font-mono text-[8px] sm:text-[10px] text-[#94A3B8]/80">
+                Origin anchored · Tap to pan
               </span>
             </div>
           )}
 
-          {/* Optional Dedication Label — visible ONLY when The Apshan Constellation is selected or focused */}
-          {inspectedConstellation?.id === APSHAN_CONSTELLATION_ID &&
-            (focusMode !== 'none' || inspectedStar?.constellationId === APSHAN_CONSTELLATION_ID) && (
-              <div className="pointer-events-none fixed top-20 sm:top-24 inset-x-0 z-10 flex justify-center px-4">
-                <div className="px-5 py-3 rounded-[6px] border border-[#DCEBFF]/20 bg-[#070C1D]/72 backdrop-blur-md text-center shadow-lg">
-                  <p className="font-mono text-[11px] sm:text-xs tracking-[0.26em] text-[#EEF4FF] uppercase">
+          {/* Subtle Dedication Label — visible ONLY once deep-zoom trace reveals Apshan in view */}
+          {isApshanRevealed && (
+              <div className="pointer-events-none fixed top-[max(2.75rem,calc(env(safe-area-inset-top)+2.25rem))] sm:top-24 inset-x-0 z-10 flex justify-center px-2.5 sm:px-3">
+                <div className="px-2.5 py-1.5 sm:px-5 sm:py-3 rounded-[5px] sm:rounded-[6px] border border-[#DCEBFF]/20 bg-[#070C1D]/88 text-center shadow-lg max-w-[88vw]">
+                  <p className="font-mono text-[8.5px] sm:text-xs tracking-[0.16em] sm:tracking-[0.26em] text-[#EEF4FF] uppercase">
                     THE APSHAN CONSTELLATION
                   </p>
-                  <p className="font-serif italic text-xs sm:text-sm text-[#D8E1F0]/85 mt-1">
-                    A name preserved among the stars.
+                  <p className="font-serif italic text-[9.5px] sm:text-sm text-[#D8E1F0]/85 mt-0.5 sm:mt-1">
+                    A quiet arc of stars mapped in his name inside the deep sky.
                   </p>
                 </div>
               </div>
@@ -2263,17 +2476,17 @@ export function InfiniteUnknownExperience({
 
           {/* Unobtrusive Focus / Hover Micro-Indicator */}
           {(activeCaptionText || focusMode !== 'none') && (
-            <div className="pointer-events-none fixed bottom-24 sm:bottom-20 inset-x-0 z-10 flex justify-center px-4">
-              <div className="pointer-events-auto inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-[4px] border border-[#CBD5E1]/20 bg-[#080E20]/75 backdrop-blur-sm max-w-[92vw]">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#DCEBFF] shrink-0" />
-                <p className="font-mono text-[11px] tracking-[0.05em] text-[#DCE6F7]/95 truncate">
+            <div className="pointer-events-none fixed bottom-[max(3rem,calc(env(safe-area-inset-bottom)+2.65rem))] sm:bottom-20 inset-x-0 z-10 flex justify-center px-2.5 sm:px-3">
+              <div className="pointer-events-auto inline-flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1 sm:py-1.5 rounded-[4px] border border-[#CBD5E1]/20 bg-[#080E20]/88 max-w-[92vw]">
+                <span className="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full bg-[#DCEBFF] shrink-0" />
+                <p className="font-mono text-[9px] sm:text-[11px] tracking-[0.03em] sm:tracking-[0.04em] text-[#DCE6F7]/95 truncate">
                   {activeCaptionText || 'Focused View'}
                 </p>
                 {focusMode !== 'none' && (
                   <button
                     type="button"
                     onClick={handleExploreFreely}
-                    className="text-[10px] font-mono uppercase tracking-[0.08em] text-[#93C5FD] hover:text-[#E2E8F0] pl-1 border-l border-[#CBD5E1]/20 cursor-pointer whitespace-nowrap"
+                    className="text-[8.5px] sm:text-[10px] font-mono uppercase tracking-[0.08em] text-[#93C5FD] hover:text-[#E2E8F0] pl-1.5 border-l border-[#CBD5E1]/20 cursor-pointer whitespace-nowrap"
                   >
                     Release
                   </button>
@@ -2282,12 +2495,12 @@ export function InfiniteUnknownExperience({
             </div>
           )}
 
-          {/* Minimal Floating Navigation Control Bar */}
-          <div className="fixed bottom-4 inset-x-0 z-10 flex justify-center px-3 pointer-events-none">
+          {/* Minimal Floating Navigation Control Bar (single-row scrollable on phones to keep sky clear) */}
+          <div className="fixed bottom-[max(0.45rem,env(safe-area-inset-bottom))] inset-x-0 z-10 flex justify-center px-2 pointer-events-none">
             <div
               role="toolbar"
               aria-label="Constellation Navigation Controls"
-              className="pointer-events-auto flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 px-2 py-1.5 rounded-[6px] border border-[#CBD5E1]/20 bg-[#070C1E]/78 backdrop-blur-md shadow-lg max-w-full"
+              className="pointer-events-auto flex flex-nowrap sm:flex-wrap items-center justify-start sm:justify-center gap-1 sm:gap-1.5 px-1 sm:px-2 py-1 sm:py-1.5 rounded-[5px] sm:rounded-[6px] border border-[#CBD5E1]/20 bg-[#070C1E]/88 shadow-lg w-fit max-w-full overflow-x-auto"
             >
               {/* Zoom - / + */}
               <div className="flex items-center rounded-[4px] border border-[#CBD5E1]/15 bg-[#0D1630]/75 overflow-hidden">
@@ -2296,11 +2509,11 @@ export function InfiniteUnknownExperience({
                   onClick={() => stepZoom(0.72)}
                   aria-label="Zoom out"
                   title="Zoom Out (-)"
-                  className="p-2 min-h-[38px] min-w-[38px] flex items-center justify-center text-[#E2E8F0] hover:bg-[#19284E] transition-colors cursor-pointer"
+                  className="p-1 sm:p-2 min-h-[24px] min-w-[24px] sm:min-h-[38px] sm:min-w-[38px] flex items-center justify-center text-[#E2E8F0] hover:bg-[#19284E] transition-colors cursor-pointer"
                 >
-                  <Minus className="w-3.5 h-3.5" />
+                  <Minus className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 </button>
-                <span className="px-1.5 font-mono text-[11px] tabular-nums text-[#CBD5E1]/80 select-none">
+                <span className="px-1 sm:px-1.5 font-mono text-[8.5px] sm:text-[11px] tabular-nums text-[#CBD5E1]/80 select-none">
                   {zoomPercent}%
                 </span>
                 <button
@@ -2308,39 +2521,24 @@ export function InfiniteUnknownExperience({
                   onClick={() => stepZoom(1.38)}
                   aria-label="Zoom in"
                   title="Zoom In (+)"
-                  className="p-2 min-h-[38px] min-w-[38px] flex items-center justify-center text-[#E2E8F0] hover:bg-[#19284E] transition-colors cursor-pointer"
+                  className="p-1 sm:p-2 min-h-[24px] min-w-[24px] sm:min-h-[38px] sm:min-w-[38px] flex items-center justify-center text-[#E2E8F0] hover:bg-[#19284E] transition-colors cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 </button>
               </div>
-
-              {/* Permanent Dedication Reference: Find Apshan */}
-              <button
-                type="button"
-                onClick={findApshanConstellation}
-                title="Find The Apshan Constellation"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[38px] rounded-[4px] border text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
-                  inspectedConstellation?.id === APSHAN_CONSTELLATION_ID && focusMode === 'constellation'
-                    ? 'border-[#FBEBC2]/60 bg-[#1B2749] text-[#FFF8E7]'
-                    : 'border-[#DCEBFF]/30 bg-[#101C3D]/80 text-[#EEF4FF] hover:bg-[#1A2B56]'
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5 text-[#FBEBC2]" />
-                <span>Find Apshan</span>
-              </button>
 
               {/* Focus Selected Star */}
               <button
                 type="button"
                 onClick={handleFocusSelectedStarAction}
                 title="Focus Selected Star"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[38px] rounded-[4px] border text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-1 sm:py-2 min-h-[24px] sm:min-h-[38px] rounded-[4px] border text-[9px] sm:text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
                   focusMode === 'star'
                     ? 'border-[#93C5FD]/55 bg-[#19294F] text-[#F8FAFC]'
                     : 'border-[#CBD5E1]/15 bg-[#0D1630]/65 text-[#DCE4F0] hover:bg-[#19284E]'
                 }`}
               >
-                <Crosshair className="w-3.5 h-3.5" />
+                <Crosshair className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 <span className="hidden sm:inline">Focus Star</span>
               </button>
 
@@ -2349,13 +2547,13 @@ export function InfiniteUnknownExperience({
                 type="button"
                 onClick={handleFocusSelectedConstellationAction}
                 title="Focus Selected Constellation (F)"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[38px] rounded-[4px] border text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
-                  focusMode === 'constellation' && inspectedConstellation?.id !== APSHAN_CONSTELLATION_ID
+                className={`inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-1 sm:py-2 min-h-[24px] sm:min-h-[38px] rounded-[4px] border text-[9px] sm:text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
+                  focusMode === 'constellation'
                     ? 'border-[#93C5FD]/55 bg-[#19294F] text-[#F8FAFC]'
                     : 'border-[#CBD5E1]/15 bg-[#0D1630]/65 text-[#DCE4F0] hover:bg-[#19284E]'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 <span className="hidden md:inline">Focus Constellation</span>
               </button>
 
@@ -2364,9 +2562,9 @@ export function InfiniteUnknownExperience({
                 type="button"
                 onClick={handleZoomToFitAction}
                 title="Zoom to Fit Constellation"
-                className="inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[38px] rounded-[4px] border border-[#CBD5E1]/15 bg-[#0D1630]/65 text-[11px] text-[#DCE4F0] hover:bg-[#19284E] transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-1 sm:py-2 min-h-[24px] sm:min-h-[38px] rounded-[4px] border border-[#CBD5E1]/15 bg-[#0D1630]/65 text-[9px] sm:text-[11px] text-[#DCE4F0] hover:bg-[#19284E] transition-colors cursor-pointer whitespace-nowrap"
               >
-                <Maximize2 className="w-3.5 h-3.5" />
+                <Maximize2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 <span className="hidden lg:inline">Zoom to Fit</span>
               </button>
 
@@ -2375,9 +2573,9 @@ export function InfiniteUnknownExperience({
                 type="button"
                 onClick={returnToLastPoint}
                 title="Return to Original Last Point (0)"
-                className="inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[38px] rounded-[4px] border border-[#CBD5E1]/15 bg-[#0D1630]/65 text-[11px] text-[#DCE4F0] hover:bg-[#19284E] transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-1 sm:py-2 min-h-[24px] sm:min-h-[38px] rounded-[4px] border border-[#CBD5E1]/15 bg-[#0D1630]/65 text-[9px] sm:text-[11px] text-[#DCE4F0] hover:bg-[#19284E] transition-colors cursor-pointer whitespace-nowrap"
               >
-                <Compass className="w-3.5 h-3.5" />
+                <Compass className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 <span className="hidden sm:inline">Last Point</span>
               </button>
 
@@ -2386,9 +2584,9 @@ export function InfiniteUnknownExperience({
                 type="button"
                 onClick={resetViewToOverview}
                 title="Reset View (R)"
-                className="inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[38px] rounded-[4px] border border-[#CBD5E1]/15 bg-[#0D1630]/65 text-[11px] text-[#DCE4F0] hover:bg-[#19284E] transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-1 sm:py-2 min-h-[24px] sm:min-h-[38px] rounded-[4px] border border-[#CBD5E1]/15 bg-[#0D1630]/65 text-[9px] sm:text-[11px] text-[#DCE4F0] hover:bg-[#19284E] transition-colors cursor-pointer whitespace-nowrap"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 <span className="hidden lg:inline">Reset</span>
               </button>
 
@@ -2397,13 +2595,13 @@ export function InfiniteUnknownExperience({
                 type="button"
                 onClick={handleExploreFreely}
                 title="Explore Freely — release focus lock (Esc)"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[38px] rounded-[4px] border text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-1 sm:py-2 min-h-[24px] sm:min-h-[38px] rounded-[4px] border text-[9px] sm:text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
                   focusMode === 'none'
                     ? 'border-[#CBD5E1]/35 bg-[#162242] text-[#F1F5F9]'
                     : 'border-[#CBD5E1]/15 bg-[#0D1630]/65 text-[#DCE4F0] hover:bg-[#19284E]'
                 }`}
               >
-                <Move className="w-3.5 h-3.5" />
+                <Move className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 <span className="hidden sm:inline">Explore Freely</span>
               </button>
             </div>

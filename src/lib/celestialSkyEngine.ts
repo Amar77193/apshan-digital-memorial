@@ -2,18 +2,26 @@ import {
   APSHAN_CONSTELLATION,
   APSHAN_CONSTELLATION_ID,
   APSHAN_STARS,
-  isInsideApshanSanctuary,
+  LAST_POINT_STAR,
+  isNearApshanStar,
 } from './apshanConstellation';
 
 export type StarTier = 'distant' | 'medium' | 'prominent' | 'luminous' | 'micro';
 
 export type ConstellationStyle = 'linear' | 'geometric' | 'branching' | 'cluster';
 
-export type DetailLevelNumber = 1 | 2 | 3 | 4 | 5;
+export type DetailLevelNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 
 export interface DetailLevelInfo {
   level: DetailLevelNumber;
   label: string;
+}
+
+export const DEEP_TRACE_ENTER_ZOOM = 3.75; // Enters at Level 2 · Close Binary Field
+export const DEEP_TRACE_EXIT_ZOOM = 3.35;
+
+export function isDeepApshanTraceActive(zoom: number, wasActive: boolean): boolean {
+  return wasActive ? zoom >= DEEP_TRACE_EXIT_ZOOM : zoom >= DEEP_TRACE_ENTER_ZOOM;
 }
 
 export interface CelestialStar {
@@ -136,11 +144,18 @@ function pickPalette(rand: () => number, favorGold = false) {
 }
 
 export function getDetailLevelInfo(zoom: number): DetailLevelInfo {
-  if (zoom < 0.22) return { level: 1, label: 'Vast Overview' };
-  if (zoom < 0.65) return { level: 2, label: 'Constellation Overview' };
-  if (zoom < 1.55) return { level: 3, label: 'Detailed Constellation' };
-  if (zoom < 3.4) return { level: 4, label: 'Deep Exploration' };
-  return { level: 5, label: 'Close Exploration' };
+  if (zoom >= 6.0) return { level: 1, label: 'Sub-Cluster Core' };
+  if (zoom >= 3.75) return { level: 2, label: 'Close Binary Field' };
+  if (zoom >= 2.35) return { level: 3, label: 'Deep Exploration' };
+  if (zoom >= 1.48) return { level: 4, label: 'Stellar Neighborhood' };
+  if (zoom >= 0.94) return { level: 5, label: 'Detailed Constellation' };
+  if (zoom >= 0.6) return { level: 6, label: 'Regional Starfield' };
+  if (zoom >= 0.39) return { level: 7, label: 'Intermediate Sky' };
+  if (zoom >= 0.25) return { level: 8, label: 'Constellation Horizon' };
+  if (zoom >= 0.165) return { level: 9, label: 'Wide Sector View' };
+  if (zoom >= 0.115) return { level: 10, label: 'Deep Galactic Reach' };
+  if (zoom > 0.082) return { level: 11, label: 'Grand Sky Span' };
+  return { level: 12, label: 'Full Celestial Horizon' };
 }
 
 function formatSectorCoord(cx: number, cy: number): string {
@@ -155,11 +170,14 @@ function formatSectorCoord(cx: number, cy: number): string {
   return `Sector ${sx} · ${sy}`;
 }
 
-export function formatStarDescriptor(star: CelestialStar): string {
+export function formatStarDescriptor(
+  star: CelestialStar,
+  revealApshanIdentity = false,
+): string {
   if (star.isLastPoint) {
-    return 'The Last Point · Anchor of Apshan';
+    return 'The Last Point · Anchor Star';
   }
-  if (star.constellationId === APSHAN_CONSTELLATION_ID) {
+  if (star.constellationId === APSHAN_CONSTELLATION_ID && revealApshanIdentity) {
     return `The Apshan Constellation · ${star.magnitudeLabel}`;
   }
   const cx = Math.floor(star.x / CHUNK_SIZE);
@@ -470,19 +488,19 @@ class HierarchicalSkyCache {
   }
 
   getMacroChunk(cx: number, cy: number): SkyChunk {
-    return this.touch(this.macroCache, `M:${cx}:${cy}`, 90, () =>
+    return this.touch(this.macroCache, `M:${cx}:${cy}`, 360, () =>
       generateMacroChunk(cx, cy),
     );
   }
 
   getStandardChunk(cx: number, cy: number): SkyChunk {
-    return this.touch(this.standardCache, `S:${cx}:${cy}`, 180, () =>
+    return this.touch(this.standardCache, `S:${cx}:${cy}`, 260, () =>
       generateStandardChunk(cx, cy),
     );
   }
 
   getMicroChunk(cx: number, cy: number): SkyChunk {
-    return this.touch(this.microCache, `u:${cx}:${cy}`, 180, () =>
+    return this.touch(this.microCache, `u:${cx}:${cy}`, 260, () =>
       generateMicroChunk(cx, cy),
     );
   }
@@ -566,21 +584,24 @@ function generateMacroChunk(cx: number, cy: number): SkyChunk {
     });
   }
 
-  // Wide overview backdrop stars (so Level 1 never feels empty even when standard layer fades out)
-  const fieldCount = 46 + Math.floor(rand() * 18);
+  // Wide overview backdrop stars (so Level 11-12 never feels empty even when standard layer fades out)
+  const fieldCount = 54 + Math.floor(rand() * 18);
   for (let i = 0; i < fieldCount; i += 1) {
     const pal = pickPalette(rand, i % 6 === 0);
+    const fx = baseX + rand() * MACRO_CHUNK_SIZE;
+    const fy = baseY + rand() * MACRO_CHUNK_SIZE;
+    if (isNearApshanStar(fx, fy, 6)) continue;
     stars.push({
       id: `mf-${cx}-${cy}-${i}`,
-      x: baseX + rand() * MACRO_CHUNK_SIZE,
-      y: baseY + rand() * MACRO_CHUNK_SIZE,
-      radius: 1.5 + rand() * 1.4,
+      x: fx,
+      y: fy,
+      radius: 1.45 + rand() * 1.35,
       tier: 'medium',
       scaleLayer: 'macro',
-      minZoom: 0.02,
+      minZoom: 0.018,
       color: pal.color,
       glowColor: pal.glow,
-      baseAlpha: 0.42 + rand() * 0.36,
+      baseAlpha: 0.44 + rand() * 0.36,
       twinklePhase: rand() * Math.PI * 2,
       twinkleSpeed: 0.25 + rand() * 0.45,
       hasRays: false,
@@ -588,7 +609,7 @@ function generateMacroChunk(cx: number, cy: number): SkyChunk {
     });
   }
 
-  // Grand macro constellations visible from Level 1 Vast Overview upward
+  // Grand macro constellations visible across Levels 7-12 (naturally coexisting across the sky)
   const styles: ConstellationStyle[] = ['branching', 'geometric', 'linear', 'cluster'];
   const macroCount = isOriginMacro ? 2 : 2 + (rand() < 0.45 ? 1 : 0);
   for (let i = 0; i < macroCount; i += 1) {
@@ -599,14 +620,14 @@ function generateMacroChunk(cx: number, cy: number): SkyChunk {
         : baseX + (0.18 + rand() * 0.64) * MACRO_CHUNK_SIZE;
     const oy =
       isOriginMacro && i === 0
-        ? -680
+        ? -1280
         : baseY + (0.18 + rand() * 0.64) * MACRO_CHUNK_SIZE;
-    if (isInsideApshanSanctuary(ox, oy)) continue;
+    if (isNearApshanStar(ox, oy, 18)) continue;
     const built = buildConstellationTopology(
       `mc-${cx}-${cy}-${i}`,
       style,
       'macro',
-      0.03,
+      0.025,
       ox,
       oy,
       780 + rand() * 520,
@@ -698,21 +719,24 @@ function generateStandardChunk(cx: number, cy: number): SkyChunk {
     });
   }
 
-  // 2. Distant faint background starfield
-  const distantCount = 60 + Math.floor(rand() * 22);
+  // 2. Distant faint background starfield (populates seamlessly around every constellation)
+  const distantCount = 68 + Math.floor(rand() * 24);
   for (let i = 0; i < distantCount; i += 1) {
     const pal = pickPalette(rand);
+    const sx = baseX + rand() * CHUNK_SIZE;
+    const sy = baseY + rand() * CHUNK_SIZE;
+    if (isNearApshanStar(sx, sy, 4.5)) continue;
     stars.push({
       id: `d-${cx}-${cy}-${i}`,
-      x: baseX + rand() * CHUNK_SIZE,
-      y: baseY + rand() * CHUNK_SIZE,
-      radius: 0.54 + rand() * 0.55,
+      x: sx,
+      y: sy,
+      radius: 0.54 + rand() * 0.58,
       tier: 'distant',
       scaleLayer: 'standard',
       minZoom: 0.24,
       color: pal.color,
       glowColor: pal.glow,
-      baseAlpha: 0.26 + rand() * 0.44,
+      baseAlpha: 0.28 + rand() * 0.44,
       twinklePhase: rand() * Math.PI * 2,
       twinkleSpeed: 0.2 + rand() * 0.5,
       hasRays: false,
@@ -721,35 +745,38 @@ function generateStandardChunk(cx: number, cy: number): SkyChunk {
   }
 
   // 3. Medium ambient stars
-  const mediumCount = 20 + Math.floor(rand() * 9);
+  const mediumCount = 24 + Math.floor(rand() * 10);
   for (let i = 0; i < mediumCount; i += 1) {
     const pal = pickPalette(rand, i % 5 === 0);
+    const mx = baseX + rand() * CHUNK_SIZE;
+    const my = baseY + rand() * CHUNK_SIZE;
+    if (isNearApshanStar(mx, my, 5.5)) continue;
     stars.push({
       id: `m-${cx}-${cy}-${i}`,
-      x: baseX + rand() * CHUNK_SIZE,
-      y: baseY + rand() * CHUNK_SIZE,
-      radius: 1.1 + rand() * 0.75,
+      x: mx,
+      y: my,
+      radius: 1.1 + rand() * 0.78,
       tier: 'medium',
       scaleLayer: 'standard',
       minZoom: 0.16,
       color: pal.color,
       glowColor: pal.glow,
-      baseAlpha: 0.54 + rand() * 0.36,
+      baseAlpha: 0.56 + rand() * 0.36,
       twinklePhase: rand() * Math.PI * 2,
       twinkleSpeed: 0.32 + rand() * 0.65,
       hasRays: false,
-      magnitudeLabel: `Mag ${(2.1 + rand() * 1.2).toFixed(1)}`,
+      magnitudeLabel: `Mag ${(2.0 + rand() * 1.3).toFixed(1)}`,
     });
   }
 
-  // 4. Procedural constellations (keeping a clean sanctuary around The Apshan Constellation)
+  // 4. Procedural constellations (populated continuously with only star-level collision checks)
   const styles: ConstellationStyle[] = ['linear', 'geometric', 'branching', 'cluster'];
   const primaryStyle = styles[Math.floor(rand() * styles.length)];
   const secondaryStyle = styles[Math.floor(rand() * styles.length)];
 
-  const c1x = baseX + (0.24 + rand() * 0.52) * CHUNK_SIZE;
-  const c1y = baseY + (0.22 + rand() * 0.52) * CHUNK_SIZE;
-  if (!isOriginChunk && !isInsideApshanSanctuary(c1x, c1y)) {
+  const c1x = isOriginChunk ? -260 : baseX + (0.24 + rand() * 0.52) * CHUNK_SIZE;
+  const c1y = isOriginChunk ? -240 : baseY + (0.22 + rand() * 0.52) * CHUNK_SIZE;
+  if (!isNearApshanStar(c1x, c1y, 16)) {
     const c1 = buildConstellationTopology(
       `c-${cx}-${cy}-0`,
       primaryStyle,
@@ -763,26 +790,11 @@ function generateStandardChunk(cx: number, cy: number): SkyChunk {
     stars.push(...c1.stars);
     interactiveStars.push(...c1.stars);
     constellations.push(c1.constellation);
-  } else if (isOriginChunk) {
-    // Graceful companion constellation well below/left of APSHAN sanctuary
-    const companion = buildConstellationTopology(
-      'c-origin-companion',
-      'linear',
-      'standard',
-      0.32,
-      -260,
-      460,
-      190,
-      mulberry32(92013),
-    );
-    stars.push(...companion.stars);
-    interactiveStars.push(...companion.stars);
-    constellations.push(companion.constellation);
   }
 
   const c2x = baseX + (0.18 + rand() * 0.62) * CHUNK_SIZE;
   const c2y = baseY + (0.22 + rand() * 0.58) * CHUNK_SIZE;
-  if (!isOriginChunk && !isInsideApshanSanctuary(c2x, c2y) && rand() < 0.88) {
+  if (!isNearApshanStar(c2x, c2y, 16) && rand() < 0.88) {
     const c2 = buildConstellationTopology(
       `c-${cx}-${cy}-1`,
       secondaryStyle,
@@ -800,7 +812,7 @@ function generateStandardChunk(cx: number, cy: number): SkyChunk {
 
   const c3x = baseX + (0.2 + rand() * 0.6) * CHUNK_SIZE;
   const c3y = baseY + (0.2 + rand() * 0.6) * CHUNK_SIZE;
-  if (!isOriginChunk && !isInsideApshanSanctuary(c3x, c3y) && rand() < 0.65) {
+  if (!isNearApshanStar(c3x, c3y, 14) && rand() < 0.68) {
     const c3 = buildConstellationTopology(
       `c-${cx}-${cy}-2`,
       'cluster',
@@ -913,14 +925,17 @@ function generateMicroChunk(cx: number, cy: number): SkyChunk {
   const interactiveStars: CelestialStar[] = [];
   const constellations: CelestialConstellation[] = [];
 
-  // Level 4-5 Deep & Close Exploration faint starfield (emerges progressively on zoom in)
-  const microCount = 34 + Math.floor(rand() * 14);
+  // Level 1-4 Close Exploration faint starfield (emerges progressively on zoom in)
+  const microCount = 36 + Math.floor(rand() * 14);
   for (let i = 0; i < microCount; i += 1) {
     const pal = pickPalette(rand, i % 7 === 0);
+    const ux = baseX + rand() * MICRO_CHUNK_SIZE;
+    const uy = baseY + rand() * MICRO_CHUNK_SIZE;
+    if (isNearApshanStar(ux, uy, 4.5)) continue;
     stars.push({
       id: `uf-${cx}-${cy}-${i}`,
-      x: baseX + rand() * MICRO_CHUNK_SIZE,
-      y: baseY + rand() * MICRO_CHUNK_SIZE,
+      x: ux,
+      y: uy,
       radius: 0.48 + rand() * 0.58,
       tier: 'micro',
       scaleLayer: 'micro',
@@ -935,10 +950,10 @@ function generateMicroChunk(cx: number, cy: number): SkyChunk {
     });
   }
 
-  // Intricate sub-constellations & micro-clusters revealed in Deep / Close exploration
+  // Intricate sub-constellations & micro-clusters revealed in close exploration
   const subX = baseX + (0.2 + rand() * 0.6) * MICRO_CHUNK_SIZE;
   const subY = baseY + (0.2 + rand() * 0.6) * MICRO_CHUNK_SIZE;
-  if (!isInsideApshanSanctuary(subX, subY) && rand() < 0.78) {
+  if (!isNearApshanStar(subX, subY, 18) && rand() < 0.78) {
     const styles: ConstellationStyle[] = ['cluster', 'linear', 'geometric'];
     const style = styles[Math.floor(rand() * styles.length)];
     const sub = buildConstellationTopology(
@@ -997,8 +1012,8 @@ export function getVisibleChunks(
 ): SkyChunk[] {
   const chunks: SkyChunk[] = [];
 
-  // Layer 1: Macro Sky (always active — provides seamless infinite horizon even at 0.045x zoom)
-  const macroRange = queryGridRange(camX, camY, viewportW, viewportH, zoom, MACRO_CHUNK_SIZE, 9);
+  // Layer 1: Macro Sky (always active — provides seamless infinite horizon even at Level 12 zoom)
+  const macroRange = queryGridRange(camX, camY, viewportW, viewportH, zoom, MACRO_CHUNK_SIZE, 7);
   for (let cy = macroRange.minCy; cy <= macroRange.maxCy; cy += 1) {
     for (let cx = macroRange.minCx; cx <= macroRange.maxCx; cx += 1) {
       chunks.push(skyCache.getMacroChunk(cx, cy));
@@ -1055,8 +1070,20 @@ export function findNearestInteractiveStar(
   let bestDistSq = maxWorldDist * maxWorldDist;
   let bestStar: CelestialStar | null = null;
 
-  // Check dedicated Apshan constellation stars first
+  // Check The Last Point anchor star (0, 0)
+  {
+    const dx = LAST_POINT_STAR.x - worldX;
+    const dy = LAST_POINT_STAR.y - worldY;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestDistSq) {
+      bestDistSq = d2;
+      bestStar = LAST_POINT_STAR;
+    }
+  }
+
+  // Check APSHAN micro-constellation stars once close enough to resolve micro layer
   for (const star of APSHAN_STARS) {
+    if (zoom < star.minZoom * 0.72) continue;
     const dx = star.x - worldX;
     const dy = star.y - worldY;
     const d2 = dx * dx + dy * dy;
@@ -1097,7 +1124,18 @@ export function findNearestProminentStar(
   let bestDistSq = Infinity;
   let bestStar: CelestialStar | null = null;
 
+  {
+    const dx = LAST_POINT_STAR.x - worldX;
+    const dy = LAST_POINT_STAR.y - worldY;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestDistSq) {
+      bestDistSq = d2;
+      bestStar = LAST_POINT_STAR;
+    }
+  }
+
   for (const star of APSHAN_STARS) {
+    if (zoom < star.minZoom * 0.72) continue;
     const dx = star.x - worldX;
     const dy = star.y - worldY;
     const d2 = dx * dx + dy * dy;
@@ -1127,5 +1165,5 @@ export function findNearestProminentStar(
 }
 
 export function getLastPointStar(): CelestialStar {
-  return APSHAN_STARS[0];
+  return LAST_POINT_STAR;
 }

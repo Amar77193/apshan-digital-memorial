@@ -46,7 +46,7 @@ function WallCard({
       <button
         type="button"
         onClick={() => onSelect(item)}
-        className={`group w-full text-left border overflow-hidden transition-colors cursor-pointer block ${cardBase}`}
+        className={`group w-full text-center sm:text-left border overflow-hidden transition-colors cursor-pointer block ${cardBase}`}
       >
         <div
           className={`relative overflow-hidden ${dark ? 'bg-[#262420]' : 'bg-[#EAE4D9]'} ${
@@ -67,19 +67,19 @@ function WallCard({
             <ArrowUpRight className="w-3.5 h-3.5" />
           </span>
         </div>
-        <div className="p-4 space-y-1">
-          <div className={`text-[11px] flex items-center gap-1.5 ${muted}`}>
-            <span>{item.isFeatured ? 'Featured photograph' : 'Photograph'}</span>
+        <div className="p-2.5 sm:p-4 space-y-0.5 sm:space-y-1">
+          <div className={`text-[8.5px] sm:text-[11px] flex flex-wrap items-center justify-center sm:justify-start gap-x-1.5 gap-y-0.5 ${muted}`}>
+            <span className="truncate">{item.isFeatured ? 'Featured' : 'Photo'}</span>
             {item.dateLabel && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="tabular-nums">{item.dateLabel}</span>
+                <span className="tabular-nums truncate">{item.dateLabel}</span>
               </>
             )}
           </div>
-          <h3 className="font-serif text-xl leading-snug">{item.title}</h3>
+          <h3 className="font-serif text-[10.5px] sm:text-xl leading-snug line-clamp-2 mobile-safe-text">{item.title}</h3>
           {item.description && (
-            <p className={`text-xs leading-relaxed line-clamp-2 ${muted}`}>{item.description}</p>
+            <p className={`text-[9px] sm:text-xs leading-snug sm:leading-relaxed line-clamp-2 ${muted}`}>{item.description}</p>
           )}
         </div>
       </button>
@@ -92,7 +92,7 @@ function WallCard({
       <button
         type="button"
         onClick={() => onSelect(item)}
-        className={`group w-full text-left border overflow-hidden transition-colors cursor-pointer block ${cardBase}`}
+        className={`group w-full text-center sm:text-left border overflow-hidden transition-colors cursor-pointer block ${cardBase}`}
       >
         <div className="relative aspect-video bg-[#181715] overflow-hidden">
           {item.thumbnailUrl ? (
@@ -113,24 +113,24 @@ function WallCard({
             </span>
           </div>
           {item.durationSeconds ? (
-            <span className="absolute bottom-2 right-2 px-1.5 py-0.5 bg-[#141412]/80 text-[#F5F2EC] text-[10px] tabular-nums">
+            <span className="absolute bottom-2 right-2 px-1.5 py-0.5 bg-[#141412]/80 text-[#F5F2EC] text-[8px] sm:text-[10px] tabular-nums">
               {formatDuration(item.durationSeconds)}
             </span>
           ) : null}
         </div>
-        <div className="p-4 space-y-1">
-          <div className={`text-[11px] flex items-center gap-1.5 ${muted}`}>
+        <div className="p-2.5 sm:p-4 space-y-0.5 sm:space-y-1">
+          <div className={`text-[8.5px] sm:text-[11px] flex flex-wrap items-center justify-center sm:justify-start gap-x-1.5 gap-y-0.5 ${muted}`}>
             <span>Video</span>
             {item.dateLabel && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="tabular-nums">{item.dateLabel}</span>
+                <span className="tabular-nums truncate">{item.dateLabel}</span>
               </>
             )}
           </div>
-          <h3 className="font-serif text-xl leading-snug">{item.title}</h3>
+          <h3 className="font-serif text-[10.5px] sm:text-xl leading-snug line-clamp-2 mobile-safe-text">{item.title}</h3>
           {item.description && (
-            <p className={`text-xs leading-relaxed line-clamp-2 ${muted}`}>{item.description}</p>
+            <p className={`text-[9px] sm:text-xs leading-snug sm:leading-relaxed line-clamp-2 ${muted}`}>{item.description}</p>
           )}
         </div>
       </button>
@@ -143,45 +143,45 @@ function WallCard({
       <button
         type="button"
         onClick={() => onSelect(item)}
-        className={`group w-full text-left border p-5 space-y-4 transition-colors cursor-pointer block ${
+        className={`group w-full text-center sm:text-left border p-3 sm:p-5 space-y-2.5 sm:space-y-4 transition-colors cursor-pointer block ${
           dark
             ? 'bg-[#1B1D1B] border-[#313831] text-[#F5F2EC] hover:border-[#788574]'
             : 'bg-[#F8FAF7] border-[#D8E0D5] text-[#252525] hover:border-[#788574]'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 text-[11px]">
-          <span className={`inline-flex items-center gap-1.5 ${dark ? 'text-[#A6B7A2]' : 'text-[#556651]'}`}>
-            <MessageSquare className="w-3.5 h-3.5" />
-            {item.typeLabel}
+        <div className="flex flex-wrap items-center justify-center sm:justify-between gap-2 text-[8.5px] sm:text-[11px]">
+          <span className={`inline-flex items-center gap-1 sm:gap-1.5 min-w-0 truncate ${dark ? 'text-[#A6B7A2]' : 'text-[#556651]'}`}>
+            <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{item.typeLabel}</span>
           </span>
           {typeof item.messageCount === 'number' && (
-            <span className={`tabular-nums ${muted}`}>{item.messageCount} msgs</span>
+            <span className={`tabular-nums shrink-0 ${muted}`}>{item.messageCount} msgs</span>
           )}
         </div>
 
         {/* Recognizable chat bubble preview */}
-        <div className="space-y-2 py-1">
+        <div className="space-y-1.5 sm:space-y-2 py-0.5 sm:py-1 text-left">
           <div
-            className={`max-w-[85%] px-3 py-1.5 text-[11px] ${
+            className={`max-w-[90%] px-2.5 py-1 text-[8.5px] sm:text-[11px] truncate ${
               dark ? 'bg-[#262926] text-[#C8C3B8]' : 'bg-[#FFFFFF] border border-[#E4E0D8] text-[#4E4A44]'
             }`}
           >
-            {item.people.length > 0 ? `${item.people[0]} · conversation thread` : 'Preserved message thread'}
+            {item.people.length > 0 ? `${item.people[0]} · thread` : 'Message thread'}
           </div>
           <div
-            className={`ml-auto max-w-[82%] px-3 py-1.5 text-[11px] ${
+            className={`ml-auto max-w-[90%] px-2.5 py-1 text-[8.5px] sm:text-[11px] line-clamp-2 ${
               dark ? 'bg-[#333D32] text-[#E6ECE4]' : 'bg-[#E5EEE2] text-[#31402E]'
             }`}
           >
-            {item.description ? item.description.slice(0, 88) : 'Open to read verbatim messages'}
+            {item.description ? item.description.slice(0, 88) : 'Open verbatim messages'}
           </div>
         </div>
 
-        <div className="space-y-1 pt-2 border-t border-current/10">
-          <h3 className="font-serif text-xl leading-snug">{item.title}</h3>
-          <div className={`text-[11px] flex items-center justify-between gap-2 ${muted}`}>
+        <div className="space-y-0.5 sm:space-y-1 pt-1.5 sm:pt-2 border-t border-current/10">
+          <h3 className="font-serif text-[10.5px] sm:text-xl leading-snug line-clamp-2 mobile-safe-text">{item.title}</h3>
+          <div className={`text-[8.5px] sm:text-[11px] flex items-center justify-center sm:justify-between gap-2 ${muted}`}>
             <span className="tabular-nums truncate">{item.dateLabel || 'Date unknown'}</span>
-            <span className="opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+            <span className="hidden sm:inline opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
               Open thread
             </span>
           </div>
@@ -196,10 +196,10 @@ function WallCard({
       <button
         type="button"
         onClick={() => onSelect(item)}
-        className={`group w-full text-left border overflow-hidden transition-colors cursor-pointer block ${cardBase}`}
+        className={`group w-full text-center sm:text-left border overflow-hidden transition-colors cursor-pointer block ${cardBase}`}
       >
-        <div className="flex gap-3.5 p-3.5 items-center">
-          <div className="w-20 h-20 shrink-0 overflow-hidden bg-[#262420] relative">
+        <div className="flex flex-col sm:flex-row gap-2 sm:gap-3.5 p-2.5 sm:p-3.5 items-center">
+          <div className="w-14 h-14 sm:w-20 sm:h-20 shrink-0 overflow-hidden bg-[#262420] relative">
             {item.thumbnailUrl ? (
               <ArchiveImage
                 src={item.thumbnailUrl}
@@ -210,19 +210,19 @@ function WallCard({
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-[#9A846E]">
-                <Music2 className="w-6 h-6" strokeWidth={1.5} />
+                <Music2 className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={1.5} />
               </div>
             )}
           </div>
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className={`text-[11px] flex items-center gap-1.5 ${muted}`}>
-              <span>{item.typeLabel}</span>
+          <div className="min-w-0 flex-1 space-y-0.5 sm:space-y-1 w-full">
+            <div className={`text-[8.5px] sm:text-[11px] flex items-center justify-center sm:justify-start gap-1.5 ${muted}`}>
+              <span className="truncate">{item.typeLabel}</span>
             </div>
-            <h3 className="font-serif text-lg leading-tight line-clamp-2">{item.title}</h3>
-            {item.subtitle && <p className={`text-xs truncate ${muted}`}>{item.subtitle}</p>}
+            <h3 className="font-serif text-[10.5px] sm:text-lg leading-tight line-clamp-2 mobile-safe-text">{item.title}</h3>
+            {item.subtitle && <p className={`text-[9px] sm:text-xs truncate ${muted}`}>{item.subtitle}</p>}
             {domain && (
-              <span className={`inline-flex items-center gap-1 text-[10px] ${muted}`}>
-                {domain} <ExternalLink className="w-2.5 h-2.5" />
+              <span className={`inline-flex items-center justify-center sm:justify-start gap-1 text-[8px] sm:text-[10px] truncate max-w-full ${muted}`}>
+                {domain} <ExternalLink className="w-2.5 h-2.5 shrink-0" />
               </span>
             )}
           </div>
@@ -237,21 +237,21 @@ function WallCard({
       <button
         type="button"
         onClick={() => onSelect(item)}
-        className={`group w-full text-left border p-5 space-y-4 transition-colors cursor-pointer block ${
+        className={`group w-full text-center sm:text-left border p-3 sm:p-5 space-y-2.5 sm:space-y-4 transition-colors cursor-pointer block ${
           dark
             ? 'bg-[#1B1A17] border-[#34312A] text-[#F5F2EC] hover:border-[#C9B39A]'
             : 'bg-[#21201C] border-[#35332D] text-[#F5F2EC] hover:border-[#9A846E]'
         }`}
       >
-        <div className="flex items-center justify-between text-[11px] text-[#BFB7A8]">
-          <span className="inline-flex items-center gap-1.5">
-            <Headphones className="w-3.5 h-3.5" /> Voice recording
+        <div className="flex items-center justify-center sm:justify-between gap-2 text-[8.5px] sm:text-[11px] text-[#BFB7A8]">
+          <span className="inline-flex items-center gap-1 sm:gap-1.5 truncate">
+            <Headphones className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">Voice</span>
           </span>
           {item.durationSeconds ? (
-            <span className="tabular-nums">{formatDuration(item.durationSeconds)}</span>
+            <span className="tabular-nums shrink-0">{formatDuration(item.durationSeconds)}</span>
           ) : null}
         </div>
-        <div className="flex items-center gap-1 h-10">
+        <div className="flex items-center gap-0.5 sm:gap-1 h-7 sm:h-10">
           {MINI_WAVE.map((h, i) => (
             <span
               key={i}
@@ -260,9 +260,9 @@ function WallCard({
             />
           ))}
         </div>
-        <div className="space-y-1">
-          <h3 className="font-serif text-xl leading-snug">{item.title}</h3>
-          {item.subtitle && <p className="text-xs text-[#B5AEA0]">{item.subtitle}</p>}
+        <div className="space-y-0.5 sm:space-y-1">
+          <h3 className="font-serif text-[10.5px] sm:text-xl leading-snug line-clamp-2 mobile-safe-text">{item.title}</h3>
+          {item.subtitle && <p className="text-[9px] sm:text-xs text-[#B5AEA0] truncate">{item.subtitle}</p>}
         </div>
       </button>
     );
@@ -274,7 +274,7 @@ function WallCard({
       <button
         type="button"
         onClick={() => onSelect(item)}
-        className={`group w-full text-left border overflow-hidden transition-colors cursor-pointer block ${cardBase}`}
+        className={`group w-full text-center sm:text-left border overflow-hidden transition-colors cursor-pointer block ${cardBase}`}
       >
         {item.thumbnailUrl && (
           <div className={`aspect-[4/3] overflow-hidden ${dark ? 'bg-[#262420]' : 'bg-[#EAE4D9]'}`}>
@@ -286,14 +286,14 @@ function WallCard({
             />
           </div>
         )}
-        <div className="p-4 space-y-2">
-          <div className={`text-[11px] flex items-center justify-between gap-2 ${muted}`}>
-            <span>{item.typeLabel}</span>
-            {item.dateLabel && <span className="tabular-nums">{item.dateLabel}</span>}
+        <div className="p-2.5 sm:p-4 space-y-1 sm:space-y-2">
+          <div className={`text-[8.5px] sm:text-[11px] flex flex-wrap items-center justify-center sm:justify-between gap-1.5 ${muted}`}>
+            <span className="truncate">{item.typeLabel}</span>
+            {item.dateLabel && <span className="tabular-nums shrink-0">{item.dateLabel}</span>}
           </div>
-          <h3 className="font-serif text-xl leading-snug">{item.title}</h3>
+          <h3 className="font-serif text-[10.5px] sm:text-xl leading-snug line-clamp-2 mobile-safe-text">{item.title}</h3>
           {item.description && (
-            <p className={`text-xs leading-relaxed line-clamp-3 ${muted}`}>{item.description}</p>
+            <p className={`text-[9px] sm:text-xs leading-snug sm:leading-relaxed line-clamp-2 sm:line-clamp-3 ${muted}`}>{item.description}</p>
           )}
         </div>
       </button>
@@ -306,7 +306,7 @@ function WallCard({
       <button
         type="button"
         onClick={() => onSelect(item)}
-        className={`group w-full text-left border overflow-hidden transition-colors cursor-pointer block ${cardBase}`}
+        className={`group w-full text-center sm:text-left border overflow-hidden transition-colors cursor-pointer block ${cardBase}`}
       >
         {item.thumbnailUrl && (
           <div className={`aspect-[16/9] overflow-hidden ${dark ? 'bg-[#262420]' : 'bg-[#EAE4D9]'}`}>
@@ -318,14 +318,14 @@ function WallCard({
             />
           </div>
         )}
-        <div className="p-4 space-y-1.5">
-          <div className={`text-[11px] flex items-center gap-1.5 ${muted}`}>
+        <div className="p-2.5 sm:p-4 space-y-1 sm:space-y-1.5">
+          <div className={`text-[8.5px] sm:text-[11px] flex items-center justify-center sm:justify-start gap-1.5 ${muted}`}>
             <Globe className="w-3 h-3 shrink-0" />
             <span className="truncate">{domain || item.platform}</span>
           </div>
-          <h3 className="font-serif text-lg leading-snug line-clamp-2">{item.title}</h3>
+          <h3 className="font-serif text-[10.5px] sm:text-lg leading-snug line-clamp-2 mobile-safe-text">{item.title}</h3>
           {item.description && (
-            <p className={`text-xs leading-relaxed line-clamp-2 ${muted}`}>{item.description}</p>
+            <p className={`text-[9px] sm:text-xs leading-snug sm:leading-relaxed line-clamp-2 ${muted}`}>{item.description}</p>
           )}
         </div>
       </button>
@@ -338,7 +338,7 @@ function WallCard({
       <button
         type="button"
         onClick={() => onSelect(item)}
-        className={`group w-full text-left border p-5 space-y-3 transition-colors cursor-pointer block ${
+        className={`group w-full text-center sm:text-left border p-3 sm:p-5 space-y-2 sm:space-y-3 transition-colors cursor-pointer block ${
           dark
             ? 'bg-[#201E1A] border-[#38332B] text-[#F5F2EC] hover:border-[#C9B39A]'
             : 'bg-[#FCFBF8] border-[#DED8CC] text-[#252525] hover:border-[#9A846E]'
@@ -349,17 +349,17 @@ function WallCard({
             <ArchiveImage src={item.thumbnailUrl} alt={item.title} dark={dark} className="w-full h-full object-cover" />
           </div>
         ) : (
-          <div className={`flex items-center justify-between text-[11px] pb-2 border-b border-current/10 ${muted}`}>
-            <span className="inline-flex items-center gap-1.5">
-              <FileText className="w-3.5 h-3.5" /> {item.typeLabel}
+          <div className={`flex flex-wrap items-center justify-center sm:justify-between gap-2 text-[8.5px] sm:text-[11px] pb-1.5 sm:pb-2 border-b border-current/10 ${muted}`}>
+            <span className="inline-flex items-center gap-1 sm:gap-1.5 truncate">
+              <FileText className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{item.typeLabel}</span>
             </span>
-            {item.dateLabel && <span className="tabular-nums">{item.dateLabel}</span>}
+            {item.dateLabel && <span className="tabular-nums shrink-0">{item.dateLabel}</span>}
           </div>
         )}
-        <div className="space-y-1">
-          <h3 className="font-serif text-xl leading-snug">{item.title}</h3>
+        <div className="space-y-0.5 sm:space-y-1">
+          <h3 className="font-serif text-[10.5px] sm:text-xl leading-snug line-clamp-2 mobile-safe-text">{item.title}</h3>
           {item.description && (
-            <p className={`text-xs leading-relaxed line-clamp-3 ${muted}`}>{item.description}</p>
+            <p className={`text-[9px] sm:text-xs leading-snug sm:leading-relaxed line-clamp-2 sm:line-clamp-3 ${muted}`}>{item.description}</p>
           )}
         </div>
       </button>
@@ -371,7 +371,7 @@ function WallCard({
     <button
       type="button"
       onClick={() => onSelect(item)}
-      className={`group w-full text-left border overflow-hidden transition-colors cursor-pointer block ${cardBase}`}
+      className={`group w-full text-center sm:text-left border overflow-hidden transition-colors cursor-pointer block ${cardBase}`}
     >
       {item.thumbnailUrl && (
         <div className={`aspect-[4/3] overflow-hidden ${dark ? 'bg-[#262420]' : 'bg-[#EAE4D9]'}`}>
@@ -383,19 +383,19 @@ function WallCard({
           />
         </div>
       )}
-      <div className="p-4 space-y-1.5">
-        <div className={`text-[11px] flex items-center gap-1.5 ${muted}`}>
-          <span>{item.typeLabel}</span>
+      <div className="p-2.5 sm:p-4 space-y-1 sm:space-y-1.5">
+        <div className={`text-[8.5px] sm:text-[11px] flex flex-wrap items-center justify-center sm:justify-start gap-x-1.5 gap-y-0.5 ${muted}`}>
+          <span className="truncate">{item.typeLabel}</span>
           {item.dateLabel && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{item.dateLabel}</span>
+              <span className="tabular-nums truncate">{item.dateLabel}</span>
             </>
           )}
         </div>
-        <h3 className="font-serif text-xl leading-snug">{item.title}</h3>
+        <h3 className="font-serif text-[10.5px] sm:text-xl leading-snug line-clamp-2 mobile-safe-text">{item.title}</h3>
         {item.description && (
-          <p className={`text-xs leading-relaxed line-clamp-3 ${muted}`}>{item.description}</p>
+          <p className={`text-[9px] sm:text-xs leading-snug sm:leading-relaxed line-clamp-2 sm:line-clamp-3 ${muted}`}>{item.description}</p>
         )}
       </div>
     </button>
@@ -420,12 +420,12 @@ export function WallGalleryView({
   if (items.length === 0) {
     return (
       <div
-        className={`border p-12 text-center space-y-2 ${
+        className={`border p-6 sm:p-12 text-center space-y-2 ${
           dark ? 'border-[#302D27] bg-[#1A1916] text-[#D7D1C6]' : 'border-[#E4E0D8] bg-[#FFFFFF] text-[#5E584F]'
         }`}
       >
-        <h2 className="font-serif text-3xl">No memories match these filters</h2>
-        <p className="text-xs opacity-75">
+        <h2 className="font-serif text-[13px] sm:text-3xl">No memories match these filters</h2>
+        <p className="text-[9.5px] sm:text-xs opacity-75">
           Try clearing your search or choosing another category to explore more of the archive.
         </p>
       </div>
@@ -433,10 +433,10 @@ export function WallGalleryView({
   }
 
   return (
-    <div className="space-y-8">
-      <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-5 [column-fill:_balance]">
+    <div className="space-y-6 sm:space-y-8">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5 sm:block sm:columns-2 lg:columns-3 xl:columns-4 sm:gap-5 sm:[column-fill:_balance]">
         {shown.map((item) => (
-          <div key={item.key} className="break-inside-avoid mb-5">
+          <div key={item.key} className="min-w-0 sm:break-inside-avoid sm:mb-5">
             <WallCard item={item} dark={dark} onSelect={onSelectItem} />
           </div>
         ))}
@@ -514,8 +514,8 @@ export function WallTimelineView({
   return (
     <div className="space-y-14">
       {/* Timeline Range Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-current/10">
-        <div className="flex flex-wrap items-center gap-2.5">
+      <div className="flex flex-wrap items-center justify-center sm:justify-between gap-4 pb-5 border-b border-current/10 text-center sm:text-left">
+        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
           <select
             aria-label="From year"
             value={fromYear}
@@ -577,32 +577,32 @@ export function WallTimelineView({
       {/* Dated Chronological Rail */}
       {groupedByYear.length === 0 ? (
         <div
-          className={`border p-10 text-center space-y-2 ${
+          className={`border p-5 sm:p-10 text-center space-y-2 ${
             dark ? 'border-[#302D27] bg-[#1A1916]' : 'border-[#E4E0D8] bg-[#FFFFFF]'
           }`}
         >
-          <h3 className="font-serif text-2xl">No dated memories in this range</h3>
-          <p className={`text-xs ${muted}`}>
+          <h3 className="font-serif text-xl sm:text-2xl">No dated memories in this range</h3>
+          <p className={`text-[9.5px] sm:text-xs ${muted}`}>
             Verified dates appear here automatically as they are added. Undated memories remain preserved below without invented dates.
           </p>
         </div>
       ) : (
-        <div className="space-y-12">
+        <div className="space-y-8 sm:space-y-12">
           {groupedByYear.map(([yr, yearItems]) => (
-            <div key={yr} className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-              <div className="md:col-span-2 md:sticky md:top-28">
+            <div key={yr} className="grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-6 items-start">
+              <div className="md:col-span-2 md:sticky md:top-28 flex flex-col sm:flex-row md:block items-center sm:items-baseline justify-center md:justify-start text-center md:text-left gap-1 sm:gap-2.5">
                 <div
-                  className={`font-serif text-5xl tabular-nums ${
+                  className={`font-serif text-3xl sm:text-5xl tabular-nums leading-none ${
                     dark ? 'text-[#C9B39A]' : 'text-[#9A846E]'
                   }`}
                 >
                   {yr}
                 </div>
-                <div className={`text-xs mt-1 tabular-nums ${muted}`}>
+                <div className={`text-xs md:mt-1 tabular-nums ${muted}`}>
                   {yearItems.length} {yearItems.length === 1 ? 'memory' : 'memories'}
                 </div>
               </div>
-              <div className="md:col-span-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              <div className="md:col-span-10 grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
                 {yearItems.map((it) => (
                   <WallCard key={it.key} item={it} dark={dark} onSelect={onSelectItem} />
                 ))}
@@ -615,21 +615,21 @@ export function WallTimelineView({
       {/* Separate Undated Collection */}
       {undated.length > 0 && (
         <section
-          className={`pt-12 border-t space-y-6 ${
+          className={`pt-8 sm:pt-12 border-t space-y-4 sm:space-y-6 ${
             dark ? 'border-[#302D27]' : 'border-[#E4E0D8]'
           }`}
         >
-          <div className="space-y-1.5 max-w-2xl">
-            <h2 className="font-serif text-3xl tracking-[0.02em]">
+          <div className="space-y-1 sm:space-y-1.5 max-w-2xl mx-auto sm:mx-0 text-center sm:text-left">
+            <h2 className="font-serif text-[13px] sm:text-3xl tracking-[0.02em]">
               MEMORIES WITHOUT A DATE
             </h2>
-            <p className={`font-serif italic text-lg ${muted}`}>
-              Some moments remain part of the story even when their exact place in time is unknown.
+            <p className={`font-serif italic text-[10px] sm:text-lg ${muted}`}>
+              Entries that matter to the record even when no calendar date survives.
             </p>
           </div>
-          <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-5 [column-fill:_balance]">
+          <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5 sm:block sm:columns-2 lg:columns-3 xl:columns-4 sm:gap-5 sm:[column-fill:_balance]">
             {undated.slice(0, 60).map((it) => (
-              <div key={it.key} className="break-inside-avoid mb-5">
+              <div key={it.key} className="min-w-0 sm:break-inside-avoid sm:mb-5">
                 <WallCard item={it} dark={dark} onSelect={onSelectItem} />
               </div>
             ))}

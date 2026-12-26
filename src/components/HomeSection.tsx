@@ -168,11 +168,11 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
     { x: '66%', y: '34%', scale: 0.48, rotate: -4, opacity: 0.86, zIndex: 10 },
   ];
 
-  // Mobile physical coordinates for compact chain
+  // Mobile physical coordinates for compact centered chain
   const MOBILE_SLOTS = [
-    { x: '0%', y: '0%', scale: 1, rotate: 0, opacity: 1, zIndex: 30 },
-    { x: '8%', y: '6%', scale: 0.92, rotate: 2, opacity: 0.88, zIndex: 20 },
-    { x: '15%', y: '11%', scale: 0.84, rotate: -2, opacity: 0.68, zIndex: 10 },
+    { x: '-2%', y: '0%', scale: 1, rotate: 0, opacity: 1, zIndex: 30 },
+    { x: '3%', y: '6%', scale: 0.92, rotate: 2, opacity: 0.88, zIndex: 20 },
+    { x: '7%', y: '11%', scale: 0.84, rotate: -2, opacity: 0.68, zIndex: 10 },
   ];
 
   const getEnterPose = (desktop: boolean, step: 1 | -1) => {
@@ -213,7 +213,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
         index: '01',
         shortLabel: 'Conversations',
         title: 'Conversations & Messages',
-        description: 'Verbatim archived threads from Messenger, WhatsApp, Viber, Instagram, and SMS.',
+        description: 'Actual message threads saved from Messenger, WhatsApp, Viber, Instagram, and SMS.',
         countLabel: `${conversations.length} threads`,
         previews: conversations
           .map((c) => c.title)
@@ -225,7 +225,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
         index: '02',
         shortLabel: 'Media',
         title: 'Photographs & Videos',
-        description: 'Moments organized by album, chronology, shared chat media, and featured frames.',
+        description: 'Everyday snapshots, group photos, trips, and short clips arranged by album and date.',
         countLabel: `${mediaItems.length} items`,
         image:
           mediaItems.find((m) => m.mediaType === 'photo' && m.mediaUrl?.trim())?.mediaUrl ||
@@ -240,7 +240,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
         index: '03',
         shortLabel: 'Voice',
         title: 'Voice & Audio',
-        description: 'Recorded stories, laughter, oral histories, and spoken memories in the listening room.',
+        description: 'Familiar voices, spoken anecdotes, and personal recordings gathered to listen back to.',
         countLabel: `${audioRecordings.length} recordings`,
         image:
           audioRecordings.find((a) => a.relatedPhotoUrl?.trim())?.relatedPhotoUrl ||
@@ -255,7 +255,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
         index: '04',
         shortLabel: 'Social',
         title: 'Social Media Archive',
-        description: 'Preserved posts, original dates, captions, and links with full context.',
+        description: 'Public posts, captions, and shared updates kept with their original context.',
         countLabel: `${socialPosts.length} posts`,
         image: socialPosts.find((p) => p.mediaUrl?.trim())?.mediaUrl,
         previews: socialPosts
@@ -267,8 +267,8 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
         id: 'links',
         index: '05',
         shortLabel: 'Links',
-        title: 'Shared Links & Digital Footprints',
-        description: 'Articles, pages, and videos passed along in conversations and saved bookmarks.',
+        title: 'Shared Links & Footprints',
+        description: 'Videos, articles, and pages passed back and forth in ordinary chats.',
         countLabel: `${sharedLinks.length} links`,
         image: sharedLinks.find((l) => l.previewUrl?.trim())?.previewUrl,
         previews: sharedLinks
@@ -281,7 +281,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
         index: '06',
         shortLabel: 'Favorites',
         title: 'Music & Entertainment',
-        description: 'Songs, playlists, films, shows, games, and teams that shaped everyday joy.',
+        description: 'Songs replayed, films recommended, games followed, and personal favorites.',
         countLabel: `${favorites.length} entries`,
         image: favorites.find((f) => f.relatedMediaUrl?.trim())?.relatedMediaUrl,
         previews: favorites
@@ -294,7 +294,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
         index: '07',
         shortLabel: 'Places',
         title: 'Places & Experiences',
-        description: 'Public landmarks, journeys, and gathering spots pinned on a quiet coordinate map.',
+        description: 'Neighborhood spots, trips, and meaningful addresses marked on a shared map.',
         countLabel: `${places.length} places`,
         image: places.find((p) => p.photoUrl?.trim())?.photoUrl,
         previews: places
@@ -306,8 +306,8 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
         id: 'documents',
         index: '08',
         shortLabel: 'Documents',
-        title: 'Personal Documents & Collections',
-        description: 'Education records, writing, achievements, travel ephemera, and personal objects.',
+        title: 'Personal Documents & Keepsakes',
+        description: 'School records, written notes, awards, travel tickets, and personal belongings.',
         countLabel: `${documents.length} items`,
         image:
           documents.find((d) => d.mediaUrl?.trim())?.mediaUrl ||
@@ -322,7 +322,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
         index: '09',
         shortLabel: 'People',
         title: 'People & Relationships',
-        description: 'Consent-based profiles connecting family, classmates, colleagues, and friends.',
+        description: 'Family, close friends, classmates, and colleagues connected across the record.',
         countLabel: `${people.length} profiles`,
         image: people.find((p) => p.photoUrl?.trim())?.photoUrl,
         previews: people
@@ -335,7 +335,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
         index: '10',
         shortLabel: 'Timeline',
         title: 'Life Timeline',
-        description: 'Every dated approved record across the archive arranged in chronological order.',
+        description: 'Verified dates, life seasons, and decisions placed in chronological order.',
         countLabel: 'Auto-compiled',
         previews: [
           config.lifeDatesLabel || 'Chronological order',
@@ -347,7 +347,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
         index: '11',
         shortLabel: 'Memories',
         title: 'Memories from Others',
-        description: 'Shared stories, reflections, and contributions preserved from those who knew them.',
+        description: 'Firsthand recollections written by people who spent time alongside them.',
         countLabel: `${memories.length} memories`,
         image: memories.find((m) => m.mediaUrl?.trim())?.mediaUrl,
         previews: memories
@@ -433,9 +433,9 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
   ];
 
   const CAT_MOBILE_SLOTS = [
-    { x: '0%', y: '0%', scale: 1, rotate: 0, opacity: 1, zIndex: 30 },
-    { x: '7%', y: '5%', scale: 0.94, rotate: 1.6, opacity: 0.88, zIndex: 20 },
-    { x: '13%', y: '10%', scale: 0.88, rotate: -1.6, opacity: 0.66, zIndex: 10 },
+    { x: '-2%', y: '0%', scale: 1, rotate: 0, opacity: 1, zIndex: 30 },
+    { x: '3%', y: '5%', scale: 0.94, rotate: 1.6, opacity: 0.88, zIndex: 20 },
+    { x: '7%', y: '10%', scale: 0.88, rotate: -1.6, opacity: 0.66, zIndex: 10 },
   ];
 
   const getCatEnterPose = (desktop: boolean, step: 1 | -1) => {
@@ -473,9 +473,9 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.72, ease: [0.16, 1, 0.3, 1] }}
-            className="lg:col-span-5 flex flex-col justify-between space-y-7 sm:space-y-9 min-w-0"
+            className="lg:col-span-5 flex flex-col items-center lg:items-start text-center lg:text-left justify-between space-y-7 sm:space-y-9 min-w-0"
           >
-            <div className="space-y-5 sm:space-y-6">
+            <div className="space-y-5 sm:space-y-6 w-full">
               <div className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase break-words">
                 {config.personFullName}
                 {config.lifeDatesLabel && (
@@ -487,25 +487,39 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
               </div>
 
               <div className="space-y-3.5 sm:space-y-4">
-                <h1 className="font-serif text-[clamp(2.25rem,8.8vw,4.75rem)] leading-[1.01] tracking-[-0.025em] text-[#232323] text-balance">
+                <h1 className="font-serif text-[19px] sm:text-[clamp(2.5rem,5.2vw,4.75rem)] leading-[1.02] tracking-[-0.025em] text-[#232323] text-balance">
                   A LIFE, PRESERVED
                 </h1>
-                <p className="font-serif italic text-[1.2rem] sm:text-xl md:text-[26px] text-[#685545] leading-[1.32] max-w-[34ch]">
-                  A collection of moments, conversations, experiences and memories.
+                <p className="font-serif italic text-[10.5px] sm:text-xl md:text-[26px] text-[#685545] leading-[1.32] max-w-[34ch] mx-auto lg:mx-0">
+                  A digital space dedicated to remembering Apshan Thapa Magar.
                 </p>
               </div>
 
-              <p className="editorial-prose text-[15px] md:text-base text-[#4A4640] max-w-[48ch]">
-                Every life leaves behind countless digital and personal traces. Together, photographs, conversations, voices, shared links, places, and recollections tell a much richer story than any single record could tell alone.
-              </p>
+              <div className="editorial-prose text-[10px] md:text-base text-[#4A4640] max-w-[48ch] mx-auto lg:mx-0 space-y-2.5 sm:space-y-3">
+                <p>
+                  Created following the untimely loss of Apshan, this project is an effort to preserve his life, experiences and memories in digital form.
+                </p>
+                <p>
+                  It brings together his life story, photographs, videos, conversations, voice recordings and personal records. Family, friends and anyone who knew him are welcome to contribute any memories or digital materials they still have, however small they may seem.
+                </p>
+                <p>
+                  Visitors who did not know him personally can also leave a note or place a flower in the memorial garden.
+                </p>
+                <p>
+                  This project is not intended to be a finished collection. It will continue to grow as people contribute memories and new records are added. This will allow his story and the memories connected to him to remain accessible and be revisited in the years ahead.
+                </p>
+                <p className="italic text-[#685545]">
+                  Explore his life. Share a memory. Leave a note or a flower.
+                </p>
+              </div>
             </div>
 
-            <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
+            <div className="space-y-6 w-full">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-center justify-center lg:justify-start gap-2.5 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => onNavigate('wall')}
-                  className="inline-flex items-center justify-center gap-2.5 px-6 min-h-[46px] py-3.5 bg-[#232323] text-[#F5F1E9] text-sm font-medium hover:bg-[#445648] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2.5 px-6 min-h-[28px] sm:min-h-[46px] py-3.5 bg-[#232323] text-[#F5F1E9] text-sm font-medium hover:bg-[#445648] transition-colors whitespace-nowrap shrink-0 cursor-pointer w-full max-w-[260px] sm:w-auto sm:max-w-none"
                 >
                   <Compass className="w-4 h-4" strokeWidth={1.5} />
                   <span>Explore Memory Wall</span>
@@ -513,14 +527,14 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
                 <button
                   type="button"
                   onClick={onOpenContribute}
-                  className="px-5 min-h-[46px] py-3.5 border border-[#B8B3AA] bg-[#FAF7F2]/60 text-[#232323] text-sm hover:border-[#232323] hover:bg-[#EDE6D9] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-5 min-h-[28px] sm:min-h-[46px] py-3.5 border border-[#B8B3AA] bg-[#FAF7F2]/60 text-[#232323] text-sm hover:border-[#232323] hover:bg-[#EDE6D9] transition-colors whitespace-nowrap shrink-0 cursor-pointer w-full max-w-[260px] sm:w-auto sm:max-w-none"
                 >
                   Share a memory
                 </button>
               </div>
 
               <div className="space-y-3 border-t border-[#D8D1C6] pt-5">
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#5E584F]">
+                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 text-xs text-[#5E584F]">
                   <button
                     type="button"
                     onClick={() => onNavigate('search')}
@@ -630,7 +644,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
                           />
                         </div>
                         <div className="pt-2.5 flex items-baseline justify-between gap-3 text-[11px] text-[#6E675E]">
-                          <span className="font-serif italic text-[13.5px] text-[#232323] truncate">
+                          <span className="font-serif italic text-[9.5px] sm:text-[13.5px] text-[#232323] truncate">
                             Fig. {String(deckPos + 1).padStart(2, '0')} · {item.title}
                           </span>
                           <span className="shrink-0 tabular-nums text-[#8B7460]">
@@ -645,8 +659,8 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
             </motion.div>
 
             {/* Mobile Physical Chain Stack */}
-            <div className="sm:hidden relative pb-8 pr-6 overflow-x-clip">
-              <div className="relative w-full aspect-[4/4.3]">
+            <div className="sm:hidden relative pb-8 px-4 overflow-x-clip">
+              <div className="relative w-[92%] mx-auto aspect-[4/4.3]">
                 <AnimatePresence initial={false} custom={lastStep}>
                   {chainItems.map(({ item, slot, deckPos }) => {
                     const target = MOBILE_SLOTS[slot] || MOBILE_SLOTS[2];
@@ -667,7 +681,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
                         }}
                         style={{ transformOrigin: 'top left', zIndex: target.zIndex }}
                         onClick={() => (isFront ? onNavigate(item.target) : stepChain(1))}
-                        className="absolute inset-x-0 top-0 text-left bg-[#FAF7F2] p-2 border border-[#D8D1C6] shadow-[0_18px_36px_-22px_rgba(35,35,35,0.34)] cursor-pointer"
+                        className="absolute inset-x-0 top-0 text-center bg-[#FAF7F2] p-2 border border-[#D8D1C6] shadow-[0_18px_36px_-22px_rgba(35,35,35,0.34)] cursor-pointer"
                       >
                         <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#E9E1D5]">
                           <ArchiveImage
@@ -678,7 +692,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
                             className="w-full h-full object-cover object-top"
                           />
                         </div>
-                        <div className="pt-2 flex items-baseline justify-between gap-2">
+                        <div className="pt-2 flex items-baseline justify-center gap-2">
                           <p className="font-serif italic text-xs text-[#232323] truncate">
                             Fig. {String(deckPos + 1).padStart(2, '0')} · {item.title}
                           </p>
@@ -695,7 +709,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
 
             {/* Quiet Sequential Chain Controls (FIFO / LIFO + Step + Pause) */}
             {deckLength > 1 && (
-              <div className="mt-2 sm:pl-6 lg:pl-10 flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#6E675E]">
+              <div className="mt-2 sm:pl-6 lg:pl-10 flex flex-wrap items-center justify-center sm:justify-between gap-3 text-[11px] text-[#6E675E]">
                 <div className="flex items-center gap-3">
                   <span className="tabular-nums">
                     {String((headIndex % deckLength) + 1).padStart(2, '0')} / {String(deckLength).padStart(2, '0')}
@@ -763,9 +777,9 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
       </section>
 
       {/* Central Philosophy Band */}
-      <section className="border-y border-[#D8D1C6] bg-[#EDE6DA] py-12 md:py-20">
-        <div className="max-w-3xl mx-auto px-4 sm:px-5 md:px-10 text-center space-y-5">
-          <p className="font-serif italic text-[1.35rem] sm:text-2xl md:text-[30px] leading-[1.38] text-[#232323]">
+      <section className="border-y border-[#D8D1C6] bg-[#EDE6DA] py-8 sm:py-12 md:py-20">
+        <div className="max-w-3xl mx-auto px-4 sm:px-5 md:px-10 text-center space-y-4 sm:space-y-5">
+          <p className="font-serif italic text-[11px] sm:text-2xl md:text-[30px] leading-[1.38] text-[#232323]">
             “{config.centralPhilosophy}”
           </p>
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs text-[#6E5B4A]">
@@ -789,18 +803,18 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
       </section>
 
       {/* 11 Archive Categories Library — Sequential FIFO / LIFO Chain */}
-      <section className="max-w-[1320px] mx-auto px-4 sm:px-5 md:px-10 py-14 md:py-24 overflow-x-clip">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-8 border-b border-[#D8D1C6]">
-          <div className="space-y-2">
-            <p className="text-xs text-[#6E5B4A] tracking-[0.12em] uppercase">
-              The Digital & Personal Archive
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-9 sm:py-14 md:py-24 overflow-x-clip">
+        <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-4 sm:gap-5 pb-5 sm:pb-8 border-b border-[#D8D1C6] text-center lg:text-left">
+          <div className="space-y-1.5 sm:space-y-2">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.12em] uppercase">
+              Inside the Archive
             </p>
-            <h2 className="font-serif text-3xl md:text-4xl text-[#232323]">
-              Eleven Dimensions of a Life
+            <h2 className="font-serif text-[12.5px] sm:text-3xl md:text-4xl text-[#232323] leading-tight">
+              Eleven Ways Into This Life
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between lg:justify-end gap-x-5 gap-y-3 text-[11px] text-[#5E584F]">
+          <div className="flex flex-wrap items-center justify-center lg:justify-end gap-x-5 gap-y-3 text-[11px] text-[#5E584F]">
             <p className="tabular-nums">
               {memories.length} memories · {quiltTiles.length} quilt tiles · {gardenPlants.length} garden dedications
             </p>
@@ -952,7 +966,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
                               {cat.previews.map((line, i) => (
                                 <p
                                   key={`${cat.id}-preview-${i}`}
-                                  className="font-serif italic text-[15px] lg:text-base text-[#3E3A35] truncate"
+                                  className="font-serif italic text-[10px] lg:text-base text-[#3E3A35] truncate"
                                 >
                                   “{line}”
                                 </p>
@@ -1000,8 +1014,8 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
           </div>
 
           {/* Mobile Compact Chain */}
-          <div className="md:hidden relative pb-10 pr-5 overflow-x-clip">
-            <div className="relative w-full min-h-[410px]">
+          <div className="md:hidden relative pb-8 px-2 overflow-x-clip">
+            <div className="relative w-full min-h-[225px] sm:min-h-[370px]">
               <AnimatePresence initial={false} custom={catLastStep}>
                 {catChainItems.slice(0, 3).map(({ cat, slot }) => {
                   const target = CAT_MOBILE_SLOTS[slot] || CAT_MOBILE_SLOTS[2];
@@ -1022,7 +1036,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
                       }}
                       style={{ transformOrigin: 'top left', zIndex: target.zIndex }}
                       onClick={() => (isFront ? onNavigate(cat.id) : stepCatChain(1))}
-                      className="absolute left-0 top-0 w-[88%] text-left bg-[#FAF7F2] border border-[#D8D1C6] p-3.5 shadow-[0_18px_36px_-22px_rgba(35,35,35,0.34)] cursor-pointer"
+                      className="absolute left-[7%] top-0 w-[86%] text-center bg-[#FAF7F2] border border-[#D8D1C6] p-3.5 shadow-[0_18px_36px_-22px_rgba(35,35,35,0.34)] cursor-pointer"
                     >
                       {cat.image ? (
                         <div className="relative aspect-[16/9] w-full overflow-hidden border border-[#D8D1C6] bg-[#E9E1D5]">
@@ -1035,12 +1049,12 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
                           />
                         </div>
                       ) : (
-                        <div className="relative aspect-[16/9] w-full overflow-hidden border border-[#D8D1C6] bg-[#EFE9DE] p-4 flex flex-col justify-between">
-                          <div className="flex items-start justify-between gap-2">
+                        <div className="relative aspect-[16/9] w-full overflow-hidden border border-[#D8D1C6] bg-[#EFE9DE] p-4 flex flex-col justify-between text-center">
+                          <div className="flex items-center justify-center gap-2">
                             <span className="text-[10.5px] uppercase tracking-[0.12em] text-[#6E5B4A]">
                               Folio · {cat.shortLabel}
                             </span>
-                            <span className="font-serif text-4xl leading-none text-[#232323]/14 tabular-nums">
+                            <span className="font-serif text-xl leading-none text-[#232323]/20 tabular-nums">
                               {cat.index}
                             </span>
                           </div>
@@ -1052,8 +1066,9 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
                         </div>
                       )}
                       <div className="pt-3 space-y-1.5">
-                        <div className="flex items-baseline justify-between gap-2 text-[11px] text-[#6E5B4A] tabular-nums">
+                        <div className="flex items-baseline justify-center gap-2 text-[11px] text-[#6E5B4A] tabular-nums">
                           <span>{cat.index}</span>
+                          <span>·</span>
                           <span>{isFront ? cat.countLabel : `#${slot}`}</span>
                         </div>
                         <h3 className="font-serif text-xl text-[#232323] leading-snug">
@@ -1063,13 +1078,13 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
                           {cat.description}
                         </p>
                       </div>
-                      <div className="pt-3 mt-3 border-t border-[#E5DFD3] flex items-center justify-between text-xs text-[#445648]">
+                      <div className="pt-3 mt-3 border-t border-[#E5DFD3] flex items-center justify-center gap-3 text-xs text-[#445648]">
                         <span className="inline-flex items-center gap-1">
                           {isFront ? 'Open collection' : 'Bring to front'}
                           <ArrowRight className="w-3 h-3" strokeWidth={1.5} />
                         </span>
                         <span className="text-[10.5px] text-[#8B7460] tabular-nums">
-                          {cat.countLabel}
+                          · {cat.countLabel}
                         </span>
                       </div>
                     </motion.button>
@@ -1080,7 +1095,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
           </div>
 
           {/* Direct Numbered Jump Index — instant access to all 11 dimensions */}
-          <div className="mt-4 pt-5 border-t border-[#D8D1C6] flex flex-wrap items-center gap-x-5 gap-y-2.5">
+          <div className="mt-4 pt-5 border-t border-[#D8D1C6] flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2.5">
             {archiveCategories.map((cat, idx) => {
               const isActive = idx === catHeadIndex;
               return (
@@ -1113,19 +1128,19 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
         {/* Interactive Memorial Spaces */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 mt-16 pt-10 border-t border-[#D8D1C6]">
           {[
-            { id: 'museum' as SectionId, title: 'The Museum', note: 'Rooms, keepsakes, and stories.' },
-            { id: 'quilt' as SectionId, title: 'Quilt of Memories', note: 'Collaborative digital patchwork.' },
-            { id: 'garden' as SectionId, title: 'Garden We Keep', note: 'Living dedications and plantings.' },
-            { id: 'table' as SectionId, title: 'Table of Memories', note: 'Stories around an open seat.' },
-            { id: 'legacy' as SectionId, title: 'Legacy Project', note: 'Meaning carried into action.' },
+            { id: 'museum' as SectionId, title: 'The Museum', note: 'Objects, rooms, and saved details.' },
+            { id: 'quilt' as SectionId, title: 'Quilt of Memories', note: 'Short patches written by many hands.' },
+            { id: 'garden' as SectionId, title: 'Garden We Keep', note: 'Real trees and living dedications.' },
+            { id: 'table' as SectionId, title: 'Table of Memories', note: 'Notes left at a familiar seat.' },
+            { id: 'legacy' as SectionId, title: 'Legacy Project', note: 'Good acts carried out in their name.' },
           ].map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => onNavigate(item.id)}
-              className="text-left py-2 border-b border-transparent hover:border-[#617565] transition-colors group cursor-pointer"
+              className="text-center sm:text-left py-2 border-b border-transparent hover:border-[#617565] transition-colors group cursor-pointer"
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-center sm:justify-between gap-2">
                 <span className="font-serif text-xl text-[#232323] group-hover:text-[#445648]">
                   {item.title}
                 </span>

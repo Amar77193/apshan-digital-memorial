@@ -311,7 +311,7 @@ export function CompanionAdminTab() {
             <button
               type="button"
               onClick={handleAddExcluded}
-              className="px-4 py-2 min-h-[40px] border border-[#B8B3AA] text-xs hover:border-[#232323] cursor-pointer whitespace-nowrap"
+              className="px-4 py-2 min-h-[24px] sm:min-h-[40px] border border-[#B8B3AA] text-xs hover:border-[#232323] cursor-pointer whitespace-nowrap"
             >
               Add
             </button>

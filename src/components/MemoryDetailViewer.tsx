@@ -101,7 +101,7 @@ function PhotoStage({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         className={`relative flex items-center justify-center overflow-hidden select-none touch-none ${
-          fullscreen ? 'flex-1 w-full' : 'aspect-[4/3] max-h-[58vh] w-full'
+          fullscreen ? 'flex-1 w-full' : 'aspect-[4/3] max-h-[36dvh] md:max-h-[58vh] w-full'
         } ${zoom > 1 ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'}`}
       >
         <div
@@ -122,16 +122,16 @@ function PhotoStage({
       </div>
 
       <div
-        className={`flex items-center justify-between gap-2 px-3 py-2 border-t text-xs ${
+        className={`flex items-center justify-between gap-2 px-3 py-1.5 sm:py-2 border-t text-xs ${
           fullscreen
-            ? 'bg-[#161614] border-[#2C2A25] text-[#D7D1C6]'
+            ? 'bg-[#161614] border-[#2C2A25] text-[#D7D1C6] pb-[max(0.5rem,env(safe-area-inset-bottom))]'
             : dark
               ? 'bg-[#1A1916] border-[#2E2C27] text-[#CFC9BE]'
               : 'bg-[#F5F2EC] border-[#E4E0D8] text-[#4E4A44]'
         }`}
       >
-        <span className="tabular-nums text-[11px] opacity-80">{Math.round(zoom * 100)}%</span>
-        <div className="flex items-center gap-1">
+        <span className="tabular-nums text-[9px] sm:text-[11px] opacity-80">{Math.round(zoom * 100)}%</span>
+        <div className="flex items-center gap-0.5 sm:gap-1">
           <button
             type="button"
             aria-label="Zoom out photo"
@@ -140,17 +140,17 @@ function PhotoStage({
               setZoom(next);
               if (next === 1) setPan({ x: 0, y: 0 });
             }}
-            className="p-1.5 hover:opacity-100 opacity-80 cursor-pointer"
+            className="min-w-[26px] min-h-[26px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center hover:opacity-100 opacity-85 cursor-pointer"
           >
-            <ZoomOut className="w-4 h-4" />
+            <ZoomOut className="w-3 h-3 sm:w-4 sm:h-4" />
           </button>
           <button
             type="button"
             aria-label="Zoom in photo"
             onClick={() => setZoom((z) => Math.min(3.5, Number((z + 0.35).toFixed(2))))}
-            className="p-1.5 hover:opacity-100 opacity-80 cursor-pointer"
+            className="min-w-[26px] min-h-[26px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center hover:opacity-100 opacity-85 cursor-pointer"
           >
-            <ZoomIn className="w-4 h-4" />
+            <ZoomIn className="w-3 h-3 sm:w-4 sm:h-4" />
           </button>
           <button
             type="button"
@@ -159,17 +159,17 @@ function PhotoStage({
               setZoom(1);
               setPan({ x: 0, y: 0 });
             }}
-            className="p-1.5 hover:opacity-100 opacity-80 cursor-pointer"
+            className="min-w-[26px] min-h-[26px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center hover:opacity-100 opacity-85 cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </button>
           <button
             type="button"
             aria-label={fullscreen ? 'Exit full screen' : 'View full screen'}
             onClick={() => setFullscreen((f) => !f)}
-            className="p-1.5 hover:opacity-100 opacity-80 cursor-pointer"
+            className="min-w-[26px] min-h-[26px] sm:min-w-0 sm:min-h-0 sm:p-1.5 flex items-center justify-center hover:opacity-100 opacity-85 cursor-pointer"
           >
-            {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            {fullscreen ? <Minimize2 className="w-3 h-3 sm:w-4 sm:h-4" /> : <Maximize2 className="w-3 h-3 sm:w-4 sm:h-4" />}
           </button>
         </div>
       </div>
@@ -494,11 +494,16 @@ export function MemoryDetailViewer({
 
   useEffect(() => {
     if (!item) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [item, onClose]);
 
   const related = useMemo(() => {
@@ -639,11 +644,11 @@ export function MemoryDetailViewer({
       aria-modal="true"
       aria-label={item.title}
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[#12110F]/70 backdrop-blur-[2px] flex items-end md:items-center justify-center md:p-6"
+      className="fixed inset-0 z-50 bg-[#12110F]/70 backdrop-blur-[2px] flex items-stretch md:items-center justify-center md:p-6"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-5xl max-h-[92dvh] md:max-h-[90dvh] overflow-hidden flex flex-col border pb-safe ${
+        className={`w-full max-w-5xl h-dvh md:h-auto md:max-h-[90dvh] overflow-hidden flex flex-col border-0 md:border pb-safe ${
           dark
             ? 'bg-[#171614] text-[#F5F2EC] border-[#302E29]'
             : 'bg-[#FFFFFF] text-[#252525] border-[#E4E0D8]'
@@ -651,7 +656,7 @@ export function MemoryDetailViewer({
       >
         {/* Top bar */}
         <div
-          className={`px-4 sm:px-5 py-3 border-b flex items-center justify-between gap-3 shrink-0 ${
+          className={`px-3.5 sm:px-5 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:py-3 border-b flex items-center justify-between gap-2.5 shrink-0 ${
             dark ? 'border-[#2E2C27]' : 'border-[#E4E0D8]'
           }`}
         >
@@ -685,25 +690,25 @@ export function MemoryDetailViewer({
               type="button"
               onClick={onClose}
               aria-label="Close memory viewer"
-              className={`min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] flex items-center justify-center cursor-pointer ${
+              className={`min-w-[28px] min-h-[28px] md:min-w-[36px] md:min-h-[36px] flex items-center justify-center cursor-pointer ${
                 dark ? 'hover:bg-[#2A2823]' : 'hover:bg-[#F1ECE3]'
               }`}
             >
-              <X className="w-5 h-5" strokeWidth={1.5} />
+              <X className="w-3.5 h-3.5 md:w-5 md:h-5" strokeWidth={1.5} />
             </button>
           </div>
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12">
+        <div className="flex-1 overflow-y-auto touch-scroll grid grid-cols-1 lg:grid-cols-12">
           {/* Left / Main Stage */}
-          <div className="lg:col-span-7 flex flex-col">
+          <div className="lg:col-span-7 flex flex-col min-w-0">
             {renderPrimaryStage()}
             {item.description && (
-              <div className="p-6 md:p-7 space-y-2">
-                <h2 className="font-serif text-2xl md:text-3xl leading-tight">{item.title}</h2>
+              <div className="p-4 sm:p-6 md:p-7 space-y-1.5 sm:space-y-2 text-center sm:text-left">
+                <h2 className="font-serif text-[14px] sm:text-2xl md:text-3xl leading-tight mobile-safe-text">{item.title}</h2>
                 <p
-                  className={`text-sm md:text-[15px] leading-relaxed whitespace-pre-line ${
+                  className={`text-[10.5px] md:text-[15px] leading-relaxed whitespace-pre-line ${
                     dark ? 'text-[#D6CFC3]' : 'text-[#43403A]'
                   }`}
                 >
@@ -712,15 +717,15 @@ export function MemoryDetailViewer({
               </div>
             )}
             {!item.description && (
-              <div className="p-6 md:p-7">
-                <h2 className="font-serif text-2xl md:text-3xl leading-tight">{item.title}</h2>
+              <div className="p-4 sm:p-6 md:p-7 text-center sm:text-left">
+                <h2 className="font-serif text-[14px] sm:text-2xl md:text-3xl leading-tight mobile-safe-text">{item.title}</h2>
               </div>
             )}
           </div>
 
           {/* Right / Metadata & Related Memories */}
           <aside
-            className={`lg:col-span-5 p-6 space-y-7 border-t lg:border-t-0 lg:border-l ${
+            className={`lg:col-span-5 p-4 sm:p-6 space-y-5 sm:space-y-7 border-t lg:border-t-0 lg:border-l ${
               dark
                 ? 'border-[#2E2C27] bg-[#141311]'
                 : 'border-[#E4E0D8] bg-[#FAF8F4]'
@@ -793,7 +798,7 @@ export function MemoryDetailViewer({
               )}
             </dl>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap justify-center sm:justify-start gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -812,7 +817,7 @@ export function MemoryDetailViewer({
 
             {/* Related Memories */}
             <div className="pt-5 border-t border-current/10 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-center sm:justify-between gap-2 text-center sm:text-left">
                 <h3 className="text-[11px] font-medium uppercase tracking-[0.12em] opacity-75">
                   Related Memories ({related.length})
                 </h3>
@@ -876,7 +881,7 @@ export function MemoryDetailViewer({
               )}
 
               {related.length === 0 ? (
-                <p className="text-xs opacity-65 leading-relaxed">
+                <p className="text-xs opacity-65 leading-relaxed text-center sm:text-left">
                   No verified connections recorded for this memory yet. Connections appear when records share an exact person, place, date, conversation reference, or curator link.
                 </p>
               ) : (

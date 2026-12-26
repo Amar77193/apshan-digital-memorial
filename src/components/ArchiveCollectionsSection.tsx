@@ -46,20 +46,20 @@ export function SocialArchiveSection({
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">Social Media Archive</p>
-            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
-              Public Moments & Shared Posts
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-3 sm:gap-6 text-center lg:text-left">
+          <div className="space-y-2 sm:space-y-3 max-w-2xl">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">Social Media Archive</p>
+            <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
+              Saved Social Posts
             </h1>
-            <p className="font-serif italic text-xl text-[#685545]">
-              Privacy-respecting links, original captions, and recorded context from archived social posts.
+            <p className="font-serif italic text-[1rem] sm:text-xl text-[#685545]">
+              Public posts kept with their original captions, publication dates, and outside links.
             </p>
           </div>
-          <p className="text-xs text-[#5E584F] tabular-nums">{posts.length} archived posts</p>
+          <p className="text-[11px] sm:text-xs text-[#5E584F] tabular-nums">{posts.length} archived posts</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 pt-8">
+        <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2 pt-8">
           {SOCIAL_PLATFORMS.map((p) => (
             <button
               key={p.id}
@@ -77,11 +77,11 @@ export function SocialArchiveSection({
         </div>
       </section>
 
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-7 sm:py-12">
         {filtered.length === 0 ? (
           <ArchiveEmptyState
-            title="Social media archive ready for curated entries"
-            body="Preserve posts exported from Facebook, Instagram, TikTok, or YouTube with original URLs, publication dates, captions, and context. Private or scraped content is never imported automatically."
+            title="No social posts added yet"
+            body="Curated posts from Facebook, Instagram, TikTok, or YouTube appear here with original links, dates, captions, and context. Private content is never pulled in automatically."
             actionLabel="Manage Social Archive"
             onAction={() => onNavigate('admin')}
           />
@@ -92,7 +92,7 @@ export function SocialArchiveSection({
               return (
                 <article
                   key={post.id}
-                  className="border border-[#D8D1C6] bg-[#FAF7F2] flex flex-col justify-between"
+                  className="border border-[#D8D1C6] bg-[#FAF7F2] flex flex-col justify-between text-center sm:text-left"
                 >
                   <div>
                     {post.mediaUrl && (
@@ -122,7 +122,7 @@ export function SocialArchiveSection({
                       )}
                     </div>
                   </div>
-                  <div className="px-6 py-4 border-t border-[#E4DDD1] flex items-center justify-between gap-3 text-xs text-[#6E675E]">
+                  <div className="px-6 py-4 border-t border-[#E4DDD1] flex flex-wrap items-center justify-center sm:justify-between gap-3 text-xs text-[#6E675E]">
                     <span className="truncate">{post.sourceLabel || 'Archive record'}</span>
                     {safeOriginal && safeOriginal.startsWith('https://') && (
                       <a
@@ -182,23 +182,23 @@ export function SharedLinksSection({
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
-              Shared Links & Digital Footprints
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-3 sm:gap-6 text-center lg:text-left">
+          <div className="space-y-2 sm:space-y-3 max-w-2xl">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+              Shared Links & Footprints
             </p>
-            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
-              Things Passed Along & Saved
+            <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
+              Links Passed Along
             </h1>
-            <p className="font-serif italic text-xl text-[#685545]">
-              Articles, videos, pages, and references shared in conversations — with original dates and availability notes.
+            <p className="font-serif italic text-[1rem] sm:text-xl text-[#685545]">
+              Articles, videos, and pages shared inside everyday chats — with dates and availability notes.
             </p>
           </div>
-          <p className="text-xs text-[#5E584F] tabular-nums">{links.length} saved links</p>
+          <p className="text-[11px] sm:text-xs text-[#5E584F] tabular-nums">{links.length} saved links</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 pt-8">
+        <div className="flex flex-wrap items-center justify-center lg:justify-start gap-4 pt-8">
           <select
             aria-label="Filter by availability"
             value={availabilityFilter}
@@ -225,11 +225,11 @@ export function SharedLinksSection({
         </div>
       </section>
 
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-7 sm:py-12">
         {filtered.length === 0 ? (
           <ArchiveEmptyState
-            title="Digital footprint log ready for shared links"
-            body="Record URLs shared in conversations or saved bookmarks, noting who shared each link, when it was shared, which conversation referenced it, and whether it remains online."
+            title="No shared links logged yet"
+            body="Keep track of URLs passed along in chats or saved bookmarks, noting who shared them, when, and whether the original page stays online."
             actionLabel="Manage Shared Links"
             onAction={() => onNavigate('admin')}
           />
@@ -240,7 +240,7 @@ export function SharedLinksSection({
               return (
                 <article
                   key={link.id}
-                  className="p-6 md:p-7 flex flex-col md:flex-row md:items-start justify-between gap-6"
+                  className="p-6 md:p-7 flex flex-col md:flex-row items-center md:items-start justify-between gap-6 text-center md:text-left"
                 >
                   <div className="space-y-2 max-w-3xl">
                     <div className="text-[11px] uppercase tracking-[0.08em] text-[#6E5B4A] tabular-nums">
@@ -306,9 +306,9 @@ const FAV_DESKTOP_SLOTS = [
 ];
 
 const FAV_MOBILE_SLOTS = [
-  { x: '0%', y: '0%', scale: 1, rotate: 0, opacity: 1, zIndex: 30 },
-  { x: '7%', y: '5%', scale: 0.94, rotate: 1.6, opacity: 0.88, zIndex: 20 },
-  { x: '13%', y: '10%', scale: 0.88, rotate: -1.6, opacity: 0.66, zIndex: 10 },
+  { x: '-2%', y: '0%', scale: 1, rotate: 0, opacity: 1, zIndex: 30 },
+  { x: '3%', y: '5%', scale: 0.94, rotate: 1.6, opacity: 0.88, zIndex: 20 },
+  { x: '7%', y: '10%', scale: 0.88, rotate: -1.6, opacity: 0.66, zIndex: 10 },
 ];
 
 function getFavEnterPose(desktop: boolean, step: 1 | -1) {
@@ -411,24 +411,24 @@ export function FavoritesSection({
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-3 sm:gap-6 text-center lg:text-left">
+          <div className="space-y-2 sm:space-y-3 max-w-2xl">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
               Music & Entertainment
             </p>
-            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
-              Sounds, Stories & Pastimes
+            <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
+              Music, Films & Pastimes
             </h1>
-            <p className="font-serif italic text-xl text-[#685545]">
-              Songs, artists, films, shows, games, and teams that meant something — linking outward to legitimate sources.
+            <p className="font-serif italic text-[1rem] sm:text-xl text-[#685545]">
+              Songs replayed, films recommended, shows followed, and games enjoyed — linked out to official sources.
             </p>
           </div>
-          <p className="text-xs text-[#5E584F] tabular-nums">{items.length} catalogued entries</p>
+          <p className="text-[11px] sm:text-xs text-[#5E584F] tabular-nums">{items.length} catalogued entries</p>
         </div>
 
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-8">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col lg:flex-row items-center justify-between gap-4 pt-8">
+          <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
             {FAVORITE_KINDS.map((k) => (
               <button
                 key={k.id}
@@ -446,7 +446,7 @@ export function FavoritesSection({
           </div>
 
           {deckLength > 1 && (
-            <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#6E675E] shrink-0">
+            <div className="flex flex-wrap items-center justify-center lg:justify-end gap-3 text-[11px] text-[#6E675E] shrink-0">
               <span className="tabular-nums whitespace-nowrap">
                 {String(safeHead + 1).padStart(2, '0')} / {String(deckLength).padStart(2, '0')}
                 {paused ? ' · Paused' : hovered ? ' · Holding' : ' · 2s auto'}
@@ -514,11 +514,11 @@ export function FavoritesSection({
         </div>
       </section>
 
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-7 sm:py-12">
         {filtered.length === 0 ? (
           <ArchiveEmptyState
-            title="Catalogue ready for favorite music, films, and interests"
-            body="Add verified songs, playlists, movies, shows, games, or sports with why they mattered and links to official streaming or reference pages. No copyrighted audio or video is redistributed here."
+            title="No favorites added yet"
+            body="Catalogue confirmed songs, playlists, movies, shows, games, or sports with why they mattered and links to official pages."
             actionLabel="Manage Music & Entertainment"
             onAction={() => onNavigate('admin')}
           />
@@ -667,7 +667,7 @@ export function FavoritesSection({
             </div>
 
             {/* Mobile Compact Physical Chain */}
-            <div className="md:hidden relative pb-10 pr-5">
+            <div className="md:hidden relative pb-10 px-2">
               <div className="relative w-full min-h-[420px]">
                 <AnimatePresence initial={false} custom={lastStep}>
                   {chainItems.slice(0, 3).map(({ item, slot, deckPos }) => {
@@ -700,7 +700,7 @@ export function FavoritesSection({
                             stepChain(1);
                           }
                         }}
-                        className={`absolute left-0 top-0 w-[88%] bg-[#FAF7F2] border border-[#D8D1C6] p-3.5 shadow-[0_18px_36px_-22px_rgba(35,35,35,0.34)] overflow-hidden ${
+                        className={`absolute left-[6%] top-0 w-[88%] bg-[#FAF7F2] border border-[#D8D1C6] p-3.5 shadow-[0_18px_36px_-22px_rgba(35,35,35,0.34)] overflow-hidden text-center ${
                           isFront ? '' : 'cursor-pointer'
                         }`}
                       >
@@ -715,7 +715,7 @@ export function FavoritesSection({
                             />
                           </div>
                         ) : (
-                          <div className="relative aspect-[16/9] w-full overflow-hidden border border-[#E4DDD1] bg-[#EFE9DE] p-4 flex flex-col justify-between">
+                          <div className="relative aspect-[16/9] w-full overflow-hidden border border-[#E4DDD1] bg-[#EFE9DE] p-4 flex flex-col justify-between text-center">
                             <div className="flex items-start justify-between gap-2">
                               <span className="text-[10.5px] uppercase tracking-[0.12em] text-[#6E5B4A]">
                                 {item.kind}
@@ -724,13 +724,13 @@ export function FavoritesSection({
                                 {String(deckPos + 1).padStart(2, '0')}
                               </span>
                             </div>
-                            <p className="font-serif italic text-sm text-[#3E3A35] truncate border-t border-[#D8D1C6] pt-2">
+                            <p className="font-serif italic text-sm text-[#3E3A35] truncate border-t border-[#D8D1C6] pt-2 text-center">
                               {item.creator || item.title}
                             </p>
                           </div>
                         )}
-                        <div className="pt-3 space-y-1.5">
-                          <div className="flex items-baseline justify-between gap-2 text-[10.5px] uppercase tracking-[0.08em] text-[#6E5B4A] tabular-nums">
+                        <div className="pt-3 space-y-1.5 text-center">
+                          <div className="flex items-baseline justify-center gap-2 text-[10.5px] uppercase tracking-[0.08em] text-[#6E5B4A] tabular-nums">
                             <span className="truncate">
                               {String(deckPos + 1).padStart(2, '0')} · {item.kind}
                               {item.creator ? ` · ${item.creator}` : ''}
@@ -751,7 +751,7 @@ export function FavoritesSection({
                             </p>
                           )}
                         </div>
-                        <div className="pt-3 mt-3 border-t border-[#E4DDD1] flex items-center justify-between text-xs">
+                        <div className="pt-3 mt-3 border-t border-[#E4DDD1] flex flex-wrap items-center justify-center gap-3 text-xs">
                           {hasExternal ? (
                             <a
                               href={safeUrl}
@@ -789,7 +789,7 @@ export function FavoritesSection({
 
             {/* Direct Numbered Jump Index — one click to pull any entry straight to front */}
             {deckLength > 1 && (
-              <div className="mt-4 pt-5 border-t border-[#D8D1C6] flex flex-wrap items-center gap-x-5 gap-y-2.5">
+              <div className="mt-4 pt-5 border-t border-[#D8D1C6] flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2.5">
                 {filtered.map((entry, idx) => {
                   const isActive = idx === safeHead;
                   return (
@@ -850,28 +850,28 @@ export function PlacesSection({
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-3 sm:gap-6 text-center lg:text-left">
+          <div className="space-y-2 sm:space-y-3 max-w-2xl">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
               Places & Experiences
             </p>
-            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
-              Where Stories Happened
+            <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
+              Places on the Map
             </h1>
-            <p className="font-serif italic text-xl text-[#685545]">
-              Public landmarks, cities, journeys, and meaningful gathering places. Private home addresses are intentionally excluded.
+            <p className="font-serif italic text-[1rem] sm:text-xl text-[#685545]">
+              Neighborhood spots, trips, schools, and gathering places. Private home addresses are left off the map.
             </p>
           </div>
-          <p className="text-xs text-[#5E584F] tabular-nums">{places.length} mapped places</p>
+          <p className="text-[11px] sm:text-xs text-[#5E584F] tabular-nums">{places.length} mapped places</p>
         </div>
       </section>
 
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12 space-y-10">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-7 sm:py-12 space-y-6 sm:space-y-10">
         {places.length === 0 ? (
           <ArchiveEmptyState
-            title="Atlas ready for meaningful places & journeys"
-            body="Add cities, campuses, trails, cafes, or travel destinations with approximate coordinates, visit dates, photographs, and notes. Avoid entering private residential addresses."
+            title="No places mapped yet"
+            body="Pin cities, schools, trails, cafés, or trips with approximate coordinates, visit dates, and notes while keeping private residences unlisted."
             actionLabel="Manage Places & Experiences"
             onAction={() => onNavigate('admin')}
           />
@@ -934,13 +934,13 @@ export function PlacesSection({
                     key={p.id}
                     type="button"
                     onClick={() => setSelectedId(p.id)}
-                    className={`p-3 text-left border transition-colors cursor-pointer ${
+                    className={`p-3 text-center sm:text-left border transition-colors cursor-pointer ${
                       selected?.id === p.id
                         ? 'border-[#445648] bg-[#FAF7F2]'
                         : 'border-[#D8D1C6] bg-[#F5F1E9] hover:border-[#8B7460]'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 text-xs text-[#445648]">
+                    <div className="flex items-center justify-center sm:justify-start gap-1.5 text-xs text-[#445648]">
                       <MapPin className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate font-serif text-base text-[#232323]">{p.name}</span>
                     </div>
@@ -953,7 +953,7 @@ export function PlacesSection({
             </div>
 
             {selected && (
-              <aside className="lg:col-span-4 border border-[#D8D1C6] bg-[#FAF7F2] p-6 space-y-4">
+              <aside className="lg:col-span-4 border border-[#D8D1C6] bg-[#FAF7F2] p-6 space-y-4 text-center lg:text-left">
                 {selected.photoUrl && (
                   <div className="aspect-[4/3] overflow-hidden bg-[#E9E1D5] border border-[#E4DDD1]">
                     <ArchiveImage
@@ -967,7 +967,7 @@ export function PlacesSection({
                   <div className="text-[11px] uppercase tracking-[0.1em] text-[#6E5B4A] tabular-nums">
                     {selected.visitDate || 'Date unknown'} · {selected.lat.toFixed(2)}, {selected.lng.toFixed(2)}
                   </div>
-                  <h2 className="font-serif text-3xl">{selected.name}</h2>
+                  <h2 className="font-serif text-[12px] sm:text-3xl">{selected.name}</h2>
                 </div>
                 {selected.description && (
                   <p className="text-sm text-[#4A4640] leading-relaxed">{selected.description}</p>
@@ -978,7 +978,7 @@ export function PlacesSection({
                   </p>
                 )}
                 {selected.relatedPeople.length > 0 && (
-                  <div className="text-xs text-[#5E584F] flex flex-wrap gap-2 pt-2 border-t border-[#E4DDD1]">
+                  <div className="text-xs text-[#5E584F] flex flex-wrap justify-center lg:justify-start gap-2 pt-2 border-t border-[#E4DDD1]">
                     <span>People:</span>
                     {selected.relatedPeople.map((person) => (
                       <button
@@ -1039,23 +1039,23 @@ export function DocumentsSection({
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
-              Personal Documents & Collections
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-3 sm:gap-6 text-center lg:text-left">
+          <div className="space-y-2 sm:space-y-3 max-w-2xl">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+              Personal Documents & Keepsakes
             </p>
-            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
-              Papers, Keepsakes & Traces
+            <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
+              Notes, Papers & Keepsakes
             </h1>
-            <p className="font-serif italic text-xl text-[#685545]">
-              School records, handwritten notes, achievements, travel ephemera, and treasured objects kept with their story.
+            <p className="font-serif italic text-[1rem] sm:text-xl text-[#685545]">
+              School papers, handwritten pages, awards, tickets, and personal items preserved with context.
             </p>
           </div>
-          <p className="text-xs text-[#5E584F] tabular-nums">{documents.length} items</p>
+          <p className="text-[11px] sm:text-xs text-[#5E584F] tabular-nums">{documents.length} items</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 pt-8">
+        <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2 pt-8">
           {DOC_TYPES.map((t) => (
             <button
               key={t.id}
@@ -1073,18 +1073,18 @@ export function DocumentsSection({
         </div>
       </section>
 
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-7 sm:py-12">
         {filtered.length === 0 ? (
           <ArchiveEmptyState
-            title="Collections cabinet ready for personal documents"
-            body="Catalogue certificates, essays, letters, tickets, drawings, or photographs of physical keepsakes — with privacy review so sensitive identification numbers are never exposed."
+            title="No documents or keepsakes added yet"
+            body="Record school certificates, writings, letters, tickets, or photos of personal keepsakes after checking that sensitive identification details stay private."
             actionLabel="Manage Documents & Collections"
             onAction={() => onNavigate('admin')}
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
             {filtered.map((doc) => (
-              <article key={doc.id} className="border border-[#D8D1C6] bg-[#FAF7F2] flex flex-col">
+              <article key={doc.id} className="border border-[#D8D1C6] bg-[#FAF7F2] flex flex-col text-center sm:text-left">
                 {doc.mediaUrl && (
                   <div className="aspect-[4/3] overflow-hidden bg-[#E9E1D5] border-b border-[#E4DDD1]">
                     <ArchiveImage src={doc.mediaUrl} alt={doc.title} className="w-full h-full object-cover" />
@@ -1146,23 +1146,23 @@ export function PeopleSection({
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-3 sm:gap-6 text-center lg:text-left">
+          <div className="space-y-2 sm:space-y-3 max-w-2xl">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
               People & Relationships
             </p>
-            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
-              Lives Intertwined
+            <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
+              People Around Them
             </h1>
-            <p className="font-serif italic text-xl text-[#685545]">
-              Consent-based profiles connecting family, classmates, colleagues, and friends to shared archive records.
+            <p className="font-serif italic text-[1rem] sm:text-xl text-[#685545]">
+              Family, friends, classmates, and coworkers listed with permission and linked to shared entries.
             </p>
           </div>
-          <p className="text-xs text-[#5E584F] tabular-nums">{people.length} profiles</p>
+          <p className="text-[11px] sm:text-xs text-[#5E584F] tabular-nums">{people.length} profiles</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 pt-8">
+        <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2 pt-8">
           {PERSON_CATEGORIES.map((c) => (
             <button
               key={c.id}
@@ -1180,11 +1180,11 @@ export function PeopleSection({
         </div>
       </section>
 
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-7 sm:py-12">
         {filtered.length === 0 ? (
           <ArchiveEmptyState
-            title="Directory ready for consent-based profiles"
-            body="Add family members, friends, mentors, and peers who gave permission to be listed here. Selecting any person searches across conversations, photographs, places, and shared memories."
+            title="No people listed yet"
+            body="Add family members, close friends, classmates, and colleagues who gave permission to appear. Selecting any name searches for their mentions across conversations, photos, and places."
             actionLabel="Manage People & Relationships"
             onAction={() => onNavigate('admin')}
           />
@@ -1193,10 +1193,10 @@ export function PeopleSection({
             {filtered.map((person) => (
               <article
                 key={person.id}
-                className="border border-[#D8D1C6] bg-[#FAF7F2] p-6 flex flex-col justify-between gap-4"
+                className="border border-[#D8D1C6] bg-[#FAF7F2] p-6 flex flex-col justify-between gap-4 text-center sm:text-left"
               >
                 <div className="space-y-3">
-                  <div className="flex items-start gap-4">
+                  <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4">
                     {person.photoUrl && (
                       <ArchiveImage
                         src={person.photoUrl}
@@ -1220,7 +1220,7 @@ export function PeopleSection({
                     </p>
                   )}
                 </div>
-                <div className="pt-3 border-t border-[#E4DDD1] flex items-center justify-between text-xs">
+                <div className="pt-3 border-t border-[#E4DDD1] flex flex-wrap items-center justify-center sm:justify-between gap-2 text-xs">
                   <span className="text-[#6E675E]">
                     {person.consentRecorded ? 'Consent recorded' : 'Curator-listed'}
                   </span>
@@ -1256,9 +1256,9 @@ function ArchiveEmptyState({
   onAction: () => void;
 }) {
   return (
-    <div className="border border-[#D8D1C6] bg-[#FAF7F2] p-10 md:p-14 text-center space-y-4">
-      <h2 className="font-serif text-3xl text-[#232323]">{title}</h2>
-      <p className="text-sm text-[#5E584F] max-w-xl mx-auto leading-relaxed">{body}</p>
+    <div className="border border-[#D8D1C6] bg-[#FAF7F2] p-5 sm:p-10 md:p-14 text-center space-y-3 sm:space-y-4">
+      <h2 className="font-serif text-[12px] sm:text-3xl text-[#232323] leading-tight">{title}</h2>
+      <p className="text-[9.5px] sm:text-sm text-[#5E584F] max-w-xl mx-auto leading-relaxed">{body}</p>
       <button
         type="button"
         onClick={onAction}

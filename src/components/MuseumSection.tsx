@@ -126,21 +126,21 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
       {/* Header Banner */}
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
-          <div className="lg:col-span-8 space-y-3">
-            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-10 border-b border-[#D8D1C6]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-center lg:items-end text-center lg:text-left">
+          <div className="lg:col-span-8 space-y-2 sm:space-y-3">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
               Section 01 · Digital exhibition
             </p>
-            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
+            <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
               The Museum of a Life
             </h1>
-            <p className="font-serif italic text-xl text-[#685545]">
-              Discover the person behind the memories.
+            <p className="font-serif italic text-[1rem] sm:text-xl text-[#685545]">
+              Rooms arranged around photographs, familiar objects, and the people who knew him.
             </p>
           </div>
-          <div className="lg:col-span-4 text-sm text-[#5E584F] leading-relaxed lg:text-right">
-            Every photograph, keepsake, relationship, and aspiration shown here is curated by the memorial administrator. No biographical details are invented.
+          <div className="lg:col-span-4 text-[9.5px] sm:text-sm text-[#5E584F] leading-relaxed text-center lg:text-right">
+            Every photograph, keepsake, relationship, and note shown here is placed by the archive curator. Only confirmed details belong in these rooms.
           </div>
         </div>
       </section>
@@ -148,7 +148,7 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
       {/* Room Navigation Rail */}
       <div className="border-b border-[#D8D1C6] bg-[#EFE9DE] sticky top-14 md:top-16 z-20">
         <div className="max-w-[1320px] mx-auto px-4 sm:px-5 md:px-10 overflow-x-auto touch-scroll">
-          <div className="flex items-center gap-6 md:gap-8 py-3.5 min-w-max">
+          <div className="flex items-center gap-6 md:gap-8 py-3.5 min-w-max w-fit max-w-none mx-auto lg:mx-0">
             {rooms.map((room, idx) => {
               const active = room.id === currentRoom?.id;
               return (
@@ -185,17 +185,17 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-            className="max-w-[1320px] mx-auto px-5 md:px-10 py-14 md:py-20"
+            className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-7 sm:py-14 md:py-20"
           >
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center pb-14 border-b border-[#D8D1C6]">
-              <div className="lg:col-span-6 space-y-4">
-                <h2 className="font-serif text-3xl md:text-4xl text-[#232323]">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-10 items-center pb-7 sm:pb-14 border-b border-[#D8D1C6]">
+              <div className="lg:col-span-6 space-y-2.5 sm:space-y-4 text-center lg:text-left">
+                <h2 className="font-serif text-[1.4rem] sm:text-3xl md:text-4xl text-[#232323] leading-tight">
                   {currentRoom.title}
                 </h2>
-                <p className="font-serif italic text-lg text-[#685545]">
+                <p className="font-serif italic text-[0.98rem] sm:text-lg text-[#685545]">
                   {currentRoom.subtitle}
                 </p>
-                <p className="editorial-prose text-[15px] text-[#4A4640]">
+                <p className="editorial-prose text-[9.5px] sm:text-[15px] text-[#4A4640] mx-auto lg:mx-0">
                   {currentRoom.description}
                 </p>
                 {currentRoom.roomKey === 'the-little-things' && (
@@ -215,7 +215,7 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
 
             {/* Room C Category Filter */}
             {currentRoom.roomKey === 'the-people' && peopleCategories.length > 1 && (
-              <div className="flex flex-wrap items-center gap-2 pt-8">
+              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2 pt-8">
                 {peopleCategories.map((cat) => (
                   <button
                     key={cat}
@@ -234,18 +234,18 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
             )}
 
             {/* Room Exhibits */}
-            <div className="pt-12">
+            <div className="pt-7 sm:pt-12">
               {filteredRoomItems.length === 0 ? (
-                <div className="border border-[#D8D1C6] bg-[#FAF7F2] p-10 md:p-14 text-center space-y-4">
-                  <h3 className="font-serif text-2xl md:text-3xl text-[#232323]">
-                    This room is ready for real exhibits
+                <div className="border border-[#D8D1C6] bg-[#FAF7F2] p-5 sm:p-10 md:p-14 text-center space-y-3 sm:space-y-4">
+                  <h3 className="font-serif text-[1.25rem] sm:text-2xl md:text-3xl text-[#232323]">
+                    This room is empty for now
                   </h3>
                   <p className="text-sm text-[#5E584F] max-w-xl mx-auto leading-relaxed">
                     {currentRoom.roomKey === 'the-little-things'
-                      ? 'Add confirmed interactive keepsakes—favorite foods, music, places, habits, or familiar sayings—from the Museum Manager. Each object becomes clickable to reveal its story.'
+                      ? 'Confirmed personal keepsakes—foods, music, habits, places, or familiar sayings—can be added from the Museum Manager. Each object opens to show the note behind it.'
                       : currentRoom.roomKey === 'photographs'
-                        ? 'Upload or link verified photographs and videos to build an editorial gallery with full-screen zoom, pan, captions, and dates.'
-                        : 'Add confirmed milestones, photographs, stories, or relationships using the Administrator Dashboard so every detail reflects a real life.'}
+                        ? 'Confirmed photographs and clips appear here with full-screen zoom, captions, and dates once added by the curator.'
+                        : 'Confirmed milestones, photographs, notes, or relationships appear here once added from the Administrator Dashboard.'}
                   </p>
                   <div className="pt-2 flex flex-wrap justify-center gap-3">
                     <button
@@ -266,7 +266,7 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
 
                   {/* Interactive Exhibit Schema Preview strictly framed as unpopulated slots */}
                   {currentRoom.roomKey === 'the-little-things' && (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-3xl mx-auto pt-8 text-left">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-3xl mx-auto pt-8 text-center sm:text-left">
                       {[
                         { label: 'Favorite music', icon: Headphones },
                         { label: 'Keepsake photograph', icon: Camera },
@@ -277,7 +277,7 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
                         return (
                           <div
                             key={slot.label}
-                            className="border border-dashed border-[#CEC5B6] bg-[#F5F1E9] p-4 flex flex-col gap-2"
+                            className="border border-dashed border-[#CEC5B6] bg-[#F5F1E9] p-4 flex flex-col items-center sm:items-start gap-2"
                           >
                             <Icon className="w-4 h-4 text-[#8B7460]" strokeWidth={1.5} />
                             <span className="font-serif text-lg text-[#3A3631]">{slot.label}</span>
@@ -295,7 +295,7 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
                       key={item.id}
                       type="button"
                       onClick={() => openLightbox(item)}
-                      className="block w-full break-inside-avoid text-left group cursor-pointer bg-[#FAF7F2] border border-[#D8D1C6] p-3"
+                      className="block w-full break-inside-avoid text-center sm:text-left group cursor-pointer bg-[#FAF7F2] border border-[#D8D1C6] p-3"
                     >
                       <div className="overflow-hidden bg-[#E9E1D5]">
                         {item.kind === 'video' && item.mediaUrl ? (
@@ -332,16 +332,16 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
                         key={item.id}
                         type="button"
                         onClick={() => setActiveObject(item)}
-                        className="text-left border border-[#D8D1C6] bg-[#FAF7F2] p-7 hover:border-[#617565] transition-colors flex flex-col justify-between gap-6 cursor-pointer group"
+                        className="text-center sm:text-left border border-[#D8D1C6] bg-[#FAF7F2] p-4 sm:p-7 hover:border-[#617565] transition-colors flex flex-col justify-between gap-4 sm:gap-6 cursor-pointer group"
                       >
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="w-11 h-11 flex items-center justify-center bg-[#EFE9DE] text-[#617565] border border-[#D8D1C6]">
-                            <Icon className="w-5 h-5" strokeWidth={1.5} />
+                        <div className="flex flex-col sm:flex-row items-center sm:items-start justify-center sm:justify-between gap-2 sm:gap-4">
+                          <div className="w-9 h-9 sm:w-11 sm:h-11 flex items-center justify-center bg-[#EFE9DE] text-[#617565] border border-[#D8D1C6]">
+                            <Icon className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={1.5} />
                           </div>
-                          <span className="text-xs text-[#7D756A]">{item.category || 'Keepsake'}</span>
+                          <span className="text-[11px] sm:text-xs text-[#7D756A]">{item.category || 'Keepsake'}</span>
                         </div>
                         <div>
-                          <h3 className="font-serif text-2xl text-[#232323] group-hover:text-[#445648] transition-colors">
+                          <h3 className="font-serif text-[1.15rem] sm:text-2xl text-[#232323] group-hover:text-[#445648] transition-colors">
                             {item.title}
                           </h3>
                           {item.subtitle && (
@@ -362,7 +362,7 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
                   {filteredRoomItems.map((item, idx) => (
                     <article
                       key={item.id}
-                      className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start pb-8 border-b border-[#E0D9CD]"
+                      className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start pb-8 border-b border-[#E0D9CD] text-center md:text-left"
                     >
                       <div className="md:col-span-3 space-y-1">
                         <div className="text-xs text-[#8B7460] tabular-nums">
@@ -448,7 +448,7 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
                     type="button"
                     onClick={() => setActiveObject(null)}
                     aria-label="Close object detail"
-                    className="min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
+                    className="min-w-[26px] sm:min-w-[44px] min-h-[26px] sm:min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
                   >
                     <X className="w-5 h-5" strokeWidth={1.5} />
                   </button>
@@ -458,7 +458,7 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
                     {activeObject.subtitle}
                   </p>
                 )}
-                <p className="editorial-prose text-[15px] text-[#3F3B35] whitespace-pre-line">
+                <p className="editorial-prose text-[10px] sm:text-[15px] text-[#3F3B35] whitespace-pre-line">
                   {activeObject.description}
                 </p>
               </div>
@@ -489,7 +489,7 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
                     setZoom(next);
                     if (next === 1) setPan({ x: 0, y: 0 });
                   }}
-                  className="min-w-[38px] min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
+                  className="min-w-[24px] sm:min-w-[38px] min-h-[24px] sm:min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
                 >
                   <Minus className="w-4 h-4" />
                 </button>
@@ -500,7 +500,7 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
                   type="button"
                   aria-label="Zoom in"
                   onClick={() => setZoom((z) => Math.min(3, z + 0.35))}
-                  className="min-w-[38px] min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
+                  className="min-w-[24px] sm:min-w-[38px] min-h-[24px] sm:min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -511,7 +511,7 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
                     setZoom(1);
                     setPan({ x: 0, y: 0 });
                   }}
-                  className="min-w-[38px] min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
+                  className="min-w-[24px] sm:min-w-[38px] min-h-[24px] sm:min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
                 </button>
@@ -601,7 +601,7 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
               </div>
             </div>
 
-            <div className="px-4 sm:px-6 md:px-10 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-[#2C2B27] bg-[#181816] flex flex-col md:flex-row md:items-center justify-between gap-4 shrink-0">
+            <div className="px-4 sm:px-6 md:px-10 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-[#2C2B27] bg-[#181816] flex flex-col md:flex-row items-center justify-between gap-4 shrink-0 text-center md:text-left">
               <div className="space-y-1 max-w-3xl">
                 <p className="text-xs text-[#B8B3AA] tabular-nums">
                   {currentLightboxItem.dateLabel || 'Undated'}

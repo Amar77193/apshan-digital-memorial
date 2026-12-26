@@ -187,39 +187,39 @@ export function QuiltSection({ tiles }: QuiltSectionProps) {
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-3 sm:gap-6 text-center lg:text-left">
+          <div className="space-y-2 sm:space-y-3 max-w-2xl mx-auto lg:mx-0">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
               Section 04 · Collaborative installation
             </p>
-            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
+            <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
               The Quilt of Memories
             </h1>
-            <p className="font-serif italic text-xl text-[#685545]">
-              One life. Many memories. Countless people connected by the same story.
+            <p className="font-serif italic text-[1rem] sm:text-xl text-[#685545]">
+              Separate patches written in different hands, gathered side by side on one cloth.
             </p>
           </div>
-          <p className="text-xs text-[#5E584F] tabular-nums">
-            {tiles.length} of {TOTAL_SLOTS} primary patches filled · Click any open square to contribute
+          <p className="text-[11px] sm:text-xs text-[#5E584F] tabular-nums">
+            {tiles.length} of {TOTAL_SLOTS} primary patches filled · Tap any open square to contribute
           </p>
         </div>
       </section>
 
       <section
         ref={containerRef}
-        className={`max-w-[1320px] mx-auto px-5 md:px-10 py-10 space-y-6 ${
+        className={`max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-6 sm:py-10 space-y-4 sm:space-y-6 ${
           fullscreen ? 'bg-[#F5F1E9] overflow-auto' : ''
         }`}
       >
         {/* Canvas Toolbar */}
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 sm:gap-4">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-center justify-center sm:justify-between gap-3 sm:gap-4">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.75, z - 0.15))}
               aria-label="Zoom out quilt"
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center border border-[#D8D1C6] bg-[#FAF7F2] hover:border-[#232323] cursor-pointer"
+              className="min-w-[24px] sm:min-w-[40px] min-h-[24px] sm:min-h-[40px] flex items-center justify-center border border-[#D8D1C6] bg-[#FAF7F2] hover:border-[#232323] cursor-pointer"
             >
               <Minus className="w-4 h-4" />
             </button>
@@ -230,7 +230,7 @@ export function QuiltSection({ tiles }: QuiltSectionProps) {
               type="button"
               onClick={() => setZoom((z) => Math.min(2.1, z + 0.15))}
               aria-label="Zoom in quilt"
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center border border-[#D8D1C6] bg-[#FAF7F2] hover:border-[#232323] cursor-pointer"
+              className="min-w-[24px] sm:min-w-[40px] min-h-[24px] sm:min-h-[40px] flex items-center justify-center border border-[#D8D1C6] bg-[#FAF7F2] hover:border-[#232323] cursor-pointer"
             >
               <Plus className="w-4 h-4" />
             </button>
@@ -238,14 +238,14 @@ export function QuiltSection({ tiles }: QuiltSectionProps) {
               type="button"
               onClick={handleResetView}
               aria-label="Reset quilt view"
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center border border-[#D8D1C6] bg-[#FAF7F2] hover:border-[#232323] cursor-pointer"
+              className="min-w-[24px] sm:min-w-[40px] min-h-[24px] sm:min-h-[40px] flex items-center justify-center border border-[#D8D1C6] bg-[#FAF7F2] hover:border-[#232323] cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={handleToggleFullscreen}
-              className="inline-flex items-center gap-1.5 px-3 min-h-[40px] border border-[#D8D1C6] bg-[#FAF7F2] text-xs hover:border-[#232323] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 min-h-[24px] sm:min-h-[40px] border border-[#D8D1C6] bg-[#FAF7F2] text-xs hover:border-[#232323] cursor-pointer"
             >
               {fullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
               <span>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</span>
@@ -373,7 +373,7 @@ export function QuiltSection({ tiles }: QuiltSectionProps) {
                   type="button"
                   onClick={() => setComposerSlot(null)}
                   aria-label="Close patch composer"
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
+                  className="min-w-[26px] sm:min-w-[44px] min-h-[26px] sm:min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -398,7 +398,7 @@ export function QuiltSection({ tiles }: QuiltSectionProps) {
                     )}
                   </div>
                   <div className="space-y-3 flex-1 w-full">
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap justify-center sm:justify-start gap-2">
                       {(['memory', 'word', 'handwritten', 'illustration', 'photo'] as QuiltTileType[]).map((t) => (
                         <button
                           key={t}
@@ -414,7 +414,7 @@ export function QuiltSection({ tiles }: QuiltSectionProps) {
                         </button>
                       ))}
                     </div>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap justify-center sm:justify-start gap-2">
                       {(Object.keys(QUILT_TEXTURES) as QuiltTextureTheme[]).map((themeKey) => (
                         <button
                           key={themeKey}
@@ -551,9 +551,9 @@ export function QuiltSection({ tiles }: QuiltSectionProps) {
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.96 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg bg-[#F5F1E9] border border-[#D8D1C6] p-5 sm:p-7 space-y-5 max-h-[90dvh] overflow-y-auto touch-scroll pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+              className="w-full max-w-lg bg-[#F5F1E9] border border-[#D8D1C6] p-5 sm:p-7 space-y-5 max-h-[90dvh] overflow-y-auto touch-scroll pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center sm:text-left"
             >
-              <div className="flex items-start justify-between gap-3">
+              <div className="relative flex items-start justify-center sm:justify-between gap-3 px-8 sm:px-0">
                 <div className="min-w-0">
                   <p className="text-xs text-[#6E5B4A] tabular-nums">
                     Patch #{selectedTile.slotIndex + 1} · {formatTimestamp(selectedTile.createdAt)}
@@ -566,7 +566,7 @@ export function QuiltSection({ tiles }: QuiltSectionProps) {
                   type="button"
                   onClick={() => setSelectedTile(null)}
                   aria-label="Close patch viewer"
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
+                  className="absolute right-0 top-0 sm:static min-w-[26px] sm:min-w-[44px] min-h-[26px] sm:min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>

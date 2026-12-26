@@ -533,8 +533,8 @@ export function ExploreCanvas({
 
   if (items.length === 0) {
     return (
-      <div className={`border p-12 text-center ${surfaceBg}`}>
-        <p className="font-serif text-2xl">No memories available for the Explore canvas</p>
+      <div className={`border p-6 sm:p-12 text-center ${surfaceBg}`}>
+        <p className="font-serif text-xl sm:text-2xl">No memories available for the Explore canvas</p>
         <p className="text-xs opacity-70 mt-1">Adjust your search or category filter to view memories.</p>
       </div>
     );
@@ -544,7 +544,7 @@ export function ExploreCanvas({
     <div
       ref={rootRef}
       className={`relative border overflow-hidden select-none ${surfaceBg} ${
-        isFullscreen ? 'fixed inset-0 z-50 h-dvh w-screen border-0' : 'h-[70dvh] min-h-[420px] max-h-[820px]'
+        isFullscreen ? 'fixed inset-0 z-50 h-dvh w-screen border-0' : 'h-[52dvh] min-h-[240px] sm:h-[70dvh] sm:min-h-[420px] max-h-[820px]'
       }`}
     >
       {/* Subtle Spatial Canvas Grid Background */}
@@ -678,11 +678,11 @@ export function ExploreCanvas({
       </div>
 
       {/* Top-Left Cluster Jump Strip */}
-      <div className="absolute top-3 left-3 right-36 flex items-center gap-1.5 overflow-x-auto pb-1 pointer-events-auto">
+      <div className="absolute top-[max(0.4rem,env(safe-area-inset-top))] sm:top-3 left-2 sm:left-3 right-[86px] sm:right-36 flex items-center gap-1 sm:gap-1.5 overflow-x-auto pb-0.5 sm:pb-1 pointer-events-auto">
         <button
           type="button"
           onClick={fitAll}
-          className={`px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0 border cursor-pointer transition-colors ${
+          className={`px-2 sm:px-3 py-1 sm:py-1.5 min-h-[24px] sm:min-h-[36px] text-[9px] sm:text-[11px] whitespace-nowrap shrink-0 border cursor-pointer transition-colors ${
             activeCluster === 'all'
               ? dark
                 ? 'bg-[#F5F2EC] text-[#141311] border-[#F5F2EC]'
@@ -692,14 +692,14 @@ export function ExploreCanvas({
                 : 'bg-[#FFFFFF]/92 text-[#3F3C37] border-[#E0DBD0]'
           }`}
         >
-          All clusters ({items.length})
+          All ({items.length})
         </button>
         {layout.clusters.map((cl) => (
           <button
             key={cl.id}
             type="button"
             onClick={() => focusCluster(cl)}
-            className={`px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0 border cursor-pointer transition-colors ${
+            className={`px-2 sm:px-3 py-1 sm:py-1.5 min-h-[24px] sm:min-h-[36px] text-[9px] sm:text-[11px] whitespace-nowrap shrink-0 border cursor-pointer transition-colors ${
               activeCluster === cl.id
                 ? dark
                   ? 'bg-[#F5F2EC] text-[#141311] border-[#F5F2EC]'
@@ -715,65 +715,65 @@ export function ExploreCanvas({
       </div>
 
       {/* Top-Right Compact Action Pair */}
-      <div className="absolute top-3 right-3 flex items-center gap-1.5">
+      <div className="absolute top-[max(0.4rem,env(safe-area-inset-top))] sm:top-3 right-2 sm:right-3 flex items-center gap-1 sm:gap-1.5">
         <button
           type="button"
           onClick={onToggleDark}
           aria-label={dark ? 'Switch to Warm Museum mode' : 'Switch to Dark Immersive mode'}
-          className={`p-2 border cursor-pointer ${
+          className={`min-w-[24px] min-h-[24px] sm:min-w-[38px] sm:min-h-[38px] flex items-center justify-center border cursor-pointer ${
             dark
               ? 'bg-[#1B1A17]/92 border-[#33302A] text-[#F5F2EC]'
               : 'bg-[#FFFFFF]/92 border-[#E0DBD0] text-[#252525]'
           }`}
         >
-          {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          {dark ? <Sun className="w-3 h-3 sm:w-4 sm:h-4" /> : <Moon className="w-3 h-3 sm:w-4 sm:h-4" />}
         </button>
         <button
           type="button"
           onClick={toggleFullscreen}
           aria-label={isFullscreen ? 'Exit full screen' : 'Full screen canvas'}
-          className={`p-2 border cursor-pointer ${
+          className={`min-w-[24px] min-h-[24px] sm:min-w-[38px] sm:min-h-[38px] flex items-center justify-center border cursor-pointer ${
             dark
               ? 'bg-[#1B1A17]/92 border-[#33302A] text-[#F5F2EC]'
               : 'bg-[#FFFFFF]/92 border-[#E0DBD0] text-[#252525]'
           }`}
         >
-          {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          {isFullscreen ? <Minimize2 className="w-3 h-3 sm:w-4 sm:h-4" /> : <Maximize2 className="w-3 h-3 sm:w-4 sm:h-4" />}
         </button>
         <button
           type="button"
           onClick={onReturnGallery}
           aria-label="Return to Gallery View"
-          className={`p-2 border cursor-pointer ${
+          className={`min-w-[24px] min-h-[24px] sm:min-w-[38px] sm:min-h-[38px] flex items-center justify-center border cursor-pointer ${
             dark
               ? 'bg-[#1B1A17]/92 border-[#33302A] text-[#F5F2EC]'
               : 'bg-[#FFFFFF]/92 border-[#E0DBD0] text-[#252525]'
           }`}
         >
-          <LayoutGrid className="w-4 h-4" />
+          <LayoutGrid className="w-3 h-3 sm:w-4 sm:h-4" />
         </button>
       </div>
 
       {/* Bottom-Left Floating Navigation Controls */}
       <div
-        className={`absolute bottom-3 left-3 flex items-center border divide-x ${
+        className={`absolute bottom-[max(0.4rem,env(safe-area-inset-bottom))] sm:bottom-3 left-2 sm:left-3 flex items-center border divide-x ${
           dark
             ? 'bg-[#1B1A17]/95 border-[#33302A] divide-[#33302A] text-[#F5F2EC]'
             : 'bg-[#FFFFFF]/95 border-[#E0DBD0] divide-[#E0DBD0] text-[#252525]'
         }`}
       >
-        <button type="button" onClick={() => zoomStep(0.8)} aria-label="Zoom out" className="p-2 cursor-pointer">
-          <ZoomOut className="w-4 h-4" />
+        <button type="button" onClick={() => zoomStep(0.8)} aria-label="Zoom out" className="min-w-[26px] min-h-[26px] sm:min-w-[40px] sm:min-h-[40px] flex items-center justify-center cursor-pointer">
+          <ZoomOut className="w-3 h-3 sm:w-4 sm:h-4" />
         </button>
-        <span className="px-2.5 text-[11px] tabular-nums">{Math.round(camera.scale * 100)}%</span>
-        <button type="button" onClick={() => zoomStep(1.25)} aria-label="Zoom in" className="p-2 cursor-pointer">
-          <ZoomIn className="w-4 h-4" />
+        <span className="px-1.5 sm:px-2 text-[9px] sm:text-[11px] tabular-nums">{Math.round(camera.scale * 100)}%</span>
+        <button type="button" onClick={() => zoomStep(1.25)} aria-label="Zoom in" className="min-w-[26px] min-h-[26px] sm:min-w-[40px] sm:min-h-[40px] flex items-center justify-center cursor-pointer">
+          <ZoomIn className="w-3 h-3 sm:w-4 sm:h-4" />
         </button>
-        <button type="button" onClick={fitAll} aria-label="Fit all memories" className="p-2 cursor-pointer">
-          <Scan className="w-4 h-4" />
+        <button type="button" onClick={fitAll} aria-label="Fit all memories" className="min-w-[26px] min-h-[26px] sm:min-w-[40px] sm:min-h-[40px] flex items-center justify-center cursor-pointer">
+          <Scan className="w-3 h-3 sm:w-4 sm:h-4" />
         </button>
-        <button type="button" onClick={resetView} aria-label="Reset canvas view" className="p-2 cursor-pointer">
-          <RotateCcw className="w-4 h-4" />
+        <button type="button" onClick={resetView} aria-label="Reset canvas view" className="min-w-[26px] min-h-[26px] sm:min-w-[40px] sm:min-h-[40px] flex items-center justify-center cursor-pointer">
+          <RotateCcw className="w-3 h-3 sm:w-4 sm:h-4" />
         </button>
       </div>
 

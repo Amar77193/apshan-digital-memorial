@@ -119,23 +119,23 @@ export function MemoryCollectionSection({
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-12 border-b border-[#D8D1C6]">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-12 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-4 sm:gap-6 text-center lg:text-left">
+          <div className="space-y-2 sm:space-y-3 max-w-2xl mx-auto lg:mx-0">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
               Section 03 · Collaborative archive
             </p>
-            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
+            <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
               The Memory Collection
             </h1>
-            <p className="font-serif italic text-xl text-[#685545]">
-              Every person remembers a different part of the same story.
+            <p className="font-serif italic text-[1rem] sm:text-xl text-[#685545]">
+              Firsthand accounts written by friends, family, and those who knew him in different seasons.
             </p>
           </div>
           <button
             type="button"
             onClick={() => setShowForm((v) => !v)}
-            className="inline-flex items-center gap-2.5 px-6 py-3 bg-[#232323] text-[#F5F1E9] text-sm font-medium hover:bg-[#3A3834] transition-colors self-start lg:self-auto whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-5 min-h-[26px] sm:min-h-[44px] py-2.5 sm:px-6 sm:py-3 bg-[#232323] text-[#F5F1E9] text-sm font-medium hover:bg-[#3A3834] transition-colors self-center lg:self-auto whitespace-nowrap cursor-pointer"
           >
             <PenLine className="w-4 h-4" strokeWidth={1.5} />
             <span>{showForm ? 'Close form' : 'Share a memory'}</span>
@@ -143,7 +143,7 @@ export function MemoryCollectionSection({
         </div>
 
         {/* The Four Reflection Prompts */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 pt-10">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 pt-6 sm:pt-10">
           {MEMORY_PROMPTS.map((p) => (
             <button
               key={p.key}
@@ -152,14 +152,14 @@ export function MemoryCollectionSection({
                 setPromptKey(p.key);
                 setShowForm(true);
               }}
-              className={`text-left p-5 border transition-colors cursor-pointer ${
+              className={`text-center sm:text-left p-3.5 sm:p-5 border transition-colors cursor-pointer ${
                 promptKey === p.key && showForm
                   ? 'border-[#617565] bg-[#EDE6DA]'
                   : 'border-[#D8D1C6] bg-[#FAF7F2] hover:border-[#8B7460]'
               }`}
             >
-              <div className="font-serif text-xl text-[#232323] leading-snug">{p.question}</div>
-              <p className="text-xs text-[#635D54] mt-2 leading-relaxed">{p.hint}</p>
+              <div className="font-serif text-[10.5px] sm:text-xl text-[#232323] leading-snug">{p.question}</div>
+              <p className="text-[11.5px] sm:text-xs text-[#635D54] mt-1.5 sm:mt-2 leading-relaxed">{p.hint}</p>
             </button>
           ))}
         </div>
@@ -172,8 +172,8 @@ export function MemoryCollectionSection({
           animate={{ opacity: 1, y: 0 }}
           className="border-b border-[#D8D1C6] bg-[#EFE9DE]"
         >
-          <form onSubmit={handleSubmit} className="max-w-3xl mx-auto px-5 md:px-10 py-12 space-y-5">
-            <h2 className="font-serif text-3xl text-[#232323]">Add your memory</h2>
+          <form onSubmit={handleSubmit} className="max-w-3xl mx-auto px-3.5 sm:px-5 md:px-10 py-7 sm:py-12 space-y-4 sm:space-y-5">
+            <h2 className="font-serif text-[12px] sm:text-3xl text-[#232323]">Add your memory</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <label className="block space-y-1.5 text-xs text-[#5E584F]">
                 <span>Reflection prompt</span>
@@ -320,9 +320,9 @@ export function MemoryCollectionSection({
       )}
 
       {/* Filter Bar & Editorial Grid */}
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-8 border-b border-[#D8D1C6]">
-          <div className="flex flex-wrap items-center gap-2">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-7 sm:py-12">
+        <div className="flex flex-col md:flex-row items-center justify-center md:justify-between gap-4 pb-8 border-b border-[#D8D1C6]">
+          <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
             {categories.map((cat) => (
               <button
                 key={cat}
@@ -338,7 +338,7 @@ export function MemoryCollectionSection({
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center justify-center md:justify-end gap-3">
             <select
               value={formatFilter}
               onChange={(e) => setFormatFilter(e.target.value as 'all' | MemoryFormat)}
@@ -362,29 +362,29 @@ export function MemoryCollectionSection({
         </div>
 
         {filtered.length === 0 ? (
-          <div className="py-16 text-center space-y-4">
-            <h2 className="font-serif text-3xl text-[#232323]">No published memories match yet</h2>
-            <p className="text-sm text-[#5E584F] max-w-lg mx-auto leading-relaxed">
-              Approved stories, photographic memories, audio reflections, and short handwritten notes will appear here after moderation review.
+          <div className="py-10 sm:py-16 text-center space-y-3 sm:space-y-4">
+            <h2 className="font-serif text-[12px] sm:text-3xl text-[#232323]">No matching accounts yet</h2>
+            <p className="text-[9.5px] sm:text-sm text-[#5E584F] max-w-lg mx-auto leading-relaxed">
+              Submitted stories, photographs, audio notes, and short remembrances appear here once reviewed.
             </p>
             <button
               type="button"
               onClick={() => setShowForm(true)}
-              className="px-5 py-2.5 bg-[#232323] text-[#F5F1E9] text-sm hover:bg-[#3A3834] cursor-pointer"
+              className="px-5 min-h-[26px] sm:min-h-[44px] py-2.5 bg-[#232323] text-[#F5F1E9] text-sm hover:bg-[#3A3834] cursor-pointer"
             >
               Share the first memory
             </button>
           </div>
         ) : (
-          <div className="columns-1 md:columns-2 lg:columns-3 gap-7 space-y-7 pt-10">
+          <div className="columns-1 md:columns-2 lg:columns-3 gap-4 sm:gap-7 space-y-4 sm:space-y-7 pt-6 sm:pt-10">
             {filtered.map((mem) => (
               <article
                 key={mem.id}
-                className={`break-inside-avoid border border-[#D8D1C6] ${
+                className={`break-inside-avoid border border-[#D8D1C6] text-center sm:text-left ${
                   mem.format === 'note'
-                    ? 'bg-[#EFE7D8] p-7'
-                    : 'bg-[#FAF7F2] p-6'
-                } space-y-4`}
+                    ? 'bg-[#EFE7D8] p-4 sm:p-7'
+                    : 'bg-[#FAF7F2] p-4 sm:p-6'
+                } space-y-3 sm:space-y-4`}
               >
                 {mem.mediaUrl && mem.format === 'photo' && (
                   <div className="overflow-hidden border border-[#E4DDD1] bg-[#E9E1D5]">
@@ -397,7 +397,7 @@ export function MemoryCollectionSection({
                 )}
                 {mem.mediaUrl && mem.format === 'video' && (
                   <div className="space-y-1">
-                    <div className="flex items-center gap-1.5 text-xs text-[#6E5B4A]">
+                    <div className="flex items-center justify-center sm:justify-start gap-1.5 text-xs text-[#6E5B4A]">
                       <Film className="w-3.5 h-3.5" /> Video memory
                     </div>
                     <VideoPlayer src={mem.mediaUrl} title={mem.title} className="w-full bg-[#181816]" />
@@ -405,7 +405,7 @@ export function MemoryCollectionSection({
                 )}
                 {mem.mediaUrl && mem.format === 'audio' && (
                   <div className="space-y-2 p-3 bg-[#EDE6DA]">
-                    <div className="flex items-center gap-1.5 text-xs text-[#6E5B4A]">
+                    <div className="flex items-center justify-center sm:justify-start gap-1.5 text-xs text-[#6E5B4A]">
                       <Mic className="w-3.5 h-3.5" /> Audio memory
                     </div>
                     <audio src={mem.mediaUrl} controls className="w-full" />

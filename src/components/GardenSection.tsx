@@ -148,17 +148,17 @@ export function GardenSection({
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-4 sm:gap-6 text-center lg:text-left">
+          <div className="space-y-2 sm:space-y-3 max-w-2xl mx-auto lg:mx-0">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
               Section 05 · Living remembrance
             </p>
-            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
+            <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
               The Garden We Keep
             </h1>
-            <p className="font-serif italic text-xl text-[#685545]">
-              Some lives leave behind things that continue to grow.
+            <p className="font-serif italic text-[1rem] sm:text-xl text-[#685545]">
+              Dedicated plantings and outdoor stewardship kept in his name.
             </p>
           </div>
           <button
@@ -168,7 +168,7 @@ export function GardenSection({
               setErrorMsg('');
               setSuccessMsg('');
             }}
-            className="inline-flex items-center gap-2.5 px-6 py-3 bg-[#445648] text-[#F5F1E9] text-sm font-medium hover:bg-[#354539] transition-colors self-start lg:self-auto whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-5 min-h-[26px] sm:min-h-[44px] py-2.5 sm:px-6 sm:py-3 bg-[#445648] text-[#F5F1E9] text-sm font-medium hover:bg-[#354539] transition-colors self-center lg:self-auto whitespace-nowrap cursor-pointer"
           >
             <Sprout className="w-4 h-4" strokeWidth={1.6} />
             <span>Dedicate a plant or tree</span>
@@ -177,9 +177,9 @@ export function GardenSection({
       </section>
 
       {/* Interactive Sanctuary Scene */}
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-[#5E584F]">
-          <span>Click anywhere along the garden ground to place a new dedication, or select an existing plant.</span>
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-7 sm:py-12 space-y-4 sm:space-y-6">
+        <div className="flex flex-wrap items-center justify-center sm:justify-between gap-2 sm:gap-4 text-[11px] sm:text-xs text-[#5E584F] text-center sm:text-left">
+          <span>Tap anywhere along the garden ground to place a new dedication, or select an existing plant.</span>
           <span className="tabular-nums">
             {plants.length} approved dedications · Symbolic growth stage {bloomStage} of 3
           </span>
@@ -187,7 +187,7 @@ export function GardenSection({
 
         <div
           onClick={handleMapClick}
-          className="relative aspect-[16/9] min-h-[340px] w-full overflow-hidden border border-[#D8D1C6] bg-[#DDE2D8] cursor-crosshair select-none"
+          className="relative aspect-[16/9] min-h-[150px] sm:min-h-[340px] w-full overflow-hidden border border-[#D8D1C6] bg-[#DDE2D8] cursor-crosshair select-none"
         >
           <ArchiveImage
             src={ARCHIVE_IMAGES.gardenSanctuary}
@@ -218,28 +218,28 @@ export function GardenSection({
           ))}
         </div>
 
-        <p className="text-xs italic text-[#6B645A]">
-          Note: Foliage growth stages are a gentle symbolic response to approved community dedications, not a real-time biological simulation.
+        <p className="text-xs italic text-[#6B645A] text-center sm:text-left">
+          Foliage fills in gradually as approved dedications are placed on the garden grounds.
         </p>
       </section>
 
       {/* Real-World Tree Planting & Gardening Events */}
       <section className="border-t border-[#D8D1C6] bg-[#EDE6DA]">
-        <div className="max-w-[1320px] mx-auto px-5 md:px-10 py-14 md:py-20 space-y-8">
-          <div className="space-y-2">
-            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">Real-world stewardship</p>
-            <h2 className="font-serif text-3xl md:text-4xl">Field notes & planting events</h2>
-            <p className="text-sm text-[#5E584F] max-w-2xl">
-              Connecting digital remembrance with real trees, gardens, and local care activities documented by the memorial administrator.
+        <div className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-8 sm:py-14 md:py-20 space-y-5 sm:space-y-8">
+          <div className="space-y-1.5 sm:space-y-2 text-center sm:text-left">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">Real-world stewardship</p>
+            <h2 className="font-serif text-[1.4rem] sm:text-3xl md:text-4xl leading-tight">Field notes & planting events</h2>
+            <p className="text-[9.5px] sm:text-sm text-[#5E584F] max-w-2xl mx-auto sm:mx-0">
+              Real trees, local plantings, and outdoor care documented as they take place.
             </p>
           </div>
 
           {events.length === 0 ? (
-            <div className="border border-[#D8D1C6] bg-[#F5F1E9] p-8 text-sm text-[#5E584F]">
-              No real-world planting events have been published yet. Administrators can post event dates, locations, photographs, and progress reports from the Garden Manager.
+            <div className="border border-[#D8D1C6] bg-[#F5F1E9] p-4 sm:p-8 text-[9.5px] sm:text-sm text-[#5E584F] text-center sm:text-left">
+              No planting events have been added yet. Confirmed dates, places, photographs, and progress notes appear here once published.
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-7">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-7">
               {events.map((ev) => (
                 <article key={ev.id} className="border border-[#D8D1C6] bg-[#FAF7F2] overflow-hidden flex flex-col">
                   {ev.photoUrl && (
@@ -247,12 +247,12 @@ export function GardenSection({
                       <ArchiveImage src={ev.photoUrl} alt={ev.title} className="w-full h-full object-cover" />
                     </div>
                   )}
-                  <div className="p-6 space-y-3 flex-1">
-                    <div className="text-xs text-[#6E5B4A] tabular-nums">
+                  <div className="p-4 sm:p-6 space-y-2.5 sm:space-y-3 flex-1 text-center sm:text-left">
+                    <div className="text-[11px] sm:text-xs text-[#6E5B4A] tabular-nums">
                       {ev.dateLabel} · {ev.location}
                     </div>
-                    <h3 className="font-serif text-2xl">{ev.title}</h3>
-                    <p className="text-sm text-[#4A4640] leading-relaxed">{ev.description}</p>
+                    <h3 className="font-serif text-[1.15rem] sm:text-2xl">{ev.title}</h3>
+                    <p className="text-[9.5px] sm:text-sm text-[#4A4640] leading-relaxed">{ev.description}</p>
                     {ev.progressReport && (
                       <p className="text-xs text-[#445648] pt-3 border-t border-[#E4DDD1]">
                         {ev.progressReport}
@@ -294,7 +294,7 @@ export function GardenSection({
                   type="button"
                   onClick={() => setPlantingOpen(false)}
                   aria-label="Close dedication form"
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
+                  className="min-w-[26px] sm:min-w-[44px] min-h-[26px] sm:min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -431,7 +431,7 @@ export function GardenSection({
                   type="button"
                   onClick={() => setSelectedPlant(null)}
                   aria-label="Close plant dedication"
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
+                  className="min-w-[26px] sm:min-w-[44px] min-h-[26px] sm:min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>

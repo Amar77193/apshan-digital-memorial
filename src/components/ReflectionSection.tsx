@@ -9,19 +9,19 @@ interface ReflectionSectionProps {
 export function ReflectionSection({ passages, onNavigate }: ReflectionSectionProps) {
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-3xl mx-auto px-5 md:px-10 pt-16 pb-14 border-b border-[#D8D1C6] text-center space-y-4">
-        <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+      <section className="max-w-3xl mx-auto px-3.5 sm:px-5 md:px-10 pt-8 pb-7 sm:pt-16 sm:pb-14 border-b border-[#D8D1C6] text-center space-y-2.5 sm:space-y-4">
+        <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
           Section 08 · Editorial reflection
         </p>
-        <h1 className="font-serif text-[clamp(2.4rem,4.6vw,3.9rem)] leading-[1.06]">
+        <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.9rem)] leading-[1.06]">
           A Reflection on Human Life
         </h1>
-        <p className="font-serif italic text-xl text-[#685545]">
-          On the fragility of time, the ties that shape us, and why memory matters.
+        <p className="font-serif italic text-[1rem] sm:text-xl text-[#685545]">
+          Short passages on ordinary time, the shape of a life, and what remains with the people left behind.
         </p>
       </section>
 
-      <section className="max-w-2xl mx-auto px-5 md:px-10 py-16 md:py-24 space-y-20">
+      <section className="max-w-2xl mx-auto px-4 sm:px-5 md:px-10 py-9 sm:py-16 md:py-24 space-y-10 sm:space-y-20">
         {passages.map((passage, idx) => (
           <motion.article
             key={passage.id}
@@ -29,12 +29,12 @@ export function ReflectionSection({ passages, onNavigate }: ReflectionSectionPro
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.25 }}
             transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
-            className="space-y-6"
+            className="space-y-3.5 sm:space-y-6 text-center sm:text-left"
           >
-            <div className="text-xs text-[#8B7460] tabular-nums">
+            <div className="text-[11px] sm:text-xs text-[#8B7460] tabular-nums">
               0{idx + 1} · {passage.title}
             </div>
-            <p className="font-serif text-xl md:text-[25px] leading-[1.65] text-[#232323] whitespace-pre-line">
+            <p className="font-serif text-[1.125rem] sm:text-xl md:text-[25px] leading-[1.6] sm:leading-[1.65] text-[#232323] whitespace-pre-line">
               {passage.body}
             </p>
             {passage.pauseNote && (

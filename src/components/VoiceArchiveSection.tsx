@@ -288,26 +288,26 @@ export function VoiceArchiveSection({
   return (
     <div className="bg-[#181816] text-[#F5F1E9] min-h-screen">
       {/* Cinematic Listening Room Banner */}
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-12 border-b border-[#2D2C28]">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-6 space-y-5">
-            <p className="text-xs text-[#C9BEA9] tracking-[0.14em] uppercase">
-              Section 02 · Oral history listening room
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-12 border-b border-[#2D2C28]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-10 items-center">
+          <div className="lg:col-span-6 space-y-3 sm:space-y-5 text-center lg:text-left">
+            <p className="text-[11px] sm:text-xs text-[#C9BEA9] tracking-[0.14em] uppercase">
+              Listening Room · Oral Histories
             </p>
-            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
+            <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
               The Voice Archive
             </h1>
-            <p className="font-serif italic text-xl text-[#D6CBB8]">
-              Some memories are better heard than seen.
+            <p className="font-serif italic text-[1rem] sm:text-xl text-[#D6CBB8]">
+              Tone, laughter, and pauses hold details that text leaves behind.
             </p>
-            <p className="text-sm text-[#C4BDB0] editorial-prose">
-              Enter a quiet listening room to preserve real voices, laughter, personal stories, and sounds. Playback never begins until you choose to listen, and recording never starts without your explicit action.
+            <p className="text-[9.5px] sm:text-sm text-[#C4BDB0] editorial-prose mx-auto lg:mx-0">
+              A quiet listening room for saved voice notes and spoken memories from friends and family. Nothing plays until you press play, and nothing records until you start.
             </p>
-            <div className="pt-2">
+            <div className="pt-1 sm:pt-2 flex justify-center lg:justify-start">
               <button
                 type="button"
                 onClick={() => setShowRecorder((v) => !v)}
-                className="inline-flex items-center gap-2.5 px-5 py-3 bg-[#F5F1E9] text-[#181816] text-sm font-medium hover:bg-[#E9E1D5] transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-5 min-h-[26px] sm:min-h-[44px] py-2.5 sm:py-3 bg-[#F5F1E9] text-[#181816] text-sm font-medium hover:bg-[#E9E1D5] transition-colors cursor-pointer"
               >
                 <Mic className="w-4 h-4" strokeWidth={1.6} />
                 <span>{showRecorder ? 'Hide recording studio' : 'Record a voice memory'}</span>
@@ -334,16 +334,16 @@ export function VoiceArchiveSection({
           animate={{ opacity: 1, y: 0 }}
           className="border-b border-[#2D2C28] bg-[#201F1C]"
         >
-          <div className="max-w-4xl mx-auto px-5 md:px-10 py-12 space-y-8">
-            <div className="space-y-2">
-              <h2 className="font-serif text-3xl">Share a recorded story</h2>
-              <p className="text-sm text-[#C4BDB0]">
+          <div className="max-w-4xl mx-auto px-3.5 sm:px-5 md:px-10 py-7 sm:py-12 space-y-5 sm:space-y-8">
+            <div className="space-y-1.5 sm:space-y-2 text-center sm:text-left">
+              <h2 className="font-serif text-[12px] sm:text-3xl">Share a recorded story</h2>
+              <p className="text-[9.5px] sm:text-sm text-[#C4BDB0]">
                 Preview your recording, download a backup, or provide a hosted audio link. Recording begins only when you press Start.
               </p>
             </div>
 
-            <div className="border border-[#383630] bg-[#181816] p-6 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="border border-[#383630] bg-[#181816] p-4 sm:p-6 space-y-4 sm:space-y-5">
+              <div className="flex flex-wrap items-center justify-center sm:justify-between gap-4">
                 <div className="flex items-center gap-3 text-sm">
                   {recordState === 'recording' ? (
                     <span className="text-[#E09B8A] font-medium">Recording in progress</span>
@@ -358,7 +358,7 @@ export function VoiceArchiveSection({
                     {formatDuration(recordSeconds)}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
                   {recordState === 'idle' && (
                     <button
                       type="button"
@@ -560,8 +560,8 @@ export function VoiceArchiveSection({
       )}
 
       {/* Listening Archive Body */}
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-14 md:py-20">
-        <div className="flex flex-wrap items-center gap-2 pb-10 border-b border-[#2D2C28]">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-8 sm:py-14 md:py-20">
+        <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2 pb-6 sm:pb-10 border-b border-[#2D2C28]">
           <button
             type="button"
             onClick={() => setCategoryFilter('all')}
@@ -590,32 +590,32 @@ export function VoiceArchiveSection({
         </div>
 
         {filtered.length === 0 ? (
-          <div className="py-16 text-center space-y-4">
-            <Volume2 className="w-7 h-7 mx-auto text-[#8B7460]" strokeWidth={1.3} />
-            <h2 className="font-serif text-3xl text-[#F5F1E9]">The listening room is quiet for now</h2>
-            <p className="text-sm text-[#B8B3AA] max-w-lg mx-auto leading-relaxed">
-              Approved voice recordings and oral histories will appear here once shared by family and friends and approved by the curator.
+          <div className="py-10 sm:py-16 text-center space-y-3 sm:space-y-4">
+            <Volume2 className="w-6 h-6 sm:w-7 sm:h-7 mx-auto text-[#8B7460]" strokeWidth={1.3} />
+            <h2 className="font-serif text-[12px] sm:text-3xl text-[#F5F1E9]">No voice recordings added yet</h2>
+            <p className="text-[9.5px] sm:text-sm text-[#B8B3AA] max-w-lg mx-auto leading-relaxed">
+              Spoken memories and voice notes recorded by friends and family appear here once reviewed by the curator.
             </p>
             <button
               type="button"
               onClick={() => setShowRecorder(true)}
-              className="px-5 py-2.5 border border-[#C9BEA9] text-[#F5F1E9] text-sm hover:bg-[#2A2925] transition-colors cursor-pointer"
+              className="px-5 min-h-[26px] sm:min-h-[44px] py-2.5 border border-[#C9BEA9] text-[#F5F1E9] text-sm hover:bg-[#2A2925] transition-colors cursor-pointer"
             >
               Be the first to contribute a voice
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 pt-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-10 pt-6 sm:pt-10">
             {/* Active Central Listening Console */}
-            <div className="lg:col-span-7 space-y-6">
+            <div className="lg:col-span-7 space-y-4 sm:space-y-6">
               {selected && (
-                <div className="border border-[#33322C] bg-[#1F1E1B] p-6 md:p-9 space-y-6">
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <p className="text-xs text-[#C9BEA9]">
+                <div className="border border-[#33322C] bg-[#1F1E1B] p-4 sm:p-6 md:p-9 space-y-4 sm:space-y-6">
+                  <div className="flex flex-col sm:flex-row items-center sm:items-start justify-center sm:justify-between gap-1.5 sm:gap-4 text-center sm:text-left">
+                    <div className="min-w-0">
+                      <p className="text-[11px] sm:text-xs text-[#C9BEA9]">
                         {AUDIO_CATEGORY_LABELS[selected.category]} · {formatContributor(selected.contributorName, selected.isAnonymous)}
                       </p>
-                      <h2 className="font-serif text-3xl md:text-4xl mt-1">{selected.title}</h2>
+                      <h2 className="font-serif text-[12px] sm:text-3xl md:text-4xl mt-1 leading-tight">{selected.title}</h2>
                     </div>
                     <span className="text-xs text-[#B8B3AA] tabular-nums">
                       {formatDuration(duration || selected.durationSeconds)}
@@ -634,7 +634,7 @@ export function VoiceArchiveSection({
                   )}
 
                   {selected.description && (
-                    <p className="text-sm text-[#D6CBB8] leading-relaxed">{selected.description}</p>
+                    <p className="text-sm text-[#D6CBB8] leading-relaxed text-center sm:text-left">{selected.description}</p>
                   )}
 
                   {/* Accessible audio controls & visual waveform bars */}
@@ -705,7 +705,7 @@ export function VoiceArchiveSection({
                   </div>
 
                   {selected.transcript && (
-                    <div className="pt-5 border-t border-[#2F2E29] space-y-2">
+                    <div className="pt-5 border-t border-[#2F2E29] space-y-2 text-center sm:text-left">
                       <h3 className="text-xs uppercase tracking-[0.12em] text-[#B8B3AA]">Transcript</h3>
                       <p className="text-sm text-[#DCD4C6] leading-relaxed whitespace-pre-line">
                         {selected.transcript}
@@ -715,7 +715,7 @@ export function VoiceArchiveSection({
 
                   {relatedMemories.length > 0 && (
                     <div className="pt-5 border-t border-[#2F2E29] space-y-3">
-                      <h3 className="text-xs uppercase tracking-[0.12em] text-[#B8B3AA]">Related recordings</h3>
+                      <h3 className="text-xs uppercase tracking-[0.12em] text-[#B8B3AA] text-center sm:text-left">Related recordings</h3>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {relatedMemories.map((rel) => (
                           <button
@@ -726,7 +726,7 @@ export function VoiceArchiveSection({
                               setIsPlaying(false);
                               setCurrentTime(0);
                             }}
-                            className="p-3 border border-[#34332E] text-left hover:border-[#C9BEA9] transition-colors cursor-pointer"
+                            className="p-3 border border-[#34332E] text-center sm:text-left hover:border-[#C9BEA9] transition-colors cursor-pointer"
                           >
                             <div className="font-serif text-lg">{rel.title}</div>
                             <div className="text-xs text-[#B8B3AA]">

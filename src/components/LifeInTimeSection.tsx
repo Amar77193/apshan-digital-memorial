@@ -697,7 +697,7 @@ export function LifeInTimeSection({
       {/* ===================================================================== */}
       <header
         ref={openingRef}
-        className="relative max-w-4xl mx-auto px-4 sm:px-8 pt-10 sm:pt-20 md:pt-28 pb-6 sm:pb-8 text-center"
+        className="relative max-w-4xl mx-auto px-3 sm:px-8 pt-6 sm:pt-20 md:pt-28 pb-4 sm:pb-8 text-center"
       >
         <motion.div
           initial={shouldReduceMotion ? undefined : { opacity: 0, y: -10 }}
@@ -717,7 +717,7 @@ export function LifeInTimeSection({
             onMouseLeave={() => setHoveredTraceId(null)}
           >
             <div
-              className="relative rounded-[6px] px-6 sm:px-12 py-9 sm:py-12 transition-colors duration-300"
+              className="relative rounded-[6px] px-4 py-5 sm:px-12 sm:py-12 transition-colors duration-300"
               style={{ backgroundColor: headerBox.surfaceBg }}
             >
             {/* Admin-only quick Box Color button + live popover */}
@@ -877,13 +877,13 @@ export function LifeInTimeSection({
               transition={{ duration: 0.75, ease: 'easeOut' }}
             >
               <p
-                className="font-mono text-[11px] tracking-[0.26em] mb-4"
+                className="font-mono text-[8.5px] sm:text-[11px] tracking-[0.16em] sm:tracking-[0.26em] mb-1.5 sm:mb-4"
                 style={{ color: headerBox.metaColor }}
               >
-                Biographical Exhibition
+                Chronological Record
               </p>
               <h1
-                className="font-serif text-[2.45rem] sm:text-6xl md:text-[4.75rem] font-normal tracking-[0.04em] leading-[1.04]"
+                className="font-serif text-[18px] sm:text-6xl md:text-[4.75rem] font-normal tracking-[0.025em] sm:tracking-[0.04em] leading-[1.06]"
                 style={{ color: headerBox.titleColor }}
               >
                 A LIFE IN TIME
@@ -896,22 +896,22 @@ export function LifeInTimeSection({
               transition={{ duration: 0.7, delay: shouldReduceMotion ? 0 : 0.2 }}
             >
               <p
-                className="font-serif italic text-xl sm:text-2xl mt-3.5"
+                className="font-serif italic text-[11px] sm:text-2xl mt-1.5 sm:mt-3.5"
                 style={{ color: headerBox.bodyColor }}
               >
-                A chronological account of a human life.
+                Years, turning points, and quiet chapters placed in sequence.
               </p>
               <p
-                className="editorial-prose mx-auto text-sm sm:text-[15px] mt-6"
+                className="editorial-prose mx-auto text-[10px] sm:text-[15px] leading-[1.35] sm:leading-[1.78] mt-2 sm:mt-6"
                 style={{ color: headerBox.bodyColor }}
               >
-                A documented sequence of milestones, formative seasons, relationships, and
-                turning points—tracing one individual&apos;s journey through time without
-                speculation or fabricated detail.
+                Setting major decisions, everyday seasons, relationships, and changes side by
+                side shows how one life actually unfolded—grounded in verified records with
+                nothing invented between the dates.
               </p>
               {(personName || lifeDatesLabel) && (
                 <p
-                  className="mt-5 font-mono tabular-nums text-xs tracking-[0.14em]"
+                  className="mt-3 sm:mt-5 font-mono tabular-nums text-[11px] sm:text-xs tracking-[0.1em] sm:tracking-[0.14em]"
                   style={{ color: headerBox.metaColor }}
                 >
                   {personName}
@@ -927,7 +927,7 @@ export function LifeInTimeSection({
                 <button
                   type="button"
                   onClick={() => openCreateEvent()}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-xs tracking-[0.08em] font-medium rounded-[4px] transition-opacity hover:opacity-90 cursor-pointer min-h-[40px]"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-xs tracking-[0.08em] font-medium rounded-[4px] transition-opacity hover:opacity-90 cursor-pointer min-h-[24px] sm:min-h-[40px]"
                   style={{
                     backgroundColor: headerBox.isDarkBg ? '#FAF7F2' : '#2B352D',
                     color: headerBox.isDarkBg ? '#1B1A17' : '#FAF7F2',
@@ -939,7 +939,7 @@ export function LifeInTimeSection({
                 <button
                   type="button"
                   onClick={() => setChapterModalOpen(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 border text-xs tracking-[0.08em] font-medium rounded-[4px] transition-opacity hover:opacity-85 cursor-pointer min-h-[40px]"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 border text-xs tracking-[0.08em] font-medium rounded-[4px] transition-opacity hover:opacity-85 cursor-pointer min-h-[24px] sm:min-h-[40px]"
                   style={{
                     backgroundColor: headerBox.badgeBg,
                     borderColor: headerBox.badgeBorder,
@@ -952,7 +952,7 @@ export function LifeInTimeSection({
                 <button
                   type="button"
                   onClick={() => setAppearanceModalOpen(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 border text-xs tracking-[0.08em] font-medium rounded-[4px] transition-opacity hover:opacity-85 cursor-pointer min-h-[40px]"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 border text-xs tracking-[0.08em] font-medium rounded-[4px] transition-opacity hover:opacity-85 cursor-pointer min-h-[24px] sm:min-h-[40px]"
                   style={{
                     backgroundColor: headerBox.badgeBg,
                     borderColor: headerBox.badgeBorder,
@@ -1000,16 +1000,17 @@ export function LifeInTimeSection({
         aria-label="Timeline navigation and filters"
         className="sticky top-14 md:top-16 z-30 border-y border-[#DDD5C8] bg-[#F5F1E9]/94 backdrop-blur-md"
       >
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="max-w-6xl mx-auto px-3 sm:px-8 py-2 flex flex-wrap items-center justify-center sm:justify-between gap-2">
           {/* Left: Chronological Jumps */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 sm:gap-2 min-w-0">
             <button
               type="button"
               onClick={() => openingRef.current?.scrollIntoView({ behavior: 'smooth' })}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-[#4C463E] hover:text-[#232323] hover:bg-[#EAE3D8] rounded-[4px] transition-colors cursor-pointer min-h-[38px]"
+              className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 text-[9.5px] sm:text-xs text-[#4C463E] hover:text-[#232323] hover:bg-[#EAE3D8] rounded-[3px] sm:rounded-[4px] transition-colors cursor-pointer min-w-[26px] min-h-[24px] sm:min-w-[40px] sm:min-h-[38px]"
               title="Jump to Beginning"
+              aria-label="Jump to Beginning"
             >
-              <ArrowUp className="w-3.5 h-3.5" />
+              <ArrowUp className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
               <span className="hidden sm:inline">Beginning</span>
             </button>
 
@@ -1018,7 +1019,7 @@ export function LifeInTimeSection({
                 aria-label="Jump to life chapter"
                 value={activeChapter?.key || ''}
                 onChange={(e) => e.target.value && scrollToChapter(e.target.value)}
-                className="bg-[#FCFBF8] border border-[#D8D1C6] rounded-[4px] px-2.5 py-1.5 text-xs text-[#3C3731] max-w-[148px] sm:max-w-[200px] min-h-[38px] focus:outline-none focus:border-[#617565]"
+                className="bg-[#FCFBF8] border border-[#D8D1C6] rounded-[3px] sm:rounded-[4px] px-2 sm:px-2.5 py-1 sm:py-1.5 text-[9.5px] sm:text-xs text-[#3C3731] max-w-[112px] sm:max-w-[200px] min-h-[24px] sm:min-h-[38px] focus:outline-none focus:border-[#617565]"
               >
                 {chapterGroups.map((g, idx) => (
                   <option key={g.key} value={g.key}>
@@ -1036,7 +1037,7 @@ export function LifeInTimeSection({
                   const y = Number.parseInt(e.target.value, 10);
                   if (y) scrollToYear(y);
                 }}
-                className="bg-[#FCFBF8] border border-[#D8D1C6] rounded-[4px] px-2.5 py-1.5 text-xs text-[#3C3731] font-mono tabular-nums min-h-[38px] focus:outline-none focus:border-[#617565]"
+                className="bg-[#FCFBF8] border border-[#D8D1C6] rounded-[3px] sm:rounded-[4px] px-2 sm:px-2.5 py-1 sm:py-1.5 text-[9.5px] sm:text-xs text-[#3C3731] font-mono tabular-nums min-h-[24px] sm:min-h-[38px] focus:outline-none focus:border-[#617565]"
               >
                 <option value="">Year…</option>
                 {availableYears.map((y) => (
@@ -1087,7 +1088,7 @@ export function LifeInTimeSection({
               <button
                 type="button"
                 onClick={handleToggleAllChapters}
-                className="hidden md:inline-flex items-center px-3 py-1.5 text-xs border border-[#D8D1C6] rounded-[4px] bg-[#FCFBF8] text-[#5C554C] hover:bg-[#EFE8DC] min-h-[38px] cursor-pointer"
+                className="hidden md:inline-flex items-center px-3 py-1.5 text-xs border border-[#D8D1C6] rounded-[4px] bg-[#FCFBF8] text-[#5C554C] hover:bg-[#EFE8DC] min-h-[24px] sm:min-h-[38px] cursor-pointer"
               >
                 {chapterGroups.every((g) => collapsedChapters[g.key]) ? 'Expand all' : 'Collapse all'}
               </button>
@@ -1097,7 +1098,7 @@ export function LifeInTimeSection({
               type="button"
               onClick={() => setShowFilters((v) => !v)}
               aria-expanded={showFilters}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs border rounded-[4px] transition-colors min-h-[38px] cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs border rounded-[4px] transition-colors min-h-[24px] sm:min-h-[38px] cursor-pointer ${
                 showFilters || activeFiltersCount > 0
                   ? 'border-[#617565] bg-[#EEF2EF] text-[#3F5343]'
                   : 'border-[#D8D1C6] bg-[#FCFBF8] text-[#5C554C] hover:bg-[#EFE8DC]'
@@ -1114,7 +1115,7 @@ export function LifeInTimeSection({
               <button
                 type="button"
                 onClick={() => openCreateEvent()}
-                className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#445648] text-[#FAF7F2] text-xs rounded-[4px] hover:bg-[#37463A] min-h-[38px] cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#445648] text-[#FAF7F2] text-xs rounded-[4px] hover:bg-[#37463A] min-h-[24px] sm:min-h-[38px] cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Add Event</span>
@@ -1310,9 +1311,10 @@ export function LifeInTimeSection({
       {/* Compact Mobile Current Position Strip (non-obscuring) */}
       {!loading && activeChapter && (
         <div className="sm:hidden max-w-6xl mx-auto px-4 pt-4">
-          <div className="flex items-center justify-between border-b border-[#E3DBD0] pb-2 text-xs text-[#6E675E]">
+          <div className="flex items-center justify-center gap-2 border-b border-[#E3DBD0] pb-2 text-xs text-[#6E675E] text-center">
             <span className="truncate">{activeChapter.title}</span>
-            <span className="font-mono tabular-nums text-[#232323] font-medium shrink-0 ml-2">
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums text-[#232323] font-medium shrink-0">
               {activeYearDisplay || '—'}
             </span>
           </div>
@@ -1324,19 +1326,19 @@ export function LifeInTimeSection({
       {/* ===================================================================== */}
       <div
         ref={timelineContainerRef}
-        className="relative max-w-6xl mx-auto px-4 sm:px-8 pt-8 sm:pt-12"
+        className="relative max-w-6xl mx-auto px-3 sm:px-8 pt-4 sm:pt-12"
       >
         {loading ? (
-          <div className="max-w-3xl mx-auto px-6 py-28 text-center">
-            <Loader2 className="w-6 h-6 text-[#8B7460] animate-spin mx-auto mb-4" />
-            <p className="font-serif italic text-lg text-[#6B645B]">
+          <div className="max-w-3xl mx-auto px-4 py-16 sm:px-6 sm:py-28 text-center">
+            <Loader2 className="w-6 h-6 text-[#8B7460] animate-spin mx-auto mb-3 sm:mb-4" />
+            <p className="font-serif italic text-base sm:text-lg text-[#6B645B]">
               Opening the biographical chronology…
             </p>
           </div>
         ) : loadError ? (
-          <div className="max-w-xl mx-auto px-6 py-20 text-center">
-            <div className="border border-[#D6B8B1] bg-[#FAF1EE] rounded-[6px] px-6 py-8">
-              <p className="font-serif text-2xl text-[#5A2D24]">Unable to load timeline</p>
+          <div className="max-w-xl mx-auto px-4 py-12 sm:px-6 sm:py-20 text-center">
+            <div className="border border-[#D6B8B1] bg-[#FAF1EE] rounded-[6px] px-4 py-5 sm:px-6 sm:py-8">
+              <p className="font-serif text-xl sm:text-2xl text-[#5A2D24]">Unable to load timeline</p>
               <p className="text-sm text-[#7A5148] mt-2">{loadError}</p>
               <button
                 type="button"
@@ -1344,7 +1346,7 @@ export function LifeInTimeSection({
                   setLoading(true);
                   void refreshData();
                 }}
-                className="mt-5 px-4 py-2 text-xs border border-[#C6A29A] rounded-[4px] text-[#5A2D24] hover:bg-[#F3E4E0] cursor-pointer"
+                className="mt-4 px-4 py-2 text-xs border border-[#C6A29A] rounded-[4px] text-[#5A2D24] hover:bg-[#F3E4E0] cursor-pointer min-h-[24px] sm:min-h-[40px]"
               >
                 Try again
               </button>
@@ -1352,11 +1354,11 @@ export function LifeInTimeSection({
           </div>
         ) : (
           <>
-            {/* Continuous Curved Living Spine (Subdued upcoming path settling into The Last Point) */}
+            {/* Continuous Curved Living Spine (slim left rail on mobile, centered on desktop) */}
             {(datedEvents.length > 0 || chapters.length > 0) && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute top-0 bottom-36 sm:bottom-44 left-[23px] sm:left-[33px] lg:left-1/2 lg:-translate-x-1/2 w-[48px] overflow-hidden"
+                className="pointer-events-none absolute top-0 bottom-20 sm:bottom-44 left-1/2 -translate-x-1/2 sm:left-[33px] sm:translate-x-0 lg:left-1/2 lg:-translate-x-1/2 w-[10px] sm:w-[48px] overflow-hidden"
               >
                 <svg
                   className="w-full h-full opacity-55"
@@ -1430,10 +1432,10 @@ export function LifeInTimeSection({
                 if (birthEvent) eventRefs.current[birthEvent.id] = el;
               }}
               data-event-id={birthEvent?.id}
-              className="relative z-10 flex flex-col items-start lg:items-center mb-14 sm:mb-20 pl-14 sm:pl-20 lg:pl-0"
+              className="relative z-10 flex flex-col items-center sm:items-start lg:items-center mb-5 sm:mb-20 pl-0 sm:pl-20 lg:pl-0"
             >
-              <div className="relative z-10 flex items-center justify-center mb-4">
-                <div className="absolute -left-[41px] sm:-left-[47px] lg:static flex items-center justify-center">
+              <div className="relative z-10 flex items-center justify-center mb-1 sm:mb-0 lg:mb-4">
+                <div className="scale-[0.46] sm:scale-100 sm:absolute sm:left-[33px] sm:translate-x-0 lg:static flex items-center justify-center -my-3 sm:my-0">
                   <LifeMarkerNode
                     category="life_beginning"
                     title={birthEvent?.title || birthMeta.label}
@@ -1455,7 +1457,7 @@ export function LifeInTimeSection({
                       initial={shouldReduceMotion ? undefined : { opacity: 0, y: -12 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ duration: 0.75, delay: 0.15 }}
-                      className="w-full max-w-xl"
+                      className="w-full max-w-xl min-w-0"
                     >
                       <LuminousBorderFrame
                         accentColor={birthMeta.color}
@@ -1482,31 +1484,31 @@ export function LifeInTimeSection({
                               setConfirmDeleteSelected(false);
                             }
                           }}
-                          className="group relative w-full lg:text-center rounded-[5px] px-6 sm:px-9 py-7 sm:py-8 cursor-pointer transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#232323]"
+                          className="group relative w-full text-center sm:text-left lg:text-center rounded-[5px] px-3.5 py-3 sm:px-9 sm:py-8 cursor-pointer transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#232323]"
                           style={{ backgroundColor: birthBox.surfaceBg }}
                         >
                           <p
-                            className="font-mono text-[11px] tracking-[0.14em] font-medium mb-2"
+                            className="font-mono text-[8.5px] sm:text-[11px] tracking-[0.08em] sm:tracking-[0.14em] font-medium mb-1 sm:mb-2"
                             style={{ color: birthBox.metaColor }}
                           >
                             {birthMeta.label} · {formatLifeDateLabel(birthEvent)}
                           </p>
                           <h2
-                            className="font-serif text-3xl sm:text-4xl transition-opacity group-hover:opacity-90 leading-tight"
+                            className="font-serif text-[12.5px] sm:text-4xl transition-opacity group-hover:opacity-90 leading-tight mobile-safe-text"
                             style={{ color: birthBox.titleColor }}
                           >
                             {birthEvent.title}
                           </h2>
                           {birthEvent.description && (
                             <p
-                              className="mt-3.5 text-sm leading-relaxed line-clamp-2"
+                              className="mt-1.5 sm:mt-3.5 text-[10px] sm:text-sm leading-snug sm:leading-relaxed line-clamp-2 mx-auto sm:mx-0 lg:mx-auto"
                               style={{ color: birthBox.bodyColor }}
                             >
                               {birthEvent.description}
                             </p>
                           )}
                           <div
-                            className="mt-4 flex flex-wrap items-center lg:justify-center gap-x-2.5 gap-y-1 text-xs"
+                            className="mt-2.5 sm:mt-4 flex flex-wrap items-center justify-center sm:justify-start lg:justify-center gap-x-2 gap-y-1 text-[11px] sm:text-xs"
                             style={{ color: birthBox.metaColor }}
                           >
                             {birthEvent.location && (
@@ -1529,10 +1531,10 @@ export function LifeInTimeSection({
                   );
                 })()
               ) : (
-                <div className="w-full max-w-lg lg:text-center bg-[#FAF7F2] border border-[#DDD5C8] rounded-[6px] px-6 py-5">
-                  <h2 className="font-serif text-2xl text-[#232323]">Beginning of Life</h2>
-                  <p className="font-serif italic text-base text-[#5C554C] mt-1">
-                    Birth details have not been documented.
+                <div className="w-full max-w-lg text-center sm:text-left lg:text-center bg-[#FAF7F2] border border-[#DDD5C8] rounded-[6px] px-3.5 py-3 sm:px-6 sm:py-5">
+                  <h2 className="font-serif text-[11px] sm:text-2xl text-[#232323]">Opening Date</h2>
+                  <p className="font-serif italic text-[9.5px] sm:text-base text-[#5C554C] mt-1">
+                    Birth details have not been added yet.
                   </p>
                   {isAdmin && (
                     <button
@@ -1540,7 +1542,7 @@ export function LifeInTimeSection({
                       onClick={() =>
                         openCreateEvent({ category: 'life_beginning', importance: 'major' })
                       }
-                      className="mt-3 inline-flex items-center gap-1.5 text-xs text-[#445648] underline underline-offset-4 hover:text-[#232323] cursor-pointer"
+                      className="mt-2.5 inline-flex items-center gap-1.5 text-xs text-[#445648] underline underline-offset-4 hover:text-[#232323] cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       Document beginning of life
@@ -1554,16 +1556,16 @@ export function LifeInTimeSection({
             {/* EMPTY / NO MATCH STATE                                            */}
             {/* ================================================================= */}
             {datedEvents.length === 0 && undatedEvents.length === 0 && chapterGroups.length === 0 && (
-              <div className="relative z-10 max-w-2xl mx-auto text-center bg-[#FCFBF8] border border-[#DDD5C8] rounded-[6px] px-8 py-14 my-10">
-                <h3 className="font-serif text-3xl text-[#232323]">
+              <div className="relative z-10 max-w-2xl mx-auto text-center bg-[#FCFBF8] border border-[#DDD5C8] rounded-[6px] px-4 py-8 sm:px-8 sm:py-14 my-6 sm:my-10">
+                <h3 className="font-serif text-[12px] sm:text-3xl text-[#232323]">
                   {activeFiltersCount > 0
                     ? 'No milestones match your current filter'
-                    : 'This chronology is ready to unfold'}
+                    : 'No milestones added to this timeline yet'}
                 </h3>
                 <p className="editorial-prose mx-auto text-sm text-[#6B645B] mt-3">
                   {activeFiltersCount > 0
                     ? 'Clear the active search or filters to return to the full documented record.'
-                    : 'No life events have been published yet. Verified milestones, periods of study, vocation, relationships, and turning points will appear chronologically as they are documented.'}
+                    : 'Confirmed dates, schools, work chapters, relationships, and turning points will appear here in sequence as they are added.'}
                 </p>
                 {activeFiltersCount > 0 ? (
                   <button
@@ -1601,7 +1603,7 @@ export function LifeInTimeSection({
             {/* ================================================================= */}
             {/* INTERACTIVE CHAPTERS & CHRONOLOGICAL MILESTONES                   */}
             {/* ================================================================= */}
-            <div className="relative z-10 space-y-14 sm:space-y-20">
+            <div className="relative z-10 space-y-7 sm:space-y-20">
               {chapterGroups.map((group, groupIdx) => {
                 const isCollapsed = Boolean(collapsedChapters[group.key]);
                 const bgTone = CHAPTER_BG_TONES[groupIdx % CHAPTER_BG_TONES.length];
@@ -1618,20 +1620,20 @@ export function LifeInTimeSection({
                       chapterRefs.current[group.key] = el;
                     }}
                     data-chapter-key={group.key}
-                    className="relative py-8 sm:py-12 px-2 sm:px-6 rounded-[8px] transition-colors"
+                    className="relative py-4 sm:py-12 px-0 sm:px-6 rounded-[8px] transition-colors"
                     style={{ backgroundColor: bgTone }}
                   >
                     {/* Chapter Header Card */}
                     {(() => {
                       const chBox = getReadableBoxTokens(group.accentColor);
                       return (
-                        <div className="relative pl-14 sm:pl-20 lg:pl-0 mb-8 sm:mb-12">
+                        <div className="relative pl-0 sm:pl-20 lg:pl-0 mb-3 sm:mb-12">
                           <motion.div
                             initial={shouldReduceMotion ? undefined : { opacity: 0, y: -12 }}
                             whileInView={{ opacity: 1, y: 0 }}
                             viewport={{ once: true, amount: 0.25 }}
                             transition={{ duration: 0.5 }}
-                            className="lg:max-w-2xl lg:mx-auto"
+                            className="max-w-full mx-auto sm:mx-0 lg:max-w-2xl lg:mx-auto min-w-0"
                           >
                             <LuminousBorderFrame
                               accentColor={group.accentColor}
@@ -1646,16 +1648,16 @@ export function LifeInTimeSection({
                               onMouseLeave={() => setHoveredTraceId(null)}
                             >
                               <div
-                                className="relative lg:text-center rounded-[5px] px-5 sm:px-8 py-5 sm:py-6"
+                                className="relative text-center sm:text-left lg:text-center rounded-[5px] px-3.5 py-3 sm:px-8 sm:py-6"
                                 style={{ backgroundColor: chBox.surfaceBg }}
                               >
                               {/* Clean metadata line */}
                               <div
-                                className="flex flex-wrap items-center lg:justify-center gap-x-2.5 gap-y-1 font-mono text-[11px] tabular-nums"
+                                className="flex flex-wrap items-center justify-center sm:justify-start lg:justify-center gap-x-2 gap-y-0.5 font-mono text-[11px] tabular-nums"
                                 style={{ color: chBox.metaColor }}
                               >
                                 <span
-                                  className="inline-block w-2 h-2 rotate-45"
+                                  className="inline-block w-1.5 h-1.5 sm:w-2 sm:h-2 rotate-45"
                                   style={{ backgroundColor: chBox.dotColor }}
                                   aria-hidden="true"
                                 />
@@ -1676,7 +1678,7 @@ export function LifeInTimeSection({
                                 )}
                               </div>
 
-                              <div className="mt-2 flex items-center lg:justify-center">
+                              <div className="mt-1 sm:mt-2 flex items-center justify-center sm:justify-start lg:justify-center">
                                 <button
                                   type="button"
                                   aria-expanded={!isCollapsed}
@@ -1686,21 +1688,21 @@ export function LifeInTimeSection({
                                       [group.key]: !prev[group.key],
                                     }))
                                   }
-                                  className="inline-flex items-center gap-2 font-serif text-2xl sm:text-3xl transition-opacity hover:opacity-85 cursor-pointer text-left lg:text-center"
+                                  className="inline-flex items-center justify-center gap-1.5 sm:gap-2 font-serif text-[12.5px] sm:text-3xl leading-snug transition-opacity hover:opacity-85 cursor-pointer text-center sm:text-left lg:text-center min-h-[22px] sm:min-h-[36px] mobile-safe-text"
                                   style={{ color: chBox.titleColor }}
                                 >
-                                  <span>{group.title}</span>
+                                  <span className="mobile-safe-text">{group.title}</span>
                                   {isCollapsed ? (
-                                    <ChevronRight className="w-4 h-4 shrink-0" style={{ color: chBox.metaColor }} />
+                                    <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" style={{ color: chBox.metaColor }} />
                                   ) : (
-                                    <ChevronDown className="w-4 h-4 shrink-0" style={{ color: chBox.metaColor }} />
+                                    <ChevronDown className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" style={{ color: chBox.metaColor }} />
                                   )}
                                 </button>
                               </div>
 
                               {group.subtitle && (
                                 <p
-                                  className="font-serif italic text-base mt-1"
+                                  className="font-serif italic text-[10px] sm:text-base mt-0.5 sm:mt-1"
                                   style={{ color: chBox.bodyColor }}
                                 >
                                   {group.subtitle}
@@ -1708,14 +1710,14 @@ export function LifeInTimeSection({
                               )}
 
                               {isCollapsed ? (
-                                <p className="text-xs mt-2" style={{ color: chBox.metaColor }}>
+                                <p className="text-[9px] sm:text-xs mt-1 sm:mt-2" style={{ color: chBox.metaColor }}>
                                   Collapsed · {eventCountLabel} preserved
                                   {group.yearRange ? ` across ${group.yearRange}` : ''}
                                 </p>
                               ) : (
                                 group.description && (
                                   <p
-                                    className="text-xs sm:text-sm mt-2.5 leading-relaxed max-w-xl lg:mx-auto"
+                                    className="text-[9.5px] sm:text-sm mt-1 sm:mt-2.5 leading-snug sm:leading-relaxed max-w-xl mx-auto sm:mx-0 lg:mx-auto line-clamp-2 sm:line-clamp-none"
                                     style={{ color: chBox.bodyColor }}
                                   >
                                     {group.description}
@@ -1759,10 +1761,10 @@ export function LifeInTimeSection({
                           animate={{ opacity: 1, height: 'auto' }}
                           exit={shouldReduceMotion ? undefined : { opacity: 0, height: 0 }}
                           transition={{ duration: 0.35, ease: 'easeInOut' }}
-                          className="overflow-hidden space-y-8 sm:space-y-12"
+                          className="overflow-hidden space-y-4 sm:space-y-12"
                         >
                           {group.events.length === 0 ? (
-                            <p className="text-center font-serif italic text-sm text-[#7D7569] pl-14 sm:pl-20 lg:pl-0 py-4">
+                            <p className="text-center font-serif italic text-sm text-[#7D7569] pl-0 sm:pl-20 lg:pl-0 py-3 sm:py-4">
                               No events documented in this chapter yet.
                             </p>
                           ) : (
@@ -1777,7 +1779,7 @@ export function LifeInTimeSection({
                                 ? computeLifeDurationLabel(ev)
                                 : '';
                               const connectorHeight = isMajor
-                                ? 'h-[2.5px]'
+                                ? 'h-[2px] sm:h-[2.5px]'
                                 : isMinor
                                   ? 'h-[1px]'
                                   : 'h-[1.5px]';
@@ -1789,13 +1791,13 @@ export function LifeInTimeSection({
                                       eventRefs.current[ev.id] = el;
                                     }}
                                     data-event-id={ev.id}
-                                    className="relative pl-14 sm:pl-20 lg:pl-0 lg:grid lg:grid-cols-2 lg:gap-16 items-start"
+                                    className="relative pl-0 sm:pl-20 lg:pl-0 flex flex-col items-center sm:block lg:grid lg:grid-cols-2 lg:gap-16 lg:items-start"
                                   >
                                     {/* Elongated Duration Band beside spine for continuous Life Periods */}
                                     {ev.isLifePeriod && (
                                       <span
                                         aria-hidden="true"
-                                        className="pointer-events-none absolute left-[18px] sm:left-[28px] lg:left-[calc(50%-18px)] top-6 bottom-2 w-[3px] rounded-full opacity-60"
+                                        className="pointer-events-none hidden sm:block absolute sm:left-[28px] lg:left-[calc(50%-18px)] top-3 sm:top-5 bottom-1 w-[2px] sm:w-[3px] rounded-full opacity-60"
                                         style={{ backgroundColor: cat.color }}
                                       />
                                     )}
@@ -1808,7 +1810,7 @@ export function LifeInTimeSection({
                                           initial={{ top: '-28px', height: '0px', opacity: 0.9 }}
                                           animate={{ top: '24px', height: '32px', opacity: [0, 1, 0.25] }}
                                           transition={{ duration: 0.38, ease: 'easeInOut' }}
-                                          className="pointer-events-none absolute left-[22px] sm:left-[32px] lg:left-1/2 lg:-translate-x-1/2 w-[2.5px] z-10 rounded-full"
+                                          className="pointer-events-none absolute left-1/2 -translate-x-1/2 sm:left-[32px] sm:translate-x-0 lg:left-1/2 lg:-translate-x-1/2 w-[2px] sm:w-[2.5px] z-10 rounded-full"
                                           style={{
                                             background: `linear-gradient(to bottom, transparent, ${cat.color})`,
                                             boxShadow: `0 0 8px ${cat.color}`,
@@ -1819,7 +1821,7 @@ export function LifeInTimeSection({
                                           initial={{ top: '40px', height: '0px', opacity: 0 }}
                                           animate={{ top: '76px', height: '34px', opacity: [0, 0.9, 0] }}
                                           transition={{ duration: 0.35, delay: 1.72, ease: 'easeIn' }}
-                                          className="pointer-events-none absolute left-[22px] sm:left-[32px] lg:left-1/2 lg:-translate-x-1/2 w-[2.5px] z-10 rounded-full"
+                                          className="pointer-events-none absolute left-1/2 -translate-x-1/2 sm:left-[32px] sm:translate-x-0 lg:left-1/2 lg:-translate-x-1/2 w-[2px] sm:w-[2.5px] z-10 rounded-full"
                                           style={{
                                             background: `linear-gradient(to bottom, ${cat.color}, transparent)`,
                                             boxShadow: `0 0 8px ${cat.color}`,
@@ -1828,10 +1830,10 @@ export function LifeInTimeSection({
                                       </>
                                     )}
 
-                                    {/* Mobile Horizontal 2D Branch Arm (left spine -> card edge) */}
+                                    {/* Tablet Horizontal 2D Branch Arm (hidden on centered mobile, shown on sm..md) */}
                                     <div
                                       aria-hidden="true"
-                                      className={`pointer-events-none lg:hidden absolute left-[24px] sm:left-[34px] top-[34px] w-8 sm:w-11 ${connectorHeight} z-0 overflow-hidden transition-colors duration-300`}
+                                      className={`pointer-events-none hidden sm:block lg:hidden absolute sm:left-[34px] sm:top-[34px] sm:w-11 ${connectorHeight} z-0 overflow-hidden transition-colors duration-300`}
                                       style={{
                                         backgroundColor:
                                           isEvHovered || isEvTracing
@@ -1894,7 +1896,7 @@ export function LifeInTimeSection({
                                     {/* Geometric Category Marker on Spine */}
                                     <div
                                       aria-hidden="true"
-                                      className="absolute left-[8px] sm:left-[18px] lg:left-1/2 lg:-translate-x-1/2 top-[19px] z-20 flex items-center justify-center"
+                                      className="relative sm:absolute -my-3 mb-0.5 sm:my-0 scale-[0.46] sm:scale-100 sm:left-[18px] sm:translate-x-0 lg:left-1/2 lg:-translate-x-1/2 sm:top-[19px] z-20 flex items-center justify-center"
                                     >
                                       <LifeMarkerNode
                                         category={ev.category}
@@ -1908,12 +1910,12 @@ export function LifeInTimeSection({
                                       />
                                     </div>
 
-                                    {/* Alternating Desktop Event Card / Single-Column Mobile Card */}
+                                    {/* Alternating Desktop Event Card / Centered Single-Column Mobile Card */}
                                     {(() => {
                                       const box = getReadableBoxTokens(cat.color);
                                       return (
                                         <div
-                                          className={`${
+                                          className={`min-w-0 w-full max-w-[94%] mx-auto sm:max-w-none sm:mx-0 ${
                                             isLeft
                                               ? 'lg:col-start-1 lg:pr-2'
                                               : 'lg:col-start-2 lg:pl-2'
@@ -1956,22 +1958,22 @@ export function LifeInTimeSection({
                                                     setConfirmDeleteSelected(false);
                                                   }
                                                 }}
-                                                className={`group relative rounded-[5px] cursor-pointer transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#232323] ${
+                                                className={`group relative rounded-[5px] text-center sm:text-left cursor-pointer transition-colors duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#232323] ${
                                                   isMajor
-                                                    ? 'px-6 sm:px-8 py-6 sm:py-7'
+                                                    ? 'px-3.5 py-2.5 sm:px-8 sm:py-7'
                                                     : isMinor
-                                                      ? 'px-5 py-4'
-                                                      : 'px-5 sm:px-6 py-5 sm:py-6'
+                                                      ? 'px-3 py-2 sm:px-5 sm:py-4'
+                                                      : 'px-3.5 py-2.5 sm:px-6 sm:py-6'
                                                 }`}
                                                 style={{
                                                   backgroundColor: box.surfaceBg,
                                                 }}
                                               >
                                               {/* Line 1: Clean unboxed date + category label */}
-                                              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-2">
+                                              <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center sm:justify-between gap-x-2 gap-y-0.5 mb-1 sm:mb-2">
                                                 <span
-                                                  className={`font-mono tabular-nums tracking-[0.04em] border-l-2 pl-2 ${
-                                                    isMajor ? 'text-xs font-medium' : 'text-[11px]'
+                                                  className={`font-mono tabular-nums tracking-[0.03em] sm:tracking-[0.04em] sm:border-l-2 sm:pl-2 text-[11px] ${
+                                                    isMajor ? 'sm:text-xs font-medium' : ''
                                                   }`}
                                                   style={{
                                                     borderColor: box.accentRuleColor,
@@ -1982,38 +1984,38 @@ export function LifeInTimeSection({
                                                   {durationLabel ? ` · ${durationLabel}` : ''}
                                                 </span>
                                                 <span
-                                                  className="inline-flex items-center gap-1.5 text-[11px] font-medium"
+                                                  className="inline-flex items-center justify-center gap-1 sm:gap-1.5 text-[8.5px] sm:text-[11px] font-medium"
                                                   style={{ color: box.metaColor }}
                                                 >
                                                   <LifeEventIcon
                                                     category={ev.category}
                                                     title={ev.title}
                                                     iconKey={cat.icon}
-                                                    className="w-3 h-3"
+                                                    className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0"
                                                   />
                                                   <span>{cat.label}</span>
                                                 </span>
                                               </div>
 
-                                              {/* Event Title — selective editorial scale */}
+                                              {/* Event Title — compact mobile scale, editorial desktop scale */}
                                               <h3
-                                                className={`font-serif transition-opacity group-hover:opacity-90 leading-snug ${
+                                                className={`font-serif transition-opacity group-hover:opacity-90 leading-[1.18] sm:leading-snug mobile-safe-text text-center sm:text-left ${
                                                   isMajor
-                                                    ? 'text-2xl sm:text-[1.75rem]'
+                                                    ? 'text-[11.5px] sm:text-[1.75rem]'
                                                     : isMinor
-                                                      ? 'text-lg sm:text-xl'
-                                                      : 'text-xl sm:text-[1.45rem]'
+                                                      ? 'text-[10.25px] sm:text-xl'
+                                                      : 'text-[11px] sm:text-[1.45rem]'
                                                 }`}
                                                 style={{ color: box.titleColor }}
                                               >
                                                 {ev.title}
                                               </h3>
 
-                                              {/* 1–2 line narrative preview */}
+                                              {/* 2-line narrative preview */}
                                               {ev.description && (
                                                 <p
-                                                  className={`mt-2 leading-relaxed line-clamp-2 ${
-                                                    isMinor ? 'text-xs' : 'text-sm'
+                                                  className={`mt-1 sm:mt-2 leading-[1.28] sm:leading-relaxed line-clamp-2 mx-auto sm:mx-0 ${
+                                                    isMinor ? 'text-[9px] sm:text-xs' : 'text-[9.5px] sm:text-sm'
                                                   }`}
                                                   style={{ color: box.bodyColor }}
                                                 >
@@ -2023,13 +2025,13 @@ export function LifeInTimeSection({
 
                                               {/* Quiet Metadata Footer + Open Indication */}
                                               <div
-                                                className="mt-3.5 pt-2.5 border-t flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                                                className="mt-1.5 pt-1 sm:mt-3.5 sm:pt-2.5 border-t flex flex-col sm:flex-row flex-wrap items-center justify-center sm:justify-between gap-x-2 gap-y-0.5 text-[8.5px] sm:text-[11px]"
                                                 style={{
                                                   borderColor: box.dividerColor,
                                                   color: box.metaColor,
                                                 }}
                                               >
-                                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-1.5 sm:gap-x-2 gap-y-0.5 min-w-0">
                                                   {ev.importance !== 'important' && (
                                                     <>
                                                       <span className="font-medium" style={{ color: box.titleColor }}>
@@ -2042,11 +2044,11 @@ export function LifeInTimeSection({
                                                   )}
                                                   {ev.location && (
                                                     <>
-                                                      <span>{ev.location}</span>
+                                                      <span className="truncate max-w-[140px] sm:max-w-none">{ev.location}</span>
                                                       <span aria-hidden="true">·</span>
                                                     </>
                                                   )}
-                                                  <span className="inline-flex items-center gap-1.5">
+                                                  <span className="inline-flex items-center gap-1 sm:gap-1.5">
                                                     <span
                                                       className="w-1.5 h-1.5 rounded-full"
                                                       style={{ backgroundColor: box.dotColor }}
@@ -2063,10 +2065,10 @@ export function LifeInTimeSection({
                                                 </div>
 
                                                 <span
-                                                  className="text-[11px] font-medium opacity-75 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity"
+                                                  className="text-[11px] font-medium opacity-80 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity whitespace-nowrap"
                                                   style={{ color: box.titleColor }}
                                                 >
-                                                  Open details →
+                                                  Details →
                                                 </span>
                                               </div>
 
@@ -2099,7 +2101,7 @@ export function LifeInTimeSection({
 
                                   {/* Admin-only Contextual Insert */}
                                   {isAdmin && (
-                                    <div className="relative flex items-center lg:justify-center pl-14 sm:pl-20 lg:pl-0 pt-3">
+                                    <div className="relative flex items-center lg:justify-center pl-9 sm:pl-20 lg:pl-0 pt-2 sm:pt-3">
                                       <button
                                         type="button"
                                         onClick={() =>
@@ -2143,10 +2145,10 @@ export function LifeInTimeSection({
                 }}
                 data-event-id={endOfLifeEvent.id}
                 aria-labelledby="final-chapter-heading"
-                className="relative z-10 flex flex-col items-start lg:items-center mt-20 sm:mt-28 pl-14 sm:pl-20 lg:pl-0"
+                className="relative z-10 flex flex-col items-center sm:items-start lg:items-center mt-7 sm:mt-28 pl-0 sm:pl-20 lg:pl-0"
               >
-                <div className="relative z-10 flex items-center justify-center mb-5">
-                  <div className="absolute -left-[41px] sm:-left-[47px] lg:static flex items-center justify-center">
+                <div className="relative z-10 flex items-center justify-center mb-1 sm:mb-0 lg:mb-5">
+                  <div className="scale-[0.46] sm:scale-100 -my-3 sm:my-0 sm:absolute sm:left-[33px] sm:translate-x-0 lg:static flex items-center justify-center">
                     <LifeMarkerNode
                       category="end_of_life"
                       title={endOfLifeEvent.title}
@@ -2168,7 +2170,7 @@ export function LifeInTimeSection({
                       whileInView={{ opacity: 1, y: 0 }}
                       viewport={{ once: true }}
                       transition={{ duration: 0.8 }}
-                      className="w-full max-w-xl"
+                      className="w-full max-w-xl min-w-0"
                     >
                       <LuminousBorderFrame
                         accentColor={endMeta.color}
@@ -2195,38 +2197,38 @@ export function LifeInTimeSection({
                               setConfirmDeleteSelected(false);
                             }
                           }}
-                          className="w-full lg:text-center rounded-[5px] px-7 sm:px-10 py-8 sm:py-10 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#232323]"
+                          className="w-full text-center sm:text-left lg:text-center rounded-[5px] px-3.5 py-3.5 sm:px-10 sm:py-10 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#232323]"
                           style={{ backgroundColor: endBox.surfaceBg }}
                         >
                           <p
                             id="final-chapter-heading"
-                            className="font-mono text-[11px] tracking-[0.2em] font-medium mb-2"
+                            className="font-mono text-[11px] tracking-[0.16em] sm:tracking-[0.2em] font-medium mb-1 sm:mb-2"
                             style={{ color: endBox.metaColor }}
                           >
                             THE FINAL CHAPTER
                           </p>
                           <h2
-                            className="font-serif text-3xl sm:text-4xl leading-tight"
+                            className="font-serif text-[12.5px] sm:text-4xl leading-tight mobile-safe-text"
                             style={{ color: endBox.titleColor }}
                           >
                             {endOfLifeEvent.title}
                           </h2>
                           <p
-                            className="mt-2.5 font-mono text-sm tabular-nums tracking-[0.04em]"
+                            className="mt-1 sm:mt-2.5 font-mono text-[9.5px] sm:text-sm tabular-nums tracking-[0.04em]"
                             style={{ color: endBox.metaColor }}
                           >
                             {formatLifeDateLabel(endOfLifeEvent)}
                           </p>
                           {endOfLifeEvent.description && (
                             <p
-                              className="mt-4 text-sm leading-relaxed"
+                              className="mt-1.5 sm:mt-4 text-[10px] sm:text-sm leading-snug sm:leading-relaxed line-clamp-3 sm:line-clamp-none mx-auto sm:mx-0 lg:mx-auto"
                               style={{ color: endBox.bodyColor }}
                             >
                               {endOfLifeEvent.description}
                             </p>
                           )}
                           <div
-                            className="mt-5 flex flex-wrap items-center lg:justify-center gap-x-2.5 gap-y-1 text-xs"
+                            className="mt-3 sm:mt-5 flex flex-wrap items-center justify-center sm:justify-start lg:justify-center gap-x-2 gap-y-1 text-[11px] sm:text-xs"
                             style={{ color: endBox.metaColor }}
                           >
                             {endOfLifeEvent.location && (
@@ -2258,87 +2260,180 @@ export function LifeInTimeSection({
             {(datedEvents.length > 0 || chapters.length > 0 || Boolean(endOfLifeEvent)) && (
               <section
                 aria-labelledby="the-last-point-heading"
-                className="relative z-10 flex flex-col items-start lg:items-center mt-16 sm:mt-20 pl-14 sm:pl-20 lg:pl-0 pb-4"
+                className="relative z-10 flex flex-col items-center sm:items-start lg:items-center mt-6 sm:mt-20 pl-0 sm:pl-20 lg:pl-0 pb-3 text-center sm:text-left lg:text-center"
               >
-                {/* Quieting vertical stem reaching the final circular endpoint */}
+                {/* Quieting vertical stem reaching the luminous star portal */}
                 <div
                   aria-hidden="true"
-                  className="absolute left-[47px] sm:left-[57px] lg:static w-px h-16 -top-14 lg:top-auto"
+                  className="static sm:absolute sm:left-[57px] sm:translate-x-0 lg:static w-px h-7 sm:h-16 sm:-top-14 lg:top-auto mx-auto sm:mx-0"
                   style={{
                     background: `linear-gradient(to bottom, ${
                       endOfLifeEvent ? `${endMeta.color}88` : '#C9C2B6'
-                    }, #C2C8D1)`,
+                    }, #3D5278)`,
                   }}
                 />
 
                 <div className="relative flex items-center justify-center">
-                  <div className="absolute -left-[33px] sm:-left-[47px] lg:static flex items-center justify-center">
+                  <div className="sm:absolute sm:left-[1px] sm:translate-x-0 lg:static flex items-center justify-center">
                     <button
                       ref={lastPointButtonRef}
                       type="button"
                       onClick={handleOpenInfiniteUnknown}
                       aria-label="Beyond this point — Explore the unknown"
-                      className="group relative flex items-center justify-center w-12 h-12 rounded-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4A5568]"
+                      className="group relative flex items-center justify-center w-[84px] h-[84px] sm:w-[112px] sm:h-[112px] rounded-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4A5568]"
                     >
-                      {/* Subtle atmospheric halo */}
+                      {/* Deep midnight-sky celestial pocket so bright white-gold light shines visibly out against warm ivory */}
                       <span
                         aria-hidden="true"
-                        className={`absolute inset-1 rounded-full transition-all duration-500 ${
-                          shouldReduceMotion ? '' : 'animate-pulse'
+                        className="absolute inset-0 rounded-full transition-transform duration-700 group-hover:scale-110"
+                        style={{
+                          background:
+                            'radial-gradient(circle, rgba(13, 22, 46, 0.72) 0%, rgba(28, 46, 86, 0.44) 36%, rgba(78, 106, 156, 0.16) 60%, rgba(120, 145, 190, 0) 76%)',
+                        }}
+                      />
+
+                      {/* Rotating outward celestial light beams emerging from the portal */}
+                      <span
+                        aria-hidden="true"
+                        className={`absolute inset-0 rounded-full transition-opacity duration-500 ${
+                          shouldReduceMotion ? '' : 'lastpoint-beam-spin'
                         }`}
                         style={{
                           background:
-                            'radial-gradient(circle, rgba(214, 222, 235, 0.55) 0%, rgba(186, 196, 212, 0.16) 55%, rgba(186, 196, 212, 0) 75%)',
+                            'conic-gradient(from 0deg, rgba(255,255,255,0) 0deg, rgba(255,232,168,0.52) 9deg, rgba(255,255,255,0) 22deg, rgba(178,214,255,0.46) 90deg, rgba(255,255,255,0) 106deg, rgba(255,232,168,0.5) 180deg, rgba(255,255,255,0) 196deg, rgba(178,214,255,0.46) 270deg, rgba(255,255,255,0) 286deg)',
+                          WebkitMaskImage:
+                            'radial-gradient(circle, rgba(0,0,0,1) 20%, rgba(0,0,0,0.75) 54%, rgba(0,0,0,0) 76%)',
+                          maskImage:
+                            'radial-gradient(circle, rgba(0,0,0,1) 20%, rgba(0,0,0,0.75) 54%, rgba(0,0,0,0) 76%)',
                         }}
                       />
-                      {/* Outer delicate silver ring */}
+
+                      {/* Staggered expanding celestial light wave rings */}
+                      {!shouldReduceMotion && (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            className="lastpoint-ripple-ring absolute w-[46px] h-[46px] sm:w-[58px] sm:h-[58px] rounded-full border border-[#5D7BB0]/65"
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="lastpoint-ripple-ring-delayed absolute w-[46px] h-[46px] sm:w-[58px] sm:h-[58px] rounded-full border border-[#D4AF6A]/60"
+                          />
+                        </>
+                      )}
+
+                      {/* Crisp delicate astronomical guide ring */}
                       <span
                         aria-hidden="true"
-                        className="absolute w-7 h-7 rounded-full border border-[#B8C1CE]/80 group-hover:scale-125 group-hover:border-[#8D99AE] transition-all duration-500"
+                        className="absolute w-[42px] h-[42px] sm:w-[54px] sm:h-[54px] rounded-full border border-[#B8CEEE]/65 group-hover:scale-125 group-hover:border-[#FFF2CE]/90 transition-all duration-500"
                       />
-                      {/* Circular silver-white endpoint core */}
-                      <span
+
+                      {/* Luminous 8-point astronomical star & visible radiant light spikes */}
+                      <svg
+                        viewBox="0 0 120 120"
                         aria-hidden="true"
-                        className="relative w-3.5 h-3.5 rounded-full bg-[#F7F8FA] border border-[#AEB7C4] transition-transform duration-500 group-hover:scale-110"
+                        className={`relative w-[76px] h-[76px] sm:w-[100px] sm:h-[100px] transition-transform duration-500 group-hover:scale-115 ${
+                          shouldReduceMotion ? '' : 'lastpoint-rays-pulse'
+                        }`}
                         style={{
-                          boxShadow:
-                            '0 0 14px rgba(176, 187, 204, 0.72), 0 0 4px rgba(255, 255, 255, 0.95)',
+                          filter:
+                            'drop-shadow(0 0 10px rgba(255, 245, 214, 0.95)) drop-shadow(0 0 18px rgba(48, 76, 132, 0.55))',
                         }}
-                      />
+                      >
+                        <defs>
+                          <radialGradient id="lastPointStarCorona" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
+                            <stop offset="22%" stopColor="#FFF7DF" stopOpacity="0.96" />
+                            <stop offset="48%" stopColor="#9EC3FF" stopOpacity="0.68" />
+                            <stop offset="76%" stopColor="#2A406E" stopOpacity="0.24" />
+                            <stop offset="100%" stopColor="#162344" stopOpacity="0" />
+                          </radialGradient>
+                          <linearGradient id="lastPointRayMainV" x1="50%" y1="0%" x2="50%" y2="100%">
+                            <stop offset="0%" stopColor="#A6C8FF" stopOpacity="0" />
+                            <stop offset="24%" stopColor="#E6F1FF" stopOpacity="0.92" />
+                            <stop offset="50%" stopColor="#FFFFFF" stopOpacity="1" />
+                            <stop offset="76%" stopColor="#E6F1FF" stopOpacity="0.92" />
+                            <stop offset="100%" stopColor="#A6C8FF" stopOpacity="0" />
+                          </linearGradient>
+                          <linearGradient id="lastPointRayMainH" x1="0%" y1="50%" x2="100%" y2="50%">
+                            <stop offset="0%" stopColor="#A6C8FF" stopOpacity="0" />
+                            <stop offset="24%" stopColor="#E6F1FF" stopOpacity="0.92" />
+                            <stop offset="50%" stopColor="#FFFFFF" stopOpacity="1" />
+                            <stop offset="76%" stopColor="#E6F1FF" stopOpacity="0.92" />
+                            <stop offset="100%" stopColor="#A6C8FF" stopOpacity="0" />
+                          </linearGradient>
+                        </defs>
+
+                        {/* Inner celestial corona glow */}
+                        <circle cx="60" cy="60" r="32" fill="url(#lastPointStarCorona)" />
+
+                        {/* Diagonal secondary golden-white starlight flares */}
+                        <polygon
+                          points="60,24 63,57 96,60 63,63 60,96 57,63 24,60 57,57"
+                          transform="rotate(45 60 60)"
+                          fill="#FBE8B8"
+                          opacity="0.88"
+                        />
+
+                        {/* Long primary vertical & horizontal luminous rays emerging outward */}
+                        <polygon
+                          points="60,2 63.6,55.8 118,60 63.6,64.2 60,118 56.4,64.2 2,60 56.4,55.8"
+                          fill="url(#lastPointRayMainV)"
+                          opacity="0.98"
+                        />
+                        <polygon
+                          points="2,60 55.8,56.4 60,2 64.2,56.4 118,60 64.2,63.6 60,118 55.8,63.6"
+                          fill="url(#lastPointRayMainH)"
+                          opacity="0.95"
+                        />
+
+                        {/* Radiant jewel-like core */}
+                        <circle cx="60" cy="60" r="8.2" fill="#FFFFFF" stroke="#8EB2E8" strokeWidth="1.1" />
+                        <circle cx="60" cy="60" r="4.5" fill="#FFFFFF" />
+
+                        {/* Subtle orbiting micro-star pinpoints leading into constellation sky */}
+                        <circle cx="24" cy="29" r="1.7" fill="#DCEBFF" opacity="0.92" />
+                        <circle cx="95" cy="34" r="1.45" fill="#FBE8B8" opacity="0.9" />
+                        <circle cx="88" cy="91" r="1.6" fill="#DCEBFF" opacity="0.88" />
+                        <circle cx="31" cy="87" r="1.3" fill="#FBE8B8" opacity="0.82" />
+                      </svg>
                     </button>
                   </div>
                 </div>
 
-                <div className="mt-3 lg:text-center">
-                  <button
-                    type="button"
-                    onClick={handleOpenInfiniteUnknown}
-                    className="group inline-flex flex-col items-start lg:items-center text-left lg:text-center cursor-pointer focus:outline-none"
-                  >
-                    <span
-                      id="the-last-point-heading"
-                      className="font-serif text-lg sm:text-xl text-[#4E545E] group-hover:text-[#232323] transition-colors"
+                {/* Clean ivory mask over any trailing spine line beneath the star so text remains crisp */}
+                <div className="relative z-10 w-full flex flex-col items-center sm:items-start lg:items-center bg-[#F5F1E9] pt-2.5 sm:pt-3.5 pb-1">
+                  <div className="text-center sm:text-left lg:text-center">
+                    <button
+                      type="button"
+                      onClick={handleOpenInfiniteUnknown}
+                      className="group inline-flex flex-col items-center sm:items-start lg:items-center text-center sm:text-left lg:text-center cursor-pointer focus:outline-none"
                     >
-                      Beyond this point
-                    </span>
-                    <span className="font-serif italic text-xs sm:text-sm text-[#7D848F] group-hover:text-[#4E545E] transition-colors mt-0.5">
-                      Explore the unknown.
-                    </span>
-                  </button>
-                </div>
+                      <span
+                        id="the-last-point-heading"
+                        className="font-serif text-lg sm:text-xl text-[#2F3B4E] group-hover:text-[#182235] transition-colors"
+                      >
+                        Beyond this point
+                      </span>
+                      <span className="font-serif italic text-xs sm:text-sm text-[#58657A] group-hover:text-[#2F3B4E] transition-colors mt-0.5">
+                        Step into the dedicated night sky.
+                      </span>
+                    </button>
+                  </div>
 
-                <div className="mt-10 lg:text-center space-y-2 opacity-85">
-                  <p className="font-serif italic text-sm text-[#7D7569]">
-                    Remembered with care.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('wall')}
-                    className="inline-flex items-center gap-1.5 text-xs text-[#445648] underline underline-offset-4 hover:text-[#232323] cursor-pointer"
-                  >
-                    <span>Explore the Memory Archive</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="mt-7 sm:mt-9 text-center sm:text-left lg:text-center space-y-2 opacity-90">
+                    <p className="font-serif italic text-sm text-[#7D7569] max-w-md mx-auto sm:mx-0 lg:mx-auto">
+                      The dated record stops here, while the memories and voices kept by others remain open.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('wall')}
+                      className="inline-flex items-center justify-center gap-1.5 text-xs text-[#445648] underline underline-offset-4 hover:text-[#232323] cursor-pointer"
+                    >
+                      <span>Open the Memory Archive</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               </section>
             )}
@@ -2350,26 +2445,25 @@ export function LifeInTimeSection({
       {/* SEPARATE COLLECTION — EVENTS AWAITING A DATE                          */}
       {/* ===================================================================== */}
       {!loading && !loadError && (undatedEvents.length > 0 || isAdmin) && (
-        <section className="max-w-5xl mx-auto px-6 sm:px-10 mt-24 sm:mt-32 pt-16 border-t border-[#D8D1C6]">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
-            <div>
-              <div className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.2em] text-[#8B7460] mb-2">
+        <section className="max-w-5xl mx-auto px-3.5 sm:px-10 mt-12 sm:mt-32 pt-10 sm:pt-16 border-t border-[#D8D1C6]">
+          <div className="flex flex-col sm:flex-row items-center sm:items-end justify-center sm:justify-between gap-3 sm:gap-4 mb-6 sm:mb-10 text-center sm:text-left">
+            <div className="flex flex-col items-center sm:items-start">
+              <div className="inline-flex items-center justify-center gap-2 font-mono text-[11px] tracking-[0.16em] sm:tracking-[0.2em] text-[#8B7460] mb-1.5 sm:mb-2">
                 <CalendarClock className="w-3.5 h-3.5" />
-                <span>Undated Collection</span>
+                <span>Undated Entries</span>
               </div>
-              <h2 className="font-serif text-3xl sm:text-4xl text-[#232323]">
+              <h2 className="font-serif text-[9.5px] sm:text-4xl text-[#232323] leading-tight">
                 EVENTS AWAITING A DATE
               </h2>
-              <p className="editorial-prose text-sm text-[#666058] mt-2.5">
-                These documented life events have not yet been assigned a reliable date.
-                Once verified and dated, each entry moves into its chronological place above.
+              <p className="editorial-prose text-[10px] sm:text-sm text-[#666058] mt-1.5 sm:mt-2.5 leading-snug sm:leading-relaxed mx-auto sm:mx-0">
+                Confirmed memories and life events whose exact year or day is still being verified stay here until a reliable date can be attached.
               </p>
             </div>
             {isAdmin && (
               <button
                 type="button"
                 onClick={() => openCreateEvent({ datePrecision: 'unknown' })}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs border border-[#C8BFB0] rounded-[4px] bg-[#FAF7F2] text-[#4C463E] hover:bg-[#EFE8DC] shrink-0 cursor-pointer min-h-[40px]"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs border border-[#C8BFB0] rounded-[4px] bg-[#FAF7F2] text-[#4C463E] hover:bg-[#EFE8DC] shrink-0 cursor-pointer min-h-[24px] sm:min-h-[40px]"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add Undated Event
@@ -2378,7 +2472,7 @@ export function LifeInTimeSection({
           </div>
 
           {undatedEvents.length === 0 ? (
-            <p className="font-serif italic text-sm text-[#7D7569] border border-dashed border-[#D8D1C6] rounded-[6px] p-6 bg-[#FAF7F2]/70">
+            <p className="font-serif italic text-sm text-[#7D7569] border border-dashed border-[#D8D1C6] rounded-[6px] p-6 bg-[#FAF7F2]/70 text-center">
               There are currently no undated events awaiting placement.
             </p>
           ) : (
@@ -2422,18 +2516,18 @@ export function LifeInTimeSection({
                             setConfirmDeleteSelected(false);
                           }
                         }}
-                        className="group rounded-[5px] px-6 py-5 h-full transition-opacity cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#232323]"
+                        className="group rounded-[5px] px-3.5 py-3 sm:px-6 sm:py-5 h-full text-center sm:text-left transition-opacity cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#232323]"
                         style={{ backgroundColor: box.surfaceBg }}
                       >
-                      <div className="flex items-center justify-between gap-2 text-[11px] mb-2">
+                      <div className="flex flex-col sm:flex-row items-center justify-center sm:justify-between gap-1 sm:gap-2 text-[11px] mb-1.5 sm:mb-2">
                         <span
-                          className="font-mono border-l-2 pl-2"
+                          className="font-mono sm:border-l-2 sm:pl-2"
                           style={{ borderColor: box.accentRuleColor, color: box.metaColor }}
                         >
                           Date unknown
                         </span>
                         <span
-                          className="inline-flex items-center gap-1 font-medium"
+                          className="inline-flex items-center justify-center gap-1 font-medium"
                           style={{ color: box.metaColor }}
                         >
                           <LifeEventIcon
@@ -2446,24 +2540,24 @@ export function LifeInTimeSection({
                         </span>
                       </div>
                       <h3
-                        className="font-serif text-xl sm:text-2xl group-hover:opacity-90 transition-opacity"
+                        className="font-serif text-[11.5px] sm:text-2xl leading-snug group-hover:opacity-90 transition-opacity mobile-safe-text"
                         style={{ color: box.titleColor }}
                       >
                         {ev.title}
                       </h3>
                       {ev.description && (
                         <p
-                          className="mt-2 text-sm leading-relaxed line-clamp-2"
+                          className="mt-1 sm:mt-2 text-[10px] sm:text-sm leading-snug sm:leading-relaxed line-clamp-2 mx-auto sm:mx-0"
                           style={{ color: box.bodyColor }}
                         >
                           {ev.description}
                         </p>
                       )}
                       <div
-                        className="mt-4 pt-2.5 border-t flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                        className="mt-2.5 sm:mt-4 pt-2 sm:pt-2.5 border-t flex flex-wrap items-center justify-center sm:justify-between gap-2 text-[11px]"
                         style={{ borderColor: box.dividerColor, color: box.metaColor }}
                       >
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-1">
                           <span>{VERIFICATION_LABELS[ev.verificationStatus].label}</span>
                           {isAdmin && ev.visibility !== 'public' && (
                             <>
@@ -2547,9 +2641,9 @@ export function LifeInTimeSection({
                     disabled={selectedDrawerIndex <= 0}
                     onClick={() => navigateDrawer(-1)}
                     aria-label="Previous event"
-                    className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#5C554C] hover:text-[#232323] hover:bg-[#EAE3D8] rounded-[4px] disabled:opacity-30 cursor-pointer"
+                    className="min-w-[26px] min-h-[26px] sm:min-w-[40px] sm:min-h-[40px] flex items-center justify-center text-[#5C554C] hover:text-[#232323] hover:bg-[#EAE3D8] rounded-[3px] sm:rounded-[4px] disabled:opacity-30 cursor-pointer"
                   >
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </button>
                   <button
                     type="button"
@@ -2559,17 +2653,17 @@ export function LifeInTimeSection({
                     }
                     onClick={() => navigateDrawer(1)}
                     aria-label="Next event"
-                    className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#5C554C] hover:text-[#232323] hover:bg-[#EAE3D8] rounded-[4px] disabled:opacity-30 cursor-pointer"
+                    className="min-w-[26px] min-h-[26px] sm:min-w-[40px] sm:min-h-[40px] flex items-center justify-center text-[#5C554C] hover:text-[#232323] hover:bg-[#EAE3D8] rounded-[3px] sm:rounded-[4px] disabled:opacity-30 cursor-pointer"
                   >
-                    <ArrowRight className="w-4 h-4" />
+                    <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </button>
                   <button
                     type="button"
                     onClick={() => setSelectedEvent(null)}
                     aria-label="Close event details"
-                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#6B645B] hover:text-[#232323] hover:bg-[#EAE3D8] rounded-[4px] transition-colors cursor-pointer"
+                    className="min-w-[28px] min-h-[28px] sm:min-w-[44px] sm:min-h-[44px] flex items-center justify-center text-[#6B645B] hover:text-[#232323] hover:bg-[#EAE3D8] rounded-[3px] sm:rounded-[4px] transition-colors cursor-pointer"
                   >
-                    <X className="w-5 h-5" />
+                    <X className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
                   </button>
                 </div>
               </div>
@@ -2577,20 +2671,20 @@ export function LifeInTimeSection({
               })()}
 
               {/* Text-Only Narrative & Metadata */}
-              <div className="px-6 sm:px-8 py-8 flex-1 space-y-6">
-                <div>
+              <div className="px-4 py-4 sm:px-8 sm:py-8 flex-1 space-y-4 sm:space-y-6">
+                <div className="text-center sm:text-left">
                   <p
-                    className="font-mono text-xs text-[#685545] tabular-nums tracking-[0.04em] border-l-2 pl-2.5"
+                    className="font-mono text-[9px] sm:text-xs text-[#685545] tabular-nums tracking-[0.04em] sm:border-l-2 sm:pl-2"
                     style={{ borderColor: getCategoryMeta(selectedEvent, appearance).color }}
                   >
                     {formatLifeDateLabel(selectedEvent)}
                   </p>
-                  <h2 className="font-serif text-3xl sm:text-4xl text-[#232323] leading-tight mt-2">
+                  <h2 className="font-serif text-[10px] sm:text-4xl text-[#232323] leading-tight mt-1 sm:mt-2 mobile-safe-text">
                     {selectedEvent.title}
                   </h2>
 
                   {/* Structured Key Facts (clean typographic list, no pill boxes) */}
-                  <dl className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 py-4 border-y border-[#E3DBD0] text-xs">
+                  <dl className="mt-3.5 sm:mt-5 grid grid-cols-2 gap-x-4 sm:gap-x-6 gap-y-2.5 sm:gap-y-3 py-3 sm:py-4 border-y border-[#E3DBD0] text-xs text-center sm:text-left">
                     <div>
                       <dt className="text-[#8A8276]">Date precision</dt>
                       <dd className="text-[#232323] font-medium mt-0.5">
@@ -2650,7 +2744,7 @@ export function LifeInTimeSection({
                 </div>
 
                 {selectedEvent.description ? (
-                  <div className="editorial-prose text-[15px] text-[#3B3630] whitespace-pre-line">
+                  <div className="editorial-prose text-[10px] sm:text-[15px] text-[#3B3630] whitespace-pre-line">
                     {selectedEvent.description}
                   </div>
                 ) : (
@@ -2714,15 +2808,15 @@ export function LifeInTimeSection({
               </div>
 
               {/* Drawer Footer: Prev / Next + Admin Edit / Delete */}
-              <div className="sticky bottom-0 px-6 sm:px-8 py-4 bg-[#F5F1E9] border-t border-[#E3DBD0] flex flex-wrap items-center justify-between gap-3">
+              <div className="sticky bottom-0 px-4 sm:px-8 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:py-4 bg-[#F5F1E9] border-t border-[#E3DBD0] flex flex-wrap items-center justify-between gap-2 sm:gap-3">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     disabled={selectedDrawerIndex <= 0}
                     onClick={() => navigateDrawer(-1)}
-                    className="inline-flex items-center gap-1 px-3 py-2 text-xs border border-[#D8D1C6] rounded-[4px] text-[#4C463E] hover:bg-[#EFE8DC] disabled:opacity-35 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1 px-2.5 sm:px-3.5 py-1.5 sm:py-2 min-h-[26px] sm:min-h-0 text-[9.5px] sm:text-xs border border-[#D8D1C6] rounded-[3px] sm:rounded-[4px] text-[#4C463E] hover:bg-[#EFE8DC] disabled:opacity-35 cursor-pointer"
                   >
-                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <ArrowLeft className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                     Previous
                   </button>
                   <button
@@ -2732,7 +2826,7 @@ export function LifeInTimeSection({
                       selectedDrawerIndex >= filteredEvents.length - 1
                     }
                     onClick={() => navigateDrawer(1)}
-                    className="inline-flex items-center gap-1 px-3 py-2 text-xs border border-[#D8D1C6] rounded-[4px] text-[#4C463E] hover:bg-[#EFE8DC] disabled:opacity-35 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1 px-2.5 sm:px-3.5 py-1.5 sm:py-2 min-h-[26px] sm:min-h-0 text-[9.5px] sm:text-xs border border-[#D8D1C6] rounded-[3px] sm:rounded-[4px] text-[#4C463E] hover:bg-[#EFE8DC] disabled:opacity-35 cursor-pointer"
                   >
                     Next
                     <ArrowRight className="w-3.5 h-3.5" />

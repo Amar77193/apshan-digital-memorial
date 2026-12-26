@@ -114,24 +114,24 @@ export function ConversationsSection({ conversations, onNavigate }: Conversation
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1320px] mx-auto px-4 sm:px-5 md:px-10 pt-10 sm:pt-12 pb-8 sm:pb-10 border-b border-[#D8D1C6]">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 sm:gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-4 sm:gap-6 text-center lg:text-left">
+          <div className="space-y-2 sm:space-y-3 max-w-2xl mx-auto lg:mx-0">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
               Conversations & Messages
             </p>
-            <h1 className="font-serif text-[clamp(2.15rem,7.2vw,3.75rem)] leading-[1.06]">
-              The Conversations We Shared
+            <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
+              Conversations Kept Intact
             </h1>
-            <p className="font-serif italic text-lg sm:text-xl text-[#685545]">
-              Preserved threads from Messenger, WhatsApp, Viber, Instagram DM, and SMS.
+            <p className="font-serif italic text-[1rem] sm:text-xl text-[#685545]">
+              Unedited exchanges saved from Messenger, WhatsApp, Viber, Instagram DM, and SMS.
             </p>
           </div>
           <button
             type="button"
             onClick={handleRandomExcerpt}
             disabled={conversations.length === 0}
-            className="inline-flex items-center justify-center gap-2 px-5 min-h-[44px] py-3 bg-[#232323] text-[#F5F1E9] text-sm hover:bg-[#3A3834] disabled:opacity-40 whitespace-nowrap w-full sm:w-auto cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-5 min-h-[26px] sm:min-h-[44px] py-3 bg-[#232323] text-[#F5F1E9] text-sm hover:bg-[#3A3834] disabled:opacity-40 whitespace-nowrap w-full max-w-[260px] sm:w-auto sm:max-w-none cursor-pointer"
           >
             <Shuffle className="w-4 h-4" strokeWidth={1.5} />
             <span>A conversation from the past</span>
@@ -141,7 +141,7 @@ export function ConversationsSection({ conversations, onNavigate }: Conversation
 
       {pastExcerpt && (
         <section className="border-b border-[#D8D1C6] bg-[#EDE6DA]">
-          <div className="max-w-4xl mx-auto px-4 sm:px-5 md:px-10 py-7 sm:py-8 space-y-3">
+          <div className="max-w-4xl mx-auto px-4 sm:px-5 md:px-10 py-7 sm:py-8 space-y-3 text-center sm:text-left">
             <div className="text-xs text-[#6E5B4A] tabular-nums break-words">
               Random archived excerpt · {pastExcerpt.platform} · {pastExcerpt.conversationTitle}
               {pastExcerpt.message.timestampLabel ? ` · ${pastExcerpt.message.timestampLabel}` : ''}
@@ -156,14 +156,14 @@ export function ConversationsSection({ conversations, onNavigate }: Conversation
 
       <section className="max-w-[1320px] mx-auto px-4 sm:px-5 md:px-10 py-8 sm:py-10 space-y-8">
         {/* Filters */}
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 pb-6 border-b border-[#D8D1C6]">
-          <div className="flex items-center gap-1.5 overflow-x-auto touch-scroll pb-1 sm:pb-0 sm:flex-wrap">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-center gap-3 pb-6 border-b border-[#D8D1C6]">
+          <div className="w-fit max-w-full mx-auto sm:mx-0 flex items-center gap-1.5 overflow-x-auto touch-scroll pb-1 sm:pb-0 sm:flex-wrap">
             {(Object.keys(PLATFORM_LABELS) as ('all' | ChatPlatform)[]).map((p) => (
               <button
                 key={p}
                 type="button"
                 onClick={() => setPlatformFilter(p)}
-                className={`px-3 min-h-[38px] sm:min-h-0 py-1.5 text-xs whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 min-h-[24px] sm:min-h-0 py-1.5 text-xs whitespace-nowrap shrink-0 cursor-pointer ${
                   platformFilter === p
                     ? 'bg-[#232323] text-[#F5F1E9]'
                     : 'border border-[#D8D1C6] text-[#5E584F] hover:border-[#232323]'
@@ -204,11 +204,11 @@ export function ConversationsSection({ conversations, onNavigate }: Conversation
         </div>
 
         {conversations.length === 0 ? (
-          <div className="border border-[#D8D1C6] bg-[#FAF7F2] p-10 md:p-14 text-center space-y-4">
-            <MessageSquare className="w-6 h-6 mx-auto text-[#8B7460]" strokeWidth={1.5} />
-            <h2 className="font-serif text-3xl">No conversations published yet</h2>
-            <p className="text-sm text-[#5E584F] max-w-xl mx-auto leading-relaxed">
-              Import authorized Facebook Messenger JSON or WhatsApp text exports inside the Administrator Dashboard. Original wording and timestamps remain preserved without alteration.
+          <div className="border border-[#D8D1C6] bg-[#FAF7F2] p-5 sm:p-10 md:p-14 text-center space-y-3 sm:space-y-4">
+            <MessageSquare className="w-5 h-5 sm:w-6 sm:h-6 mx-auto text-[#8B7460]" strokeWidth={1.5} />
+            <h2 className="font-serif text-[12px] sm:text-3xl leading-tight">No conversations added yet</h2>
+            <p className="text-[9.5px] sm:text-sm text-[#5E584F] max-w-xl mx-auto leading-relaxed">
+              Authorized Facebook Messenger JSON or WhatsApp exports imported by the curator appear here word for word with their original timestamps.
             </p>
             <button
               type="button"
@@ -233,11 +233,11 @@ export function ConversationsSection({ conversations, onNavigate }: Conversation
                       setSearchQuery('');
                       setMatchCursor(0);
                     }}
-                    className={`w-full text-left p-5 transition-colors cursor-pointer ${
+                    className={`w-full text-center sm:text-left p-5 transition-colors cursor-pointer ${
                       active ? 'bg-[#EAE2D4]' : 'hover:bg-[#F3EDE3]'
                     }`}
                   >
-                    <div className="flex items-center justify-between text-[11px] text-[#6E5B4A] tabular-nums">
+                    <div className="flex flex-wrap items-center justify-center sm:justify-between gap-2 text-[11px] text-[#6E5B4A] tabular-nums">
                       <span>{PLATFORM_LABELS[conv.platform]} · {conv.groupType}</span>
                       <span>{conv.messageCount} msgs</span>
                     </div>
@@ -259,8 +259,8 @@ export function ConversationsSection({ conversations, onNavigate }: Conversation
             <div className="lg:col-span-8 border border-[#D8D1C6] bg-[#FAF7F2]">
               {activeConversation && (
                 <>
-                  <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-[#D8D1C6] space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start justify-between gap-3 sm:gap-4">
+                  <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-[#D8D1C6] space-y-3 text-center sm:text-left">
+                    <div className="flex flex-col sm:flex-row sm:flex-wrap items-center sm:items-start justify-between gap-3 sm:gap-4">
                       <div className="min-w-0">
                         <h2 className="font-serif text-2xl sm:text-3xl break-words">{activeConversation.title}</h2>
                         <p className="text-xs text-[#6E5B4A] mt-0.5 tabular-nums">

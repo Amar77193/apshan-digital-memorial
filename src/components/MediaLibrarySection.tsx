@@ -141,7 +141,7 @@ function TiltGalleryPlate({
           rotateY,
           transformStyle: 'preserve-3d',
         }}
-        className="relative block w-full border border-[#D8D1C6] bg-[#FAF7F2] p-3 text-left group cursor-pointer transition-shadow duration-300 hover:shadow-[0_26px_52px_-26px_rgba(35,35,35,0.42)] hover:border-[#617565]"
+        className="relative block w-full border border-[#D8D1C6] bg-[#FAF7F2] p-3 text-center sm:text-left group cursor-pointer transition-shadow duration-300 hover:shadow-[0_26px_52px_-26px_rgba(35,35,35,0.42)] hover:border-[#617565]"
       >
         <div className="relative overflow-hidden bg-[#E9E1D5]">
           <motion.div style={{ x: mediaX, y: mediaY }} className="scale-[1.06]">
@@ -174,8 +174,8 @@ function TiltGalleryPlate({
         </div>
 
         <div className="pt-3 px-1 space-y-1">
-          <div className="flex items-baseline justify-between gap-2">
-            <div className="font-serif text-xl text-[#232323] group-hover:text-[#445648] transition-colors truncate">
+          <div className="flex flex-col sm:flex-row items-center sm:items-baseline justify-center sm:justify-between gap-0.5 sm:gap-2">
+            <div className="font-serif text-xl text-[#232323] group-hover:text-[#445648] transition-colors truncate max-w-full">
               {item.title}
             </div>
             <span className="text-[10.5px] uppercase tracking-[0.08em] text-[#8B7460] shrink-0 tabular-nums">
@@ -618,24 +618,24 @@ export function MediaLibrarySection({
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
-              Photographs & Videos
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-10 border-b border-[#D8D1C6]">
+        <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-3 sm:gap-6 text-center lg:text-left">
+          <div className="space-y-2 sm:space-y-3 max-w-2xl mx-auto lg:mx-0">
+            <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+              Media Archive
             </p>
-            <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
-              Moments Captured in Time
+            <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
+              Photographs & Short Clips
             </h1>
-            <p className="font-serif italic text-xl text-[#685545]">
-              Browse across albums, chronological sequence, shared chat media, and featured frames.
+            <p className="font-serif italic text-[1rem] sm:text-xl text-[#685545]">
+              Albums, dated prints, group snapshots, and shared chat media kept together.
             </p>
           </div>
-          <p className="text-xs text-[#5E584F] tabular-nums">{items.length} preserved items</p>
+          <p className="text-[11px] sm:text-xs text-[#5E584F] tabular-nums">{items.length} preserved items</p>
         </div>
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-8">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
+          <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2.5">
             {MODE_LABELS.map((m) => {
               const isActive = mode === m.id;
               return (
@@ -666,7 +666,7 @@ export function MediaLibrarySection({
           </div>
 
           {displayed.length > 0 && (
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <div className="flex flex-wrap items-center justify-center lg:justify-end gap-3 shrink-0">
               {stageLayout !== 'gallery' && (
                 <button
                   type="button"
@@ -747,7 +747,7 @@ export function MediaLibrarySection({
         </div>
 
         {mode === 'albums' && albums.length > 1 && (
-          <div className="flex flex-wrap items-center gap-2 pt-5">
+          <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2 pt-5">
             {albums.map((alb) => (
               <button
                 key={alb}
@@ -766,11 +766,11 @@ export function MediaLibrarySection({
         )}
       </section>
 
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-7 sm:py-12">
         {displayed.length === 0 ? (
-          <div className="border border-[#D8D1C6] bg-[#FAF7F2] p-10 md:p-14 text-center space-y-4">
-            <h2 className="font-serif text-3xl">Visual archive ready for photographs & videos</h2>
-            <p className="text-sm text-[#5E584F] max-w-xl mx-auto leading-relaxed">
+          <div className="border border-[#D8D1C6] bg-[#FAF7F2] p-5 sm:p-10 md:p-14 text-center space-y-3 sm:space-y-4">
+            <h2 className="font-serif text-[12px] sm:text-3xl leading-tight">Visual archive ready for photographs & videos</h2>
+            <p className="text-[9.5px] sm:text-sm text-[#5E584F] max-w-xl mx-auto leading-relaxed">
               Add verified photographs, videos, album assignments, original dates (exact, approximate, or unknown), locations, and tagged people from the Administrator Dashboard.
             </p>
             <button
@@ -808,7 +808,7 @@ export function MediaLibrarySection({
               </motion.div>
             ) : (
               <div className="relative bg-[#EDE6DA]/60 border border-[#D8D1C6] pt-5 pb-7 overflow-hidden">
-                <div className="px-5 md:px-6 pb-4 flex flex-wrap items-baseline justify-between gap-3 text-[11px] uppercase tracking-[0.14em] text-[#6E5B4A]">
+                <div className="px-5 md:px-6 pb-4 flex flex-wrap items-baseline justify-center sm:justify-between gap-3 text-[11px] uppercase tracking-[0.14em] text-[#6E5B4A] text-center sm:text-left">
                   <div className="flex items-center gap-2.5">
                     <span className="font-medium text-[#232323]">
                       {effectivePhase === 'filmstrip' ? 'Filmreel Sequence' : 'Exploded Constellation'}
@@ -930,7 +930,7 @@ export function MediaLibrarySection({
                   type="button"
                   onClick={() => setZoom((z) => Math.max(1, z - 0.35))}
                   aria-label="Zoom out"
-                  className="min-w-[38px] min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
+                  className="min-w-[24px] sm:min-w-[38px] min-h-[24px] sm:min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
                 >
                   <Minus className="w-4 h-4" />
                 </button>
@@ -939,7 +939,7 @@ export function MediaLibrarySection({
                   type="button"
                   onClick={() => setZoom((z) => Math.min(3, z + 0.35))}
                   aria-label="Zoom in"
-                  className="min-w-[38px] min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
+                  className="min-w-[24px] sm:min-w-[38px] min-h-[24px] sm:min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -947,7 +947,7 @@ export function MediaLibrarySection({
                   type="button"
                   onClick={() => setZoom(1)}
                   aria-label="Reset zoom"
-                  className="min-w-[38px] min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
+                  className="min-w-[24px] sm:min-w-[38px] min-h-[24px] sm:min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
                 </button>
@@ -1021,14 +1021,14 @@ export function MediaLibrarySection({
               </AnimatePresence>
             </div>
 
-            <div className="px-4 sm:px-6 md:px-10 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-[#2C2B27] bg-[#181816] space-y-2 shrink-0">
+            <div className="px-4 sm:px-6 md:px-10 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-[#2C2B27] bg-[#181816] space-y-2 shrink-0 text-center sm:text-left">
               <div className="text-xs text-[#C9BEA9] tabular-nums">
                 {active.album} · Source: {active.source || 'Archive'} · {active.originalDate || 'Date unknown'}
                 {active.locationName ? ` · ${active.locationName}` : ''}
               </div>
-              {active.caption && <p className="text-sm text-[#EAE4D9] max-w-3xl">{active.caption}</p>}
+              {active.caption && <p className="text-sm text-[#EAE4D9] max-w-3xl mx-auto sm:mx-0">{active.caption}</p>}
               {active.peopleTags.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[#B8B3AA]">
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs text-[#B8B3AA]">
                   <span>People:</span>
                   {active.peopleTags.map((person) => (
                     <button

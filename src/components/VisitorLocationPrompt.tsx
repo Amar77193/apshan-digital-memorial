@@ -126,40 +126,40 @@ export function VisitorLocationPrompt({ activeSection }: VisitorLocationPromptPr
       role="dialog"
       aria-modal="true"
       aria-labelledby="visitor-gps-title"
-      className="fixed inset-0 z-50 bg-[#1B1A17]/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center px-3 pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4"
+      className="fixed inset-0 z-50 bg-[#1B1A17]/50 backdrop-blur-[2px] flex items-center justify-center px-3 pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4"
     >
-      <div className="w-full max-w-[min(92vw,390px)] bg-[#FAF7F2] border border-[#D8D1C6] shadow-2xl px-5 py-6 sm:p-6 space-y-5 relative text-center rounded-sm sm:rounded-none">
+      <div className="w-full max-w-[min(86vw,210px)] sm:max-w-[390px] bg-[#FAF7F2] border border-[#D8D1C6] shadow-2xl px-3.5 py-4 sm:p-6 space-y-3 sm:space-y-5 relative text-center rounded-sm sm:rounded-none">
         <button
           type="button"
           onClick={handleSkip}
           disabled={busy}
           aria-label="Close location prompt"
-          className="absolute top-2 right-2 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#77736C] hover:text-[#232323] cursor-pointer disabled:opacity-40"
+          className="absolute top-1 right-1 sm:top-2 sm:right-2 min-w-[26px] min-h-[26px] sm:min-w-[44px] sm:min-h-[44px] flex items-center justify-center text-[#77736C] hover:text-[#232323] cursor-pointer disabled:opacity-40"
         >
-          <X className="w-4 h-4" />
+          <X className="w-3 h-3 sm:w-4 sm:h-4" />
         </button>
 
-        <div className="w-11 h-11 mx-auto bg-[#EBF1EB] border border-[#617565]/40 flex items-center justify-center text-[#445648]">
-          <MapPin className="w-5 h-5" strokeWidth={1.6} />
+        <div className="w-7 h-7 sm:w-11 sm:h-11 mx-auto bg-[#EBF1EB] border border-[#617565]/40 flex items-center justify-center text-[#445648]">
+          <MapPin className="w-3.5 h-3.5 sm:w-5 sm:h-5" strokeWidth={1.6} />
         </div>
 
-        <div className="space-y-2 px-1">
-          <h2 id="visitor-gps-title" className="font-serif text-[1.65rem] sm:text-2xl leading-tight text-[#232323]">
+        <div className="space-y-1 sm:space-y-2 px-0.5 sm:px-1">
+          <h2 id="visitor-gps-title" className="font-serif text-[14px] sm:text-2xl leading-tight text-[#232323]">
             {gpsError ? 'Turn On Location' : 'Where His Story Travels'}
           </h2>
-          <p className="text-[13.5px] sm:text-xs text-[#5E584F] leading-relaxed">
+          <p className="text-[9.5px] sm:text-xs text-[#5E584F] leading-snug sm:leading-relaxed">
             {gpsError
               ? gpsError
-              : "Help us remember how far Apshan's story travels by telling us where you are from."}
+              : "See where friends and readers are visiting Apshan's archive from."}
           </p>
         </div>
 
-        <div className="flex flex-col gap-2.5 pt-1">
+        <div className="flex flex-col gap-1.5 sm:gap-2.5 pt-0.5 sm:pt-1">
           <button
             type="button"
             onClick={handleAllowGps}
             disabled={busy}
-            className="w-full min-h-[48px] px-4 py-3 bg-[#232323] text-[#F5F1E9] text-sm sm:text-xs font-medium tracking-[0.01em] hover:bg-[#3A3834] active:bg-[#181816] cursor-pointer disabled:opacity-50"
+            className="w-full min-h-[28px] sm:min-h-[48px] px-3 py-1.5 sm:px-4 sm:py-3 bg-[#232323] text-[#F5F1E9] text-[10px] sm:text-xs font-medium tracking-[0.01em] hover:bg-[#3A3834] active:bg-[#181816] cursor-pointer disabled:opacity-50"
           >
             {gpsError ? 'Retry Location' : 'Share Location'}
           </button>
@@ -167,7 +167,7 @@ export function VisitorLocationPrompt({ activeSection }: VisitorLocationPromptPr
             type="button"
             onClick={handleSkip}
             disabled={busy}
-            className="w-full min-h-[44px] px-4 py-2.5 bg-[#FFFFFF] border border-[#D8D1C6] text-[#5E584F] text-sm sm:text-xs hover:border-[#232323] cursor-pointer disabled:opacity-50"
+            className="w-full min-h-[26px] sm:min-h-[44px] px-3 py-1 sm:px-4 sm:py-2.5 bg-[#FFFFFF] border border-[#D8D1C6] text-[#5E584F] text-[10px] sm:text-xs hover:border-[#232323] cursor-pointer disabled:opacity-50"
           >
             Not now
           </button>

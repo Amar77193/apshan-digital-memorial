@@ -171,8 +171,8 @@ function MemorialShell() {
         <main className="flex-1">
           {loading ? (
             <div className="min-h-[65vh] flex flex-col items-center justify-center gap-3 text-[#6E5B4A]">
-              <p className="font-serif italic text-2xl">Opening The Human Story</p>
-              <span className="text-xs">Loading archived records...</span>
+              <p className="font-serif italic text-2xl">Opening the Archive</p>
+              <span className="text-xs">Gathering saved records...</span>
             </div>
           ) : (
             <AnimatePresence mode="wait">
@@ -323,14 +323,14 @@ function MemorialShell() {
               : 'bg-[#EDE6DA] border-[#D8D1C6] text-[#5E584F]'
           }`}
         >
-          <div className="max-w-[1320px] mx-auto px-4 sm:px-5 md:px-10 pt-10 pb-[max(6rem,calc(env(safe-area-inset-bottom)+5.25rem))] md:pb-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-1">
+          <div className="max-w-[1320px] mx-auto px-4 sm:px-5 md:px-10 pt-8 sm:pt-10 pb-[max(2.75rem,calc(env(safe-area-inset-bottom)+2.5rem))] md:pb-10 flex flex-col md:flex-row items-center text-center md:text-left justify-center md:justify-between gap-4 sm:gap-6">
+            <div className="space-y-1 flex flex-col items-center md:items-start">
               <div className={`font-serif text-xl ${darkHeader ? 'text-[#F5F1E9]' : 'text-[#232323]'}`}>
                 {archive.config.siteTitle}
               </div>
               <p className="font-serif italic text-sm">{archive.config.siteTagline}</p>
             </div>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
+            <div className="flex flex-wrap items-center justify-center md:justify-end gap-x-5 gap-y-1 text-xs">
               <button type="button" onClick={() => navigateTo('wall')} className="py-1.5 hover:underline cursor-pointer">
                 Memory Wall
               </button>

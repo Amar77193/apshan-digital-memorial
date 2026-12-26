@@ -55,7 +55,7 @@ function FormattedReply({ text, streaming }: { text: string; streaming?: boolean
     ) : null;
 
   return (
-    <div className="space-y-2.5 text-[13.5px] leading-[1.62] text-[#33302B]">
+    <div className="space-y-2.5 text-[9.5px] sm:text-[13.5px] leading-[1.62] text-[#33302B]">
       {blocks.map((block, bIdx) => {
         const lines = block.split('\n').filter((l) => l.trim());
         const isLastBlock = bIdx === blocks.length - 1;
@@ -95,7 +95,7 @@ function FormattedReply({ text, streaming }: { text: string; streaming?: boolean
             elements.push(
               <h4
                 key={`h_${bIdx}_${lIdx}`}
-                className="font-serif text-[16px] leading-snug text-[#252525] pt-1"
+                className="font-serif text-[10.5px] sm:text-[16px] leading-snug text-[#252525] pt-1"
               >
                 {renderInlineBold(headingText)}
                 {renderCursor(isLastLine)}
@@ -479,10 +479,10 @@ export function MemoryCompanion({
             window.setTimeout(() => inputRef.current?.focus(), 120);
           }}
           aria-label="Open The Memory Companion"
-          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-40 inline-flex items-center gap-2 px-3.5 sm:px-4 min-h-[44px] py-2.5 sm:py-3 bg-[#252525] text-[#F5F2EC] border border-[#3C3933] shadow-lg hover:bg-[#3A3732] active:bg-[#1B1A17] transition-colors cursor-pointer whitespace-nowrap"
+          className="fixed bottom-[max(0.5rem,env(safe-area-inset-bottom))] right-[max(0.5rem,env(safe-area-inset-right))] z-40 inline-flex items-center gap-1.5 px-2.5 sm:px-4 min-h-[28px] sm:min-h-[44px] py-1.5 sm:py-3 bg-[#252525] text-[#F5F2EC] border border-[#3C3933] shadow-md sm:shadow-lg hover:bg-[#3A3732] active:bg-[#1B1A17] transition-colors cursor-pointer whitespace-nowrap"
         >
-          <MessageSquare className="w-4 h-4 text-[#D8C5AE]" strokeWidth={1.6} />
-          <span className="text-xs font-medium tracking-[0.02em]">Ask About His Life</span>
+          <MessageSquare className="w-3 h-3 sm:w-4 sm:h-4 text-[#D8C5AE]" strokeWidth={1.6} />
+          <span className="text-[9.5px] sm:text-xs font-medium tracking-[0.02em]">Ask About His Life</span>
         </button>
       )}
 
@@ -499,16 +499,16 @@ export function MemoryCompanion({
           }
         >
           {/* Header */}
-          <div className="px-4 sm:px-5 pt-[max(0.875rem,env(safe-area-inset-top))] md:pt-4 pb-3.5 bg-[#FFFFFF] border-b border-[#E4E0D8] flex items-center justify-between gap-2 shrink-0">
+          <div className="px-3 sm:px-5 pt-[max(0.5rem,env(safe-area-inset-top))] md:pt-4 pb-2 sm:pb-3.5 bg-[#FFFFFF] border-b border-[#E4E0D8] flex items-center justify-between gap-2 shrink-0">
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#9A846E] shrink-0" strokeWidth={1.6} />
-                <h2 className="font-serif text-[1.25rem] sm:text-[1.35rem] leading-none text-[#252525] truncate">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Sparkles className="w-3 h-3 sm:w-4 sm:h-4 text-[#9A846E] shrink-0" strokeWidth={1.6} />
+                <h2 className="font-serif text-[13px] sm:text-[1.35rem] leading-none text-[#252525] truncate">
                   The Memory Companion
                 </h2>
               </div>
-              <p className="text-[11px] text-[#77736C] mt-1 truncate">
-                Ask about a life. Discover the memories. Explore the stories.
+              <p className="text-[8.5px] sm:text-[11px] text-[#77736C] mt-0.5 sm:mt-1 truncate">
+                Answers drawn strictly from saved records in this archive.
               </p>
             </div>
             <div className="flex items-center gap-0.5 shrink-0">
@@ -521,9 +521,9 @@ export function MemoryCompanion({
                   }}
                   title="Clear conversation"
                   aria-label="Clear conversation"
-                  className="min-w-[40px] min-h-[40px] md:min-w-0 md:min-h-0 md:p-2 flex items-center justify-center text-[#77736C] hover:text-[#252525] hover:bg-[#F5F2EC] cursor-pointer"
+                  className="min-w-[28px] min-h-[28px] md:min-w-0 md:min-h-0 md:p-2 flex items-center justify-center text-[#77736C] hover:text-[#252525] hover:bg-[#F5F2EC] cursor-pointer"
                 >
-                  <RotateCcw className="w-4 h-4 md:w-3.5 md:h-3.5" />
+                  <RotateCcw className="w-3.5 h-3.5" />
                 </button>
               )}
               <button
@@ -539,16 +539,16 @@ export function MemoryCompanion({
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="Close The Memory Companion"
-                className="min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 md:p-2 flex items-center justify-center text-[#77736C] hover:text-[#252525] hover:bg-[#F5F2EC] cursor-pointer"
+                className="min-w-[28px] min-h-[28px] md:min-w-0 md:min-h-0 md:p-2 flex items-center justify-center text-[#77736C] hover:text-[#252525] hover:bg-[#F5F2EC] cursor-pointer"
               >
-                <X className="w-5 h-5 md:w-4 md:h-4" />
+                <X className="w-3.5 h-3.5 md:w-4 md:h-4" />
               </button>
             </div>
           </div>
 
           {/* Context Awareness Strip */}
           {contextLabel && (
-            <div className="px-4 sm:px-5 py-2 bg-[#EFECE5] border-b border-[#E4E0D8] flex items-center justify-between gap-2 text-[11px] text-[#5C574F] shrink-0">
+            <div className="px-3 sm:px-5 py-1.5 sm:py-2 bg-[#EFECE5] border-b border-[#E4E0D8] flex items-center justify-between gap-2 text-[9px] sm:text-[11px] text-[#5C574F] shrink-0">
               <span className="truncate min-w-0">
                 Context: <strong className="font-medium text-[#252525]">{contextLabel}</strong>
               </span>
@@ -575,14 +575,14 @@ export function MemoryCompanion({
                       <BookOpen className="w-4 h-4" strokeWidth={1.5} />
                     </div>
                     <h3 className="font-serif text-2xl md:text-3xl text-[#252525] leading-tight">
-                      Explore a life through its memories.
+                      Read across the archive.
                     </h3>
                     <p className="text-xs text-[#77736C] leading-relaxed max-w-sm mx-auto">
-                      Ask in English, Nepali, or Romanized Nepali. Every answer draws only from approved public records in this archive.
+                      Ask in English, Nepali, or Romanized Nepali. Replies rely only on approved public records kept here.
                     </p>
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="space-y-2 text-center sm:text-left">
                     <div className="text-[11px] uppercase tracking-[0.12em] text-[#77736C]">
                       Suggested questions
                     </div>
@@ -592,7 +592,7 @@ export function MemoryCompanion({
                           key={prompt}
                           type="button"
                           onClick={() => submitPrompt(prompt)}
-                          className="w-full text-left px-3.5 py-2.5 bg-[#FFFFFF] border border-[#E4E0D8] hover:border-[#9A846E] text-xs text-[#33302B] leading-snug transition-colors cursor-pointer"
+                          className="w-full text-center sm:text-left px-3.5 py-2.5 bg-[#FFFFFF] border border-[#E4E0D8] hover:border-[#9A846E] text-xs text-[#33302B] leading-snug transition-colors cursor-pointer"
                         >
                           {prompt}
                         </button>
@@ -609,7 +609,7 @@ export function MemoryCompanion({
                     <div
                       className={`max-w-[92%] sm:max-w-[90%] min-w-0 break-words px-3.5 sm:px-4 py-3 border ${
                         msg.role === 'user'
-                          ? 'bg-[#252525] text-[#F5F2EC] border-[#252525] text-[14px] sm:text-[13.5px] leading-relaxed'
+                          ? 'bg-[#252525] text-[#F5F2EC] border-[#252525] text-[10px] sm:text-[13.5px] leading-relaxed'
                           : msg.error
                             ? 'bg-[#F7E8E4] text-[#7D2614] border-[#D8B4AB] text-xs leading-relaxed'
                             : 'bg-[#FFFFFF] text-[#252525] border-[#E4E0D8]'
@@ -713,7 +713,7 @@ export function MemoryCompanion({
                                       {src.typeLabel}
                                       {src.dateLabel ? ` · ${src.dateLabel}` : ''}
                                     </div>
-                                    <div className="font-serif text-[15px] text-[#252525] leading-tight truncate">
+                                    <div className="font-serif text-[10px] sm:text-[15px] text-[#252525] leading-tight truncate">
                                       {src.title}
                                     </div>
                                     {src.snippet && (
@@ -803,7 +803,7 @@ export function MemoryCompanion({
                   </button>
                 )}
               </div>
-              <div className="mt-1.5 flex items-center justify-between gap-2 text-[10.5px] text-[#8E887E]">
+              <div className="mt-1.5 flex flex-wrap items-center justify-center sm:justify-between gap-2 text-[10.5px] text-[#8E887E] text-center">
                 <span className="truncate">Grounded in public approved records</span>
                 <span className="shrink-0">English · नेपाली</span>
               </div>

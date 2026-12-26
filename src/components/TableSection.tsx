@@ -92,23 +92,23 @@ export function TableSection({
 
   return (
     <div className="bg-[#F5F1E9] text-[#232323] min-h-screen">
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 pt-12 pb-10 border-b border-[#D8D1C6]">
-        <div className="space-y-3 max-w-2xl">
-          <p className="text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 pt-7 pb-6 sm:pt-12 sm:pb-10 border-b border-[#D8D1C6]">
+        <div className="space-y-2 sm:space-y-3 max-w-2xl mx-auto lg:mx-0 text-center lg:text-left">
+          <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.14em] uppercase">
             Section 07 · Intimate storytelling
           </p>
-          <h1 className="font-serif text-[clamp(2.4rem,4.4vw,3.75rem)] leading-[1.06]">
+          <h1 className="font-serif text-[15px] sm:text-[clamp(2.1rem,4.4vw,3.75rem)] leading-[1.06]">
             The Table of Memories
           </h1>
-          <p className="font-serif italic text-xl text-[#685545]">
-            Some people leave an empty seat, but their stories remain at the table.
+          <p className="font-serif italic text-[1rem] sm:text-xl text-[#685545]">
+            Notes set down beside familiar objects—what made people laugh, what stayed unfinished, and what still holds.
           </p>
         </div>
       </section>
 
-      <section className="max-w-[1320px] mx-auto px-5 md:px-10 py-12 space-y-10">
+      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-7 sm:py-12 space-y-6 sm:space-y-10">
         {/* Interactive Overhead Table Photograph */}
-        <div className="relative aspect-[16/9] min-h-[320px] overflow-hidden border border-[#D8D1C6] bg-[#2B2620]">
+        <div className="relative aspect-[16/9] min-h-[135px] sm:min-h-[320px] overflow-hidden border border-[#D8D1C6] bg-[#2B2620]">
           <ArchiveImage
             src={ARCHIVE_IMAGES.tableMemories}
             alt="Wooden dining table with open chair, envelopes, stoneware mug, matte photographs, and wildflowers"
@@ -139,9 +139,9 @@ export function TableSection({
                 key={cat.key}
                 type="button"
                 onClick={() => handleOpen(cat.key)}
-                className="text-left border border-[#D8D1C6] bg-[#FAF7F2] p-6 hover:border-[#617565] transition-colors cursor-pointer space-y-2"
+                className="text-center sm:text-left border border-[#D8D1C6] bg-[#FAF7F2] p-6 hover:border-[#617565] transition-colors cursor-pointer space-y-2"
               >
-                <div className="flex items-center justify-between text-xs text-[#6E5B4A] tabular-nums">
+                <div className="flex flex-wrap items-center justify-center sm:justify-between gap-2 text-xs text-[#6E5B4A] tabular-nums">
                   <span>0{idx + 1} · {cat.objectLabel}</span>
                   <span>{count} {count === 1 ? 'story' : 'stories'}</span>
                 </div>
@@ -169,7 +169,7 @@ export function TableSection({
               onClick={(e) => e.stopPropagation()}
               className="w-full max-w-2xl bg-[#F5F1E9] border border-[#D8D1C6] max-h-[92dvh] overflow-y-auto touch-scroll pb-safe"
             >
-              <div className="px-4 sm:px-6 md:px-8 py-4 sm:py-5 border-b border-[#D8D1C6] flex items-start justify-between gap-3">
+              <div className="relative px-10 sm:px-6 md:px-8 py-4 sm:py-5 border-b border-[#D8D1C6] flex items-start justify-center sm:justify-between gap-3 text-center sm:text-left">
                 <div className="min-w-0">
                   <p className="text-xs text-[#6E5B4A]">{activeCategoryMeta.objectLabel}</p>
                   <h3 className="font-serif text-2xl sm:text-3xl mt-0.5 leading-tight">{activeCategoryMeta.label}</h3>
@@ -179,7 +179,7 @@ export function TableSection({
                   type="button"
                   onClick={() => setSelectedCat(null)}
                   aria-label="Close table category"
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
+                  className="absolute right-3 top-3 sm:static min-w-[26px] sm:min-w-[44px] min-h-[26px] sm:min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#E9E1D5] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -188,12 +188,12 @@ export function TableSection({
               <div className="p-4 sm:p-6 md:p-8 space-y-8">
                 {categoryEntries.length > 0 && (
                   <div className="space-y-4">
-                    <h4 className="text-xs uppercase tracking-[0.12em] text-[#6E5B4A]">
+                    <h4 className="text-xs uppercase tracking-[0.12em] text-[#6E5B4A] text-center sm:text-left">
                       Stories left here
                     </h4>
                     <div className="space-y-4">
                       {categoryEntries.map((entry) => (
-                        <article key={entry.id} className="border border-[#E4DDD1] bg-[#FAF7F2] p-5 space-y-2">
+                        <article key={entry.id} className="border border-[#E4DDD1] bg-[#FAF7F2] p-5 space-y-2 text-center sm:text-left">
                           <div className="font-serif text-xl">{entry.title}</div>
                           <p className="text-sm text-[#4A4640] leading-relaxed whitespace-pre-line">
                             {entry.body}

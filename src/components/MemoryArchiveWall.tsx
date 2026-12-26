@@ -206,10 +206,10 @@ export function MemoryArchiveWall({
     >
       {/* A. Compact Introductory Header */}
       <section className={`border-b ${borderCol}`}>
-        <div className="max-w-[1400px] mx-auto px-5 md:px-10 py-8 md:py-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="flex items-center gap-5 min-w-0">
+        <div className="max-w-[1400px] mx-auto px-3 sm:px-5 md:px-10 py-3 sm:py-8 md:py-10 flex flex-col md:flex-row items-center justify-between gap-2.5 sm:gap-6 text-center md:text-left">
+          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-5 min-w-0">
             <div
-              className={`w-16 h-16 md:w-20 md:h-20 shrink-0 overflow-hidden border ${borderCol} ${
+              className={`w-8 h-8 sm:w-16 sm:h-16 md:w-20 md:h-20 shrink-0 overflow-hidden border ${borderCol} ${
                 darkMode ? 'bg-[#1F1E1A]' : 'bg-[#E9E1D5]'
               }`}
             >
@@ -221,40 +221,40 @@ export function MemoryArchiveWall({
                 className="w-full h-full object-cover"
               />
             </div>
-            <div className="space-y-1 min-w-0">
-              <h1 className="font-serif text-[clamp(1.9rem,3.4vw,2.9rem)] leading-[1.06] tracking-[-0.01em]">
+            <div className="space-y-0.5 sm:space-y-1 min-w-0">
+              <h1 className="font-serif text-[15px] sm:text-[clamp(1.8rem,4vw,2.9rem)] leading-[1.08] tracking-[-0.01em] mobile-safe-text">
                 THE MEMORY ARCHIVE
               </h1>
-              <p className={`font-serif italic text-base md:text-lg leading-snug ${mutedText}`}>
-                A collection of moments, conversations, photographs and everything that made a life.
+              <p className={`font-serif italic text-[9.5px] sm:text-base md:text-lg leading-snug line-clamp-2 sm:line-clamp-none ${mutedText}`}>
+                Ordinary messages, familiar photos, voice notes, and small traces kept together so they remain close.
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center justify-center md:justify-end gap-1.5 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={discoverMemory}
               disabled={allItems.length === 0}
-              className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-1 sm:py-2 min-h-[26px] sm:min-h-[40px] text-[9.5px] sm:text-xs font-medium transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap shrink-0 ${
                 darkMode
                   ? 'bg-[#788574] text-[#F5F2EC] hover:bg-[#667362]'
                   : 'bg-[#788574] text-[#FFFFFF] hover:bg-[#647160]'
               }`}
             >
-              <Shuffle className="w-3.5 h-3.5" />
+              <Shuffle className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
               Discover a Memory
             </button>
             <button
               type="button"
               onClick={() => setDarkMode((d) => !d)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-1 sm:py-2 min-h-[26px] sm:min-h-[40px] text-[9.5px] sm:text-xs border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 darkMode
                   ? 'border-[#3A3730] bg-[#1D1C19] text-[#F5F2EC] hover:border-[#F5F2EC]'
                   : 'border-[#D8D1C6] bg-[#FFFFFF] text-[#252525] hover:border-[#252525]'
               }`}
             >
-              {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              {darkMode ? <Sun className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> : <Moon className="w-3 h-3 sm:w-3.5 sm:h-3.5" />}
               {darkMode ? 'Warm Museum' : 'Dark Mode'}
             </button>
           </div>
@@ -262,7 +262,7 @@ export function MemoryArchiveWall({
 
         {/* B. Dynamic Archive Overview Strip */}
         <div className={`border-t ${borderCol} ${darkMode ? 'bg-[#181714]' : 'bg-[#EFECE5]'}`}>
-          <div className="max-w-[1400px] mx-auto px-5 md:px-10 py-3 flex items-center gap-x-6 gap-y-2 flex-wrap text-xs tabular-nums">
+          <div className="max-w-[1400px] mx-auto px-3 sm:px-5 md:px-10 py-1.5 sm:py-3 flex items-center justify-center md:justify-start gap-x-2 sm:gap-x-6 gap-y-0.5 flex-wrap text-[8.5px] sm:text-xs tabular-nums text-center md:text-left">
             <span>
               <strong className="font-medium">{stats.total}</strong>{' '}
               <span className={mutedText}>Total memories</span>
@@ -303,10 +303,10 @@ export function MemoryArchiveWall({
 
       {/* C & D. Search, View Mode Switcher & Category Navigation */}
       <section className={`border-b ${borderCol}`}>
-        <div className="max-w-[1400px] mx-auto px-5 md:px-10 py-5 space-y-4">
+        <div className="max-w-[1400px] mx-auto px-3.5 sm:px-5 md:px-10 py-3 sm:py-5 space-y-3 sm:space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             {/* Search Field + Advanced Filter Trigger */}
-            <div className="flex items-center gap-2 flex-1 max-w-2xl">
+            <div className="flex items-center gap-2 flex-1 w-full max-w-2xl mx-auto lg:mx-0">
               <div className="relative flex-1">
                 <Search
                   className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 ${mutedText}`}
@@ -340,7 +340,7 @@ export function MemoryArchiveWall({
             <div
               role="tablist"
               aria-label="Memory archive view mode"
-              className={`inline-flex items-center p-1 border self-start lg:self-auto ${
+              className={`inline-flex items-center p-1 border self-center lg:self-auto ${
                 darkMode ? 'bg-[#1D1C19] border-[#302D27]' : 'bg-[#ECE7DD] border-[#DED8CC]'
               }`}
             >
@@ -442,7 +442,7 @@ export function MemoryArchiveWall({
           )}
 
           {/* Category Navigation Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <div className="w-fit max-w-full mx-auto lg:mx-0 flex items-center gap-1.5 overflow-x-auto pb-1">
             {WALL_CATEGORY_TABS.map((tab) => {
               const active = category === tab.id;
               return (
@@ -478,18 +478,18 @@ export function MemoryArchiveWall({
       </section>
 
       {/* Main Content Workspace */}
-      <section className="max-w-[1400px] mx-auto px-5 md:px-10 py-8 md:py-10 space-y-6">
+      <section className="max-w-[1400px] mx-auto px-3.5 sm:px-5 md:px-10 py-4 sm:py-8 md:py-10 space-y-4 sm:space-y-6">
         {/* Discover a Memory Reveal Card */}
         {discoveredItem && (
           <div
-            className={`border p-5 md:p-6 flex flex-col sm:flex-row sm:items-center gap-5 ${
+            className={`border p-3.5 sm:p-5 md:p-6 flex flex-col sm:flex-row items-center gap-3 sm:gap-5 text-center sm:text-left ${
               darkMode
                 ? 'border-[#788574] bg-[#1C211B] text-[#F5F2EC]'
                 : 'border-[#788574] bg-[#EDF2EB] text-[#252525]'
             }`}
           >
             {discoveredItem.thumbnailUrl && (
-              <div className="w-24 h-24 shrink-0 overflow-hidden bg-[#262420]/15">
+              <div className="w-16 h-16 sm:w-24 sm:h-24 shrink-0 overflow-hidden bg-[#262420]/15 mx-auto sm:mx-0">
                 <ArchiveImage
                   src={discoveredItem.thumbnailUrl}
                   alt={discoveredItem.title}
@@ -498,19 +498,19 @@ export function MemoryArchiveWall({
                 />
               </div>
             )}
-            <div className="flex-1 min-w-0 space-y-1">
-              <div className={`text-[11px] uppercase tracking-[0.12em] ${darkMode ? 'text-[#B2C2AD]' : 'text-[#4F614A]'}`}>
+            <div className="flex-1 min-w-0 space-y-0.5 sm:space-y-1">
+              <div className={`text-[11px] uppercase tracking-[0.1em] sm:tracking-[0.12em] ${darkMode ? 'text-[#B2C2AD]' : 'text-[#4F614A]'}`}>
                 Discovered Memory · {discoveredItem.typeLabel}
                 {discoveredItem.dateLabel ? ` · ${discoveredItem.dateLabel}` : ''}
               </div>
-              <h2 className="font-serif text-2xl md:text-3xl leading-tight">{discoveredItem.title}</h2>
+              <h2 className="font-serif text-[1.2rem] sm:text-2xl md:text-3xl leading-tight mobile-safe-text">{discoveredItem.title}</h2>
               {discoveredItem.description && (
-                <p className="text-xs md:text-sm opacity-80 line-clamp-2">
+                <p className="text-[13px] sm:text-sm opacity-80 line-clamp-2">
                   {discoveredItem.description}
                 </p>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setSelectedItem(discoveredItem)}

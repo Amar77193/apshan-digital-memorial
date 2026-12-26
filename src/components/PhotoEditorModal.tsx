@@ -285,7 +285,7 @@ export function PhotoEditorModal({
             type="button"
             disabled={saving}
             onClick={() => setState(DEFAULT_STATE)}
-            className="px-2.5 sm:px-3 min-h-[38px] text-xs border border-[#444038] text-[#D7CFC1] hover:border-[#C9BEA9] cursor-pointer disabled:opacity-50"
+            className="px-2.5 sm:px-3 min-h-[24px] sm:min-h-[38px] text-xs border border-[#444038] text-[#D7CFC1] hover:border-[#C9BEA9] cursor-pointer disabled:opacity-50"
           >
             Reset
           </button>
@@ -293,7 +293,7 @@ export function PhotoEditorModal({
             type="button"
             disabled={saving || !img || Boolean(loadError)}
             onClick={handleSave}
-            className="inline-flex items-center gap-1.5 px-3 sm:px-4 min-h-[38px] text-xs font-medium bg-[#617565] text-[#F5F1E9] hover:bg-[#516354] cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 sm:px-4 min-h-[24px] sm:min-h-[38px] text-xs font-medium bg-[#617565] text-[#F5F1E9] hover:bg-[#516354] cursor-pointer disabled:opacity-50 whitespace-nowrap"
           >
             {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             <span>{saving ? 'Saving...' : 'Save copy'}</span>
@@ -303,7 +303,7 @@ export function PhotoEditorModal({
             disabled={saving}
             onClick={onClose}
             aria-label="Close editor"
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#B8B3AA] hover:text-[#F5F1E9] hover:bg-[#262520] cursor-pointer"
+            className="min-w-[24px] sm:min-w-[40px] min-h-[24px] sm:min-h-[40px] flex items-center justify-center text-[#B8B3AA] hover:text-[#F5F1E9] hover:bg-[#262520] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>

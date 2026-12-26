@@ -49,14 +49,14 @@ export interface WallClusterMeta {
 }
 
 export const WALL_CLUSTERS: WallClusterMeta[] = [
-  { id: 'photographs', label: 'Photographs & Videos', subtitle: 'Preserved visual frames' },
-  { id: 'conversations', label: 'Conversations', subtitle: 'Verbatim messages & threads' },
-  { id: 'friends', label: 'Friendship Memories', subtitle: 'Shared stories, voices & people' },
-  { id: 'travel', label: 'Travel & Experiences', subtitle: 'Places and journeys remembered' },
-  { id: 'music', label: 'Music & Entertainment', subtitle: 'Songs, films, shows & favorites' },
-  { id: 'social', label: 'Social Media & Links', subtitle: 'Posts and digital footprints' },
-  { id: 'documents', label: 'Personal Documents', subtitle: 'Writing, keepsakes & objects' },
-  { id: 'undated', label: 'Undated Memories', subtitle: 'Moments without a fixed date' },
+  { id: 'photographs', label: 'Photographs & Videos', subtitle: 'Saved photos, albums, and clips' },
+  { id: 'conversations', label: 'Conversations', subtitle: 'Real messages and chat threads' },
+  { id: 'friends', label: 'Friendship Memories', subtitle: 'Voices, recollections, and people' },
+  { id: 'travel', label: 'Travel & Experiences', subtitle: 'Places visited and outings shared' },
+  { id: 'music', label: 'Music & Entertainment', subtitle: 'Favorite songs, films, and pastimes' },
+  { id: 'social', label: 'Social Media & Links', subtitle: 'Saved posts and shared pages' },
+  { id: 'documents', label: 'Personal Documents', subtitle: 'Notes, papers, and keepsakes' },
+  { id: 'undated', label: 'Undated Memories', subtitle: 'Entries without an exact date' },
 ];
 
 export const WALL_CATEGORY_TABS: { id: WallCategory; label: string }[] = [
