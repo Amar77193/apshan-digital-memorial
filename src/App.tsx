@@ -147,7 +147,11 @@ function MemorialShell() {
     [visibilityConfig, isAdmin, previewAsVisitor],
   );
 
-  const refreshVisibility = useCallback(async () => {
+  const refreshVisibility = useCallback(async (nextConfig?: PublicContentVisibilityConfig) => {
+    if (nextConfig) {
+      setVisibilityConfig(nextConfig);
+      return;
+    }
     const cfg = await loadPublicVisibilityConfig();
     setVisibilityConfig(cfg);
   }, []);

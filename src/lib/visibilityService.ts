@@ -67,6 +67,7 @@ export async function savePublicVisibilityConfig(
   const sanitized: PublicContentVisibilityConfig = {
     siteMode: config.siteMode,
     hideEmptySectionsByDefault: Boolean(config.hideEmptySectionsByDefault),
+    keepTopMenuVisible: Boolean(config.keepTopMenuVisible),
     noindexUnfinishedPages: Boolean(config.noindexUnfinishedPages),
     pages: config.pages,
     menuItems: config.menuItems.map((m, idx) => ({

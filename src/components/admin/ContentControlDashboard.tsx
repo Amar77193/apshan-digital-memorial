@@ -205,6 +205,7 @@ export function ContentControlDashboard({
   const [subTab, setSubTab] = useState<ControlSubTab>('overview');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const [publicConfig, setPublicConfig] = useState<PublicContentVisibilityConfig>(
@@ -285,12 +286,13 @@ export function ContentControlDashboard({
     nextConfig: PublicContentVisibilityConfig,
     audit?: Omit<VisibilityAuditEntry, 'id' | 'actorUid' | 'actorEmail' | 'createdAt'>,
     nextAdminState?: VisibilityAdminState,
-  ) => {
+  ): Promise<boolean> => {
     setSaving(true);
     setErrorMsg('');
     try {
       await savePublicVisibilityConfig(nextConfig);
       setPublicConfig(nextConfig);
+      setHasUnsavedChanges(false);
       onVisibilityUpdated(nextConfig);
       if (nextAdminState) {
         await saveVisibilityAdminState(nextAdminState);
@@ -302,11 +304,49 @@ export function ContentControlDashboard({
         setAuditLog(refreshedLogs);
       }
       onFlash(audit?.summary || 'Visibility settings saved.');
+      return true;
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not save visibility settings.');
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleKeepTopMenuToggle = async (checked: boolean) => {
+    const nextConfig: PublicContentVisibilityConfig = {
+      ...publicConfig,
+      keepTopMenuVisible: checked,
+    };
+    setPublicConfig(nextConfig);
+    await persistConfig(nextConfig, {
+      action: 'toggle_keep_top_menu',
+      targetType: 'policy',
+      targetKey: 'keepTopMenuVisible',
+      previousValue: String(Boolean(publicConfig.keepTopMenuVisible)),
+      newValue: String(checked),
+      summary: checked
+        ? 'Enabled keeping top menu headings visible across modes (restricted items show notices only).'
+        : 'Disabled keeping restricted top menu headings visible across modes.',
+    });
+  };
+
+  const handlePreviewWithSync = async (section: SectionId) => {
+    if (!onPreviewAsVisitor) return;
+    if (hasUnsavedChanges) {
+      const ok = await persistConfig(publicConfig, {
+        action: 'save_before_preview',
+        targetType: 'menu',
+        targetKey: 'navigation',
+        previousValue: 'unsaved',
+        newValue: 'saved',
+        summary: 'Saved pending visibility and menu changes before opening Visitor Preview.',
+      });
+      if (!ok) return;
+    } else {
+      onVisibilityUpdated(publicConfig);
+    }
+    onPreviewAsVisitor(section);
   };
 
   const handleModeChange = async (nextMode: WebsiteVisibilityMode) => {
@@ -327,6 +367,7 @@ export function ContentControlDashboard({
   };
 
   const updatePageRuleLocal = (key: VisibilityTargetKey, patch: Partial<PageVisibilityRule>) => {
+    setHasUnsavedChanges(true);
     setPublicConfig((prev) => {
       const existing = prev.pages[key];
       if (!existing) return prev;
@@ -341,6 +382,7 @@ export function ContentControlDashboard({
   };
 
   const updateMenuItemLocal = (id: SectionId, patch: Partial<MenuItemConfig>) => {
+    setHasUnsavedChanges(true);
     setPublicConfig((prev) => ({
       ...prev,
       menuItems: prev.menuItems.map((m) => (m.id === id ? { ...m, ...patch } : m)),
@@ -348,6 +390,7 @@ export function ContentControlDashboard({
   };
 
   const moveMenuOrder = (id: SectionId, delta: -1 | 1) => {
+    setHasUnsavedChanges(true);
     setPublicConfig((prev) => {
       const sorted = [...prev.menuItems].sort((a, b) => a.orderIndex - b.orderIndex);
       const idx = sorted.findIndex((m) => m.id === id);
@@ -573,11 +616,12 @@ export function ContentControlDashboard({
             {onPreviewAsVisitor && (
               <button
                 type="button"
-                onClick={() => onPreviewAsVisitor('home')}
-                className="inline-flex items-center gap-1.5 px-4 py-2 border border-[#445648] bg-[#E8EFE9] text-[#2F4533] text-xs font-medium hover:bg-[#DCE7DE] cursor-pointer"
+                disabled={saving}
+                onClick={() => handlePreviewWithSync('home')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 border border-[#445648] bg-[#E8EFE9] text-[#2F4533] text-xs font-medium hover:bg-[#DCE7DE] cursor-pointer disabled:opacity-60"
               >
                 <Eye className="w-3.5 h-3.5" />
-                Preview as Visitor
+                {hasUnsavedChanges ? 'Save & Preview as Visitor' : 'Preview as Visitor'}
               </button>
             )}
             <button
@@ -590,6 +634,29 @@ export function ContentControlDashboard({
             </button>
           </div>
         </div>
+
+        {hasUnsavedChanges && (
+          <div className="border border-[#D9C8AA] bg-[#F5EFE2] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E5B4A]">
+            <span>You have unsaved visibility or menu changes. Save them or click <strong>Save &amp; Preview as Visitor</strong> to apply them immediately.</span>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() =>
+                persistConfig(publicConfig, {
+                  action: 'save_all_visibility',
+                  targetType: 'batch',
+                  targetKey: 'visibility_config',
+                  previousValue: 'unsaved',
+                  newValue: 'saved',
+                  summary: 'Saved pending page and navigation menu visibility changes.',
+                })
+              }
+              className="px-3 py-1 bg-[#232323] text-[#F5F1E9] cursor-pointer"
+            >
+              Save Changes
+            </button>
+          </div>
+        )}
 
         {errorMsg && (
           <div className="border border-[#A44835] bg-[#F7E8E4] px-4 py-3 text-xs text-[#7D2614]">
@@ -729,18 +796,14 @@ export function ContentControlDashboard({
               <label className="flex items-start gap-3 p-3 border border-[#E5DFD3] bg-[#F5F1E9] cursor-pointer md:col-span-2">
                 <input
                   type="checkbox"
+                  disabled={saving}
                   checked={Boolean(publicConfig.keepTopMenuVisible)}
-                  onChange={(e) =>
-                    setPublicConfig({
-                      ...publicConfig,
-                      keepTopMenuVisible: e.target.checked,
-                    })
-                  }
+                  onChange={(e) => handleKeepTopMenuToggle(e.target.checked)}
                   className="mt-0.5 accent-[#445648]"
                 />
                 <span>
                   <strong className="block text-[#232323]">Keep top menu headings visible across all modes</strong>
-                  Keep menu links such as Memory Wall, Life Timeline, and Garden visible in the header even in Private, Public Demo, or Full Public mode. Non-public items show a subtle <em>Soon</em> label, and clicking them opens whatever page or Under Development notice you chose in Page &amp; Feature Controls. Links explicitly set to Hidden in Menu &amp; Navigation stay hidden.
+                  Keep menu links such as Memory Wall, Life Timeline, and Garden visible in the header even in Private, Public Demo, or Full Public mode. Saves immediately on toggle. Non-public items show a subtle <em>Soon</em> label, and clicking them opens whatever notice applies to the active mode—never the restricted content. Links explicitly set to Hidden in Menu &amp; Navigation stay hidden.
                 </span>
               </label>
             </div>
@@ -779,9 +842,9 @@ export function ContentControlDashboard({
                 {publicConfig.siteMode === 'original'
                   ? 'Original Site Mode is active. The public site shows all pages, features, approved records, and empty sections exactly as originally built without altering your saved rules below.'
                   : publicConfig.siteMode === 'development_private'
-                    ? 'Everything stays hidden while in Development / Private Mode. Switch to Public Demo, Full Public, or Original Site Mode to let pages appear.'
+                    ? 'Everything is locked in Development / Private Mode (top menu headings only show notices). To allow ONLY specific menus/pages while keeping others restricted as Soon, switch to Public Demo Mode or click "Allow in Demo" on any ready row.'
                     : publicConfig.siteMode === 'public_demo'
-                      ? 'In Public Demo Mode, a page shows to visitors only when its Status is Published or Demo Preview AND its Demo checkbox is checked.'
+                      ? 'In Public Demo Mode, ONLY pages with Status set to Published or Demo Preview AND Demo checked show their content. All other sections stay restricted as Soon / Notice.'
                       : 'In Full Public Mode, every page with Status set to Published (or Demo Preview) and ready content appears to visitors.'}
               </p>
             </div>
@@ -973,29 +1036,33 @@ export function ContentControlDashboard({
                                   type="button"
                                   disabled={saving}
                                   onClick={async () => {
+                                    const fromPrivate = publicConfig.siteMode === 'development_private';
                                     const nextConfig: PublicContentVisibilityConfig = {
                                       ...publicConfig,
+                                      siteMode: fromPrivate ? 'public_demo' : publicConfig.siteMode,
                                       pages: {
                                         ...publicConfig.pages,
                                         [rule.key]: {
                                           ...rule,
-                                          status: 'published',
+                                          status: fromPrivate ? 'demo_preview' : 'published',
                                           includeInDemo: true,
                                         },
                                       },
                                     };
                                     await persistConfig(nextConfig, {
-                                      action: 'quick_publish_page',
+                                      action: fromPrivate ? 'allow_in_demo' : 'quick_publish_page',
                                       targetType: rule.kind === 'feature' ? 'section' : rule.kind,
                                       targetKey: rule.key,
                                       previousValue: rule.status,
-                                      newValue: 'published',
-                                      summary: `Published "${rule.label}" and enabled it in Demo.`,
+                                      newValue: fromPrivate ? 'demo_preview (public_demo)' : 'published',
+                                      summary: fromPrivate
+                                        ? `Switched to Public Demo Mode and allowed "${rule.label}" while keeping other pages as-is.`
+                                        : `Published "${rule.label}" and enabled it in Demo.`,
                                     });
                                   }}
                                   className="px-2.5 py-1 border border-[#445648] bg-[#E8EFE9] text-[#2F4533] hover:bg-[#DCE7DE] cursor-pointer"
                                 >
-                                  Publish
+                                  {publicConfig.siteMode === 'development_private' ? 'Allow in Demo' : 'Publish'}
                                 </button>
                               )}
                               <button
@@ -1210,8 +1277,9 @@ export function ContentControlDashboard({
                     {onPreviewAsVisitor && selectedPageRule.kind === 'page' && (
                       <button
                         type="button"
-                        onClick={() => onPreviewAsVisitor(selectedPageRule.key as SectionId)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#445648] text-[#445648] cursor-pointer"
+                        disabled={saving}
+                        onClick={() => handlePreviewWithSync(selectedPageRule.key as SectionId)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#445648] text-[#445648] cursor-pointer disabled:opacity-60"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         Preview
@@ -1530,13 +1598,9 @@ export function ContentControlDashboard({
             <label className="flex items-start gap-3 cursor-pointer max-w-3xl">
               <input
                 type="checkbox"
+                disabled={saving}
                 checked={Boolean(publicConfig.keepTopMenuVisible)}
-                onChange={(e) =>
-                  setPublicConfig({
-                    ...publicConfig,
-                    keepTopMenuVisible: e.target.checked,
-                  })
-                }
+                onChange={(e) => handleKeepTopMenuToggle(e.target.checked)}
                 className="mt-0.5 accent-[#445648]"
               />
               <span className="space-y-1">
@@ -1544,28 +1608,40 @@ export function ContentControlDashboard({
                   Keep top menu headings visible in {WEBSITE_MODE_META[publicConfig.siteMode].label} (never unlocks restricted content)
                 </strong>
                 <span className="block text-[#5E584F] leading-relaxed">
-                  Headings with <strong>Top Bar</strong> checked stay visible across modes. Whenever the active site mode or page status restricts a section, it automatically shows <em>Soon</em> and clicking it opens that page’s restricted notice (such as <em>Private Preparation</em>, <em>Under Development</em>, <em>Missing Materials</em>, or <em>Not in Public Demo</em>)—never the restricted content. Set a row’s Mode to <strong>Hidden</strong> to remove its heading completely.
+                  Headings with <strong>Top Bar</strong> checked stay visible across modes. Whenever the active site mode or page status restricts a section, it shows <em>Soon</em> and opens its notice on click. To allow ONLY specific menus’ content while keeping all others as <em>Soon</em>, use <strong>Public Demo Mode</strong> (click <strong>Allow Content</strong> on the rows you want open).
                 </span>
               </span>
             </label>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() =>
-                persistConfig(publicConfig, {
-                  action: 'save_menu_config',
-                  targetType: 'menu',
-                  targetKey: 'navigation',
-                  previousValue: 'previous',
-                  newValue: `${publicConfig.menuItems.length} items, keepVisible=${Boolean(publicConfig.keepTopMenuVisible)}`,
-                  summary: 'Updated navigation menu order, labels, top-bar visibility, and keep-visible setting.',
-                })
-              }
-              className="inline-flex items-center gap-1.5 px-5 py-2 bg-[#232323] text-[#F5F1E9] text-xs font-medium shrink-0 cursor-pointer"
-            >
-              <Save className="w-3.5 h-3.5" />
-              Save Navigation Menu
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {publicConfig.siteMode === 'development_private' && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleModeChange('public_demo')}
+                  className="px-3.5 py-2 border border-[#445648] bg-[#E8EFE9] text-[#2F4533] text-xs font-medium cursor-pointer"
+                >
+                  Switch to Public Demo
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() =>
+                  persistConfig(publicConfig, {
+                    action: 'save_menu_config',
+                    targetType: 'menu',
+                    targetKey: 'navigation',
+                    previousValue: 'previous',
+                    newValue: `${publicConfig.menuItems.length} items, keepVisible=${Boolean(publicConfig.keepTopMenuVisible)}`,
+                    summary: 'Updated navigation menu order, labels, top-bar visibility, and keep-visible setting.',
+                  })
+                }
+                className="inline-flex items-center gap-1.5 px-5 py-2 bg-[#232323] text-[#F5F1E9] text-xs font-medium cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                Save Navigation Menu
+              </button>
+            </div>
           </div>
           <div className="bg-[#FAF7F2] border border-[#D8D1C6] overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
@@ -1644,6 +1720,11 @@ export function ContentControlDashboard({
                         onChange={(e) => updateMenuItemLocal(m.id, { label: e.target.value })}
                         className="border border-[#D8D1C6] bg-[#F5F1E9] px-2 py-1 w-40"
                       />
+                      {m.shortLabel && m.shortLabel !== m.label && (
+                        <div className="text-[10px] text-[#6E5B4A] mt-0.5">
+                          Header label: {m.shortLabel}
+                        </div>
+                      )}
                     </td>
                     <td className="py-2.5 px-3">
                       <select
@@ -1704,7 +1785,99 @@ export function ContentControlDashboard({
                       />
                     </td>
                     <td className="py-2.5 px-3 whitespace-nowrap text-[11px]">
-                      <span className={resultTone}>{resultText}</span>
+                      <div className="flex items-center gap-2">
+                        <span className={resultTone}>{resultText}</span>
+                        {publicConfig.siteMode !== 'original' &&
+                          m.id !== 'admin' &&
+                          (resolved?.effectiveAction === 'open' && access?.access === 'allow' ? (
+                            m.id !== 'home' && (
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={async () => {
+                                  const curRule = publicConfig.pages[m.id];
+                                  if (!curRule) return;
+                                  const nextConfig: PublicContentVisibilityConfig = {
+                                    ...publicConfig,
+                                    menuItems: publicConfig.menuItems.map((mi) =>
+                                      mi.id === m.id ? { ...mi, mode: 'under_development' } : mi,
+                                    ),
+                                    pages: {
+                                      ...publicConfig.pages,
+                                      [m.id]: {
+                                        ...curRule,
+                                        includeInDemo: false,
+                                        status:
+                                          publicConfig.siteMode === 'full_public'
+                                            ? 'under_development'
+                                            : curRule.status,
+                                      },
+                                    },
+                                  };
+                                  await persistConfig(nextConfig, {
+                                    action: 'restrict_menu_to_notice',
+                                    targetType: 'menu',
+                                    targetKey: m.id,
+                                    previousValue: 'open',
+                                    newValue: 'under_development',
+                                    summary: `Restricted "${m.label}" to notice while keeping its menu heading visible.`,
+                                  });
+                                }}
+                                className="px-2 py-0.5 border border-[#D8D1C6] bg-[#F5F1E9] text-[10px] text-[#5E584F] hover:border-[#232323] cursor-pointer"
+                              >
+                                Keep Notice
+                              </button>
+                            )
+                          ) : (
+                            readiness?.pages[m.id]?.readiness !== 'missing_materials' &&
+                            readiness?.pages[m.id]?.readiness !== 'not_configured' && (
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={async () => {
+                                  const curRule = publicConfig.pages[m.id];
+                                  if (!curRule) return;
+                                  const fromPrivate = publicConfig.siteMode === 'development_private';
+                                  const targetSiteMode = fromPrivate
+                                    ? 'public_demo'
+                                    : publicConfig.siteMode;
+                                  const nextStatus: PublicationStatus =
+                                    targetSiteMode === 'full_public' ? 'published' : 'demo_preview';
+                                  const nextMenuMode: MenuVisibilityMode =
+                                    targetSiteMode === 'full_public' ? 'published' : 'public_demo';
+                                  const nextConfig: PublicContentVisibilityConfig = {
+                                    ...publicConfig,
+                                    siteMode: targetSiteMode,
+                                    menuItems: publicConfig.menuItems.map((mi) =>
+                                      mi.id === m.id ? { ...mi, mode: nextMenuMode } : mi,
+                                    ),
+                                    pages: {
+                                      ...publicConfig.pages,
+                                      [m.id]: {
+                                        ...curRule,
+                                        status: nextStatus,
+                                        includeInDemo: true,
+                                      },
+                                    },
+                                  };
+                                  await persistConfig(nextConfig, {
+                                    action: 'allow_menu_content',
+                                    targetType: 'menu',
+                                    targetKey: m.id,
+                                    previousValue: publicConfig.siteMode,
+                                    newValue: `${targetSiteMode}:${nextStatus}`,
+                                    summary: fromPrivate
+                                      ? `Switched to Public Demo Mode and allowed "${m.label}" content while keeping other menus restricted.`
+                                      : `Allowed "${m.label}" content while keeping unapproved menus as notices.`,
+                                  });
+                                }}
+                                className="px-2 py-0.5 border border-[#445648] bg-[#E8EFE9] text-[10px] text-[#2F4533] hover:bg-[#DCE7DE] cursor-pointer"
+                              >
+                                Allow Content
+                              </button>
+                            )
+                          ))}
+                      </div>
                     </td>
                   </tr>
                     );

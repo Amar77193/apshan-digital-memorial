@@ -59,11 +59,13 @@ import type {
   TableCategory,
 } from '../types/memorial';
 
+import type { PublicContentVisibilityConfig } from '../types/visibility';
+
 interface AdminDashboardProps {
   user: User | null;
   onArchiveUpdated: () => Promise<void>;
   onNavigate?: (section: SectionId) => void;
-  onVisibilityUpdated?: () => Promise<void> | void;
+  onVisibilityUpdated?: (config?: PublicContentVisibilityConfig) => Promise<void> | void;
   onPreviewAsVisitor?: (section?: SectionId) => void;
 }
 
@@ -593,8 +595,8 @@ export function AdminDashboard({
         {activeTab === 'visibility' && (
           <ContentControlDashboard
             onFlash={flash}
-            onVisibilityUpdated={() => {
-              if (onVisibilityUpdated) onVisibilityUpdated();
+            onVisibilityUpdated={(nextConfig) => {
+              if (onVisibilityUpdated) onVisibilityUpdated(nextConfig);
             }}
             onOpenAdminTab={(tabId) => setActiveTab(tabId as AdminTab)}
             onPreviewAsVisitor={onPreviewAsVisitor}

@@ -409,5 +409,29 @@ test('Scenario 10: Menu Under Dev blocks access & records, and keepTopMenuVisibl
   assert.equal(resolvePublicArchiveView(archive, cfg, { isAdmin: false }).memories.length, 0);
 });
 
+test('Scenario 11: keepTopMenuVisible round-trips through JSON config and shows Top Bar headings in Private mode without exposing content', () => {
+  const archive = createBaseArchive();
+  const cfg = createDefaultPublicVisibilityConfig();
+  cfg.siteMode = 'development_private';
+  cfg.keepTopMenuVisible = true;
+
+  // Simulate Firestore configJson save + load round-trip
+  const reloaded = JSON.parse(JSON.stringify(cfg));
+  assert.equal(reloaded.keepTopMenuVisible, true);
+  assert.equal(reloaded.siteMode, 'development_private');
+
+  const resolvedMenu = resolveNavigationMenu(archive, reloaded, null, { isAdmin: false });
+  const topBarItems = resolvedMenu.filter(
+    (m) => m.showDesktop && m.showInPrimaryBar && m.id !== 'home' && m.effectiveAction !== 'hide',
+  );
+  assert.deepEqual(topBarItems.map((m) => m.id), ['wall', 'timeline', 'garden']);
+  assert.ok(topBarItems.every((m) => m.effectiveAction === 'under_development' && m.effectiveBadge === 'In Progress'));
+  for (const item of topBarItems) {
+    const access = evaluatePageAccess(item.id, archive, reloaded, { isAdmin: false });
+    assert.equal(access.access, 'under_development');
+  }
+});
+
+
 
 
