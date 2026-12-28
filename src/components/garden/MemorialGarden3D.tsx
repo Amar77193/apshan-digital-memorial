@@ -2,7 +2,7 @@ import { useEffect, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import type { FlowerSpecies, GardenPlant } from '../../types/memorial';
+import type { CandleVarietyConfig, FlowerSpecies, GardenPlant, MemorialCandle } from '../../types/memorial';
 import {
   GARDEN_BEDS,
   findSuggestedPlantingSpot,
@@ -16,6 +16,7 @@ import {
   type PlacementCheckResult,
 } from '../../lib/gardenCatalog';
 import {
+  CANDLE_TERRACE_ANCHOR,
   CENTRAL_MEMORIAL,
   PARK_BENCHES,
   PARK_BOUNDS,
@@ -25,6 +26,7 @@ import {
   REFLECTION_BASIN,
   findNearbyPlantableBed,
   getBedApproachCamera,
+  isNearCandleTerrace,
   isPointOnAnyParkPath,
   parkGroundHeightAt,
   pathSignedDistance,
@@ -50,6 +52,24 @@ import {
   buildReflectionBasin,
   buildVisitorAvatar,
 } from '../../lib/parkStructures';
+import {
+  DEFAULT_CANDLE_VARIETIES,
+  getActiveCandleWingIds,
+  getCandleHolderById,
+  getCandleHolderCamera,
+  getCandleTerraceCamera,
+  getVisibleCandleHolders,
+  resolveCandleVariety,
+  type CandleHolderDef,
+} from '../../lib/candleCatalog';
+import {
+  buildCandleGlowDecal,
+  buildCandleSpecimen,
+  buildCandleTerrace,
+  buildWoodenMatchstick,
+  createSharedGlowTexture,
+  type CandleSpecimenResult,
+} from '../../lib/candleGeometry';
 import { createGardenTextures, type GardenTextureSet } from '../../lib/gardenTextures';
 
 export type ParkViewMode = 'walk' | 'overview';
@@ -62,6 +82,13 @@ export interface ActivePlantingAnimation {
   colorHex: string;
   x: number;
   z: number;
+  skipRequested?: boolean;
+}
+
+export interface ActiveCandleIgnition {
+  id: string;
+  candleType: string;
+  holderId: string;
   skipRequested?: boolean;
 }
 
@@ -91,6 +118,22 @@ export interface MemorialGarden3DProps {
   onPlacementChange: (coords: { x: number; z: number }, check: PlacementCheckResult, isPinned?: boolean) => void;
   onPlantAnimationComplete: () => void;
   onWebGLUnavailable: () => void;
+  // Candle Remembrance Terrace props
+  candles?: MemorialCandle[];
+  candleVarieties?: CandleVarietyConfig[];
+  lockedHolderIds?: ReadonlySet<string>;
+  selectedCandleId?: string | null;
+  candleSelectHolderMode?: boolean;
+  selectedCandleHolderId?: string | null;
+  previewCandleType?: string;
+  activeCandleIgnition?: ActiveCandleIgnition | null;
+  focusCandleTerraceSignal?: number;
+  controlsPaused?: boolean;
+  onNearbyCandleTerraceChange?: (near: boolean) => void;
+  onSelectCandle?: (candle: MemorialCandle | null) => void;
+  onSelectCandleHolder?: (holderId: string) => void;
+  onCandleIgnitionComplete?: () => void;
+  onCandleTerraceClickedInWalk?: () => void;
 }
 
 const EYE_HEIGHT = 1.68;
@@ -321,6 +364,7 @@ function buildParkPathNetwork(textures: GardenTextureSet): THREE.Group {
     'avenue-south': 0.058,
     'outer-loop': 0.052,
     'cross-ew': 0.047,
+    'candle-walk': 0.044,
     'avenue-north': 0.043,
     'sanctuary-spur': 0.039,
     'lawn-link': 0.036,
@@ -1054,6 +1098,21 @@ export function MemorialGarden3D({
   onPlacementChange,
   onPlantAnimationComplete,
   onWebGLUnavailable,
+  candles = [],
+  candleVarieties = DEFAULT_CANDLE_VARIETIES,
+  lockedHolderIds,
+  selectedCandleId = null,
+  candleSelectHolderMode = false,
+  selectedCandleHolderId = null,
+  previewCandleType = 'ivory_white',
+  activeCandleIgnition = null,
+  focusCandleTerraceSignal = 0,
+  controlsPaused = false,
+  onNearbyCandleTerraceChange,
+  onSelectCandle,
+  onSelectCandleHolder,
+  onCandleIgnitionComplete,
+  onCandleTerraceClickedInWalk,
 }: MemorialGarden3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
 
@@ -1076,6 +1135,20 @@ export function MemorialGarden3D({
     onPlacementChange,
     onPlantAnimationComplete,
     onWebGLUnavailable,
+    candles,
+    candleVarieties,
+    lockedHolderIds,
+    selectedCandleId,
+    candleSelectHolderMode,
+    selectedCandleHolderId,
+    previewCandleType,
+    activeCandleIgnition,
+    controlsPaused,
+    onNearbyCandleTerraceChange,
+    onSelectCandle,
+    onSelectCandleHolder,
+    onCandleIgnitionComplete,
+    onCandleTerraceClickedInWalk,
   });
   propsRef.current = {
     plants,
@@ -1096,6 +1169,20 @@ export function MemorialGarden3D({
     onPlacementChange,
     onPlantAnimationComplete,
     onWebGLUnavailable,
+    candles,
+    candleVarieties,
+    lockedHolderIds,
+    selectedCandleId,
+    candleSelectHolderMode,
+    selectedCandleHolderId,
+    previewCandleType,
+    activeCandleIgnition,
+    controlsPaused,
+    onNearbyCandleTerraceChange,
+    onSelectCandle,
+    onSelectCandleHolder,
+    onCandleIgnitionComplete,
+    onCandleTerraceClickedInWalk,
   };
 
   const engineRef = useRef<{
@@ -1145,11 +1232,13 @@ export function MemorialGarden3D({
     useOrbitNow: () => boolean;
     requestRender: () => void;
     syncPlants: () => void;
+    syncCandles: () => void;
     rebuildPreviewSpecimen: () => void;
     updatePreviewPos: (x: number, z: number, pinned?: boolean) => void;
     teleportPlayerTo: (x: number, z: number, yaw: number) => void;
     lastPreviewCoords: { x: number; z: number };
     isPinned: boolean;
+    candleGroundY: number;
   } | null>(null);
 
   useEffect(() => {
@@ -1280,6 +1369,36 @@ export function MemorialGarden3D({
     );
     scene.add(reflectionBasin);
 
+    // Dedicated Candle Remembrance Terrace (northwest sheltered clearing off North Memorial Walk)
+    const candleGroundY = parkGroundHeightAt(CANDLE_TERRACE_ANCHOR.x, CANDLE_TERRACE_ANCHOR.z);
+    const candleTerraceBuild = buildCandleTerrace(textures, candleGroundY, maxAniso);
+    scene.add(candleTerraceBuild.group);
+
+    // Candle holders & lit candle specimen container
+    const candleHoldersContainer = new THREE.Group();
+    candleHoldersContainer.name = 'candle-holders-and-candles';
+    scene.add(candleHoldersContainer);
+
+    const sharedGlowTex = createSharedGlowTexture();
+
+    // Capped pool of 3 warm localized PointLights (never 1 per candle!)
+    const candleLightIgnition = new THREE.PointLight('#FFB25C', 0, 2.4, 2);
+    candleLightIgnition.visible = false;
+    scene.add(candleLightIgnition);
+
+    const candleLightInspect = new THREE.PointLight('#FFBD70', 0, 1.9, 2);
+    candleLightInspect.visible = false;
+    scene.add(candleLightInspect);
+
+    const candleLightCluster = new THREE.PointLight('#FFAE54', 0, 5.2, 2);
+    candleLightCluster.visible = false;
+    scene.add(candleLightCluster);
+
+    // Matchstick used during ignition sequence
+    const matchObj = buildWoodenMatchstick();
+    matchObj.group.visible = false;
+    scene.add(matchObj.group);
+
     // Visitor avatar for optional 3rd-person walking mode
     const avatar = buildVisitorAvatar();
     avatar.visible = false;
@@ -1402,7 +1521,239 @@ export function MemorialGarden3D({
       propsRef.current.viewMode === 'overview' ||
       propsRef.current.placementMode ||
       Boolean(propsRef.current.plantingAnimation) ||
-      Boolean(propsRef.current.selectedPlantId);
+      Boolean(propsRef.current.selectedPlantId) ||
+      Boolean(propsRef.current.candleSelectHolderMode) ||
+      Boolean(propsRef.current.activeCandleIgnition) ||
+      Boolean(propsRef.current.selectedCandleId);
+
+    // --- Candle Holder & Lit Candle Registry ---
+    interface HolderRuntime {
+      def: CandleHolderDef;
+      root: THREE.Group;
+      ring: THREE.Mesh;
+      ringMat: THREE.MeshBasicMaterial;
+      hitMesh: THREE.Mesh;
+      candle?: MemorialCandle;
+      specimen?: CandleSpecimenResult;
+      glowDecal?: THREE.Mesh;
+      isPreview?: boolean;
+    }
+    const candleHolderEntries = new Map<string, HolderRuntime>();
+    let candleIgniteActiveId: string | null = null;
+    let candleIgniteStartMs = 0;
+    let candleIgniteSpecimen: CandleSpecimenResult | null = null;
+    let candleIgniteGlow: THREE.Mesh | null = null;
+
+    const holderRingGeo = new THREE.RingGeometry(0.082, 0.115, 24);
+    holderRingGeo.rotateX(-Math.PI / 2);
+    const holderHitGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.36, 10);
+
+    const disposeCandleSpecimen = (hr: HolderRuntime) => {
+      if (hr.specimen) {
+        disposeObjectTree(hr.specimen.group);
+        hr.root.remove(hr.specimen.group);
+        hr.specimen = undefined;
+      }
+      if (hr.glowDecal) {
+        hr.glowDecal.geometry.dispose();
+        (hr.glowDecal.material as THREE.Material).dispose();
+        hr.root.remove(hr.glowDecal);
+        hr.glowDecal = undefined;
+      }
+      hr.isPreview = false;
+    };
+
+    const syncCandles = () => {
+      const currentCandles = propsRef.current.candles || [];
+      const varieties = propsRef.current.candleVarieties || DEFAULT_CANDLE_VARIETIES;
+      const locks = propsRef.current.lockedHolderIds || new Set<string>();
+      const selectMode = Boolean(propsRef.current.candleSelectHolderMode);
+      const selectedHolder = propsRef.current.selectedCandleHolderId || null;
+      const previewType = propsRef.current.previewCandleType || 'ivory_white';
+      const activeIgnite = propsRef.current.activeCandleIgnition || null;
+      const inspectedId = propsRef.current.selectedCandleId || null;
+
+      // Map candles by holderId (approved/local pending)
+      const candleByHolder = new Map<string, MemorialCandle>();
+      for (const c of currentCandles) {
+        candleByHolder.set(c.holderId, c);
+      }
+
+      const occupiedIds = new Set<string>(locks);
+      for (const c of currentCandles) occupiedIds.add(c.holderId);
+      const wings = getActiveCandleWingIds(occupiedIds.size);
+      candleTerraceBuild.westWingGroup.visible = wings.west;
+      candleTerraceBuild.eastWingGroup.visible = wings.east;
+
+      const visibleHolders = getVisibleCandleHolders(occupiedIds);
+      const visibleIds = new Set(visibleHolders.map((h) => h.id));
+
+      // Remove hidden holders if ever shrunk
+      for (const [hid, entry] of candleHolderEntries.entries()) {
+        if (!visibleIds.has(hid)) {
+          disposeCandleSpecimen(entry);
+          entry.ringMat.dispose();
+          entry.hitMesh.geometry.dispose();
+          (entry.hitMesh.material as THREE.Material).dispose();
+          disposeObjectTree(entry.root);
+          candleHoldersContainer.remove(entry.root);
+          candleHolderEntries.delete(hid);
+        }
+      }
+
+      // Compute lit cluster centroid for our single pooled cluster PointLight
+      let litCount = 0;
+      let sumX = 0;
+      let sumY = 0;
+      let sumZ = 0;
+      let inspectedHolderPos: THREE.Vector3 | null = null;
+
+      for (const hDef of visibleHolders) {
+        let entry = candleHolderEntries.get(hDef.id);
+        if (!entry) {
+          const root = new THREE.Group();
+          root.position.set(hDef.worldX, candleGroundY + hDef.surfaceOffsetY, hDef.worldZ);
+          root.rotation.y = hDef.rotation;
+
+          // Physical dish base seated flush on dark granite ledge
+          const dish = buildCandleSpecimen({
+            variety: varieties[0] || DEFAULT_CANDLE_VARIETIES[0],
+            holderStyle: hDef.holderStyle,
+            includeHolder: true,
+            includeFlame: false,
+          });
+          // Keep ONLY the holder base mesh inside root (remove placeholder wax & wick)
+          const holderMesh = dish.group.children[0];
+          dish.group.remove(holderMesh);
+          disposeObjectTree(dish.group);
+          root.add(holderMesh);
+
+          const ringMat = new THREE.MeshBasicMaterial({
+            color: '#E8B872',
+            transparent: true,
+            opacity: 0.0,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          });
+          const ring = new THREE.Mesh(holderRingGeo, ringMat);
+          ring.position.y = 0.006;
+          root.add(ring);
+
+          const hitMesh = new THREE.Mesh(holderHitGeo, new THREE.MeshBasicMaterial({ visible: false }));
+          hitMesh.position.y = 0.16;
+          hitMesh.userData.holderId = hDef.id;
+          root.add(hitMesh);
+
+          candleHoldersContainer.add(root);
+          entry = { def: hDef, root, ring, ringMat, hitMesh };
+          candleHolderEntries.set(hDef.id, entry);
+        }
+
+        const existingCandle = candleByHolder.get(hDef.id);
+        const isLockedByOther = locks.has(hDef.id) && !existingCandle;
+        const isBeingIgnited = activeIgnite && activeIgnite.holderId === hDef.id;
+        entry.candle = existingCandle;
+
+        // Ring highlighting: open holders in select mode, selected holder, or inspected candle
+        if (selectMode && !existingCandle && !isLockedByOther) {
+          const isSel = selectedHolder === hDef.id;
+          entry.ringMat.color.set(isSel ? '#F4B860' : '#D9C9AA');
+          entry.ringMat.opacity = isSel ? 0.92 : 0.48;
+          entry.ring.scale.setScalar(isSel ? 1.18 : 1.0);
+        } else if (existingCandle && inspectedId && existingCandle.id === inspectedId) {
+          entry.ringMat.color.set('#F5E6C4');
+          entry.ringMat.opacity = 0.88;
+          entry.ring.scale.setScalar(1.12);
+          inspectedHolderPos = new THREE.Vector3(
+            hDef.worldX,
+            candleGroundY + hDef.surfaceOffsetY + 0.22,
+            hDef.worldZ,
+          );
+        } else {
+          entry.ringMat.opacity = 0.0;
+        }
+
+        if (isBeingIgnited) {
+          disposeCandleSpecimen(entry);
+          continue;
+        }
+
+        if (existingCandle) {
+          const prevKey = entry.specimen?.group.userData.candleKey;
+          const nextKey = `lit:${existingCandle.id}:${existingCandle.candleType}`;
+          if (prevKey !== nextKey || entry.isPreview) {
+            disposeCandleSpecimen(entry);
+            const variety = resolveCandleVariety(existingCandle.candleType, varieties);
+            const built = buildCandleSpecimen({
+              variety,
+              holderStyle: hDef.holderStyle,
+              heightScale: hDef.candleHeightScale,
+              seed: hDef.seed,
+              lit: true,
+              includeHolder: false,
+              includeFlame: true,
+              textures,
+            });
+            // Raise wax base cleanly to sit inside the holder dish interior
+            const dishTop = hDef.holderStyle === 'stone' ? 0.032 : hDef.holderStyle === 'ceramic' ? 0.036 : 0.028;
+            built.group.position.y = dishTop;
+            built.group.userData.candleKey = nextKey;
+            entry.root.add(built.group);
+            entry.specimen = built;
+
+            const decal = buildCandleGlowDecal(sharedGlowTex);
+            entry.root.add(decal);
+            entry.glowDecal = decal;
+          }
+          litCount += 1;
+          sumX += hDef.worldX;
+          sumY += candleGroundY + hDef.surfaceOffsetY + 0.25;
+          sumZ += hDef.worldZ;
+        } else if (selectMode && selectedHolder === hDef.id && !isLockedByOther) {
+          const nextKey = `preview:${previewType}`;
+          if (!entry.isPreview || entry.specimen?.group.userData.candleKey !== nextKey) {
+            disposeCandleSpecimen(entry);
+            const variety = resolveCandleVariety(previewType, varieties);
+            const built = buildCandleSpecimen({
+              variety,
+              holderStyle: hDef.holderStyle,
+              heightScale: hDef.candleHeightScale,
+              seed: hDef.seed,
+              lit: false,
+              includeHolder: false,
+              includeFlame: false,
+              textures,
+            });
+            const dishTop = hDef.holderStyle === 'stone' ? 0.032 : hDef.holderStyle === 'ceramic' ? 0.036 : 0.028;
+            built.group.position.y = dishTop;
+            built.group.userData.candleKey = nextKey;
+            entry.root.add(built.group);
+            entry.specimen = built;
+            entry.isPreview = true;
+          }
+        } else {
+          disposeCandleSpecimen(entry);
+        }
+      }
+
+      if (litCount > 0) {
+        candleLightCluster.visible = true;
+        candleLightCluster.position.set(sumX / litCount, sumY / litCount + 0.14, sumZ / litCount);
+        candleLightCluster.intensity = Math.min(1.25, 0.36 + litCount * 0.09);
+      } else {
+        candleLightCluster.visible = false;
+      }
+
+      if (inspectedHolderPos) {
+        candleLightInspect.visible = true;
+        candleLightInspect.position.copy(inspectedHolderPos);
+        candleLightInspect.intensity = 0.72;
+      } else {
+        candleLightInspect.visible = false;
+      }
+
+      requestRender();
+    };
 
     const syncPlants = () => {
       const currentPlants = propsRef.current.plants;
@@ -1601,14 +1952,17 @@ export function MemorialGarden3D({
       useOrbitNow,
       requestRender,
       syncPlants,
+      syncCandles,
       rebuildPreviewSpecimen,
       updatePreviewPos,
       teleportPlayerTo,
       lastPreviewCoords: { x: -6.6, z: 5.6 },
       isPinned: false,
+      candleGroundY,
     };
 
     syncPlants();
+    syncCandles();
     rebuildPreviewSpecimen();
 
     // Update shadow camera center cleanly snapped to 1m texel grid
@@ -1801,7 +2155,7 @@ export function MemorialGarden3D({
       if (wasDraggingPreview) return;
 
       const moved = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
-      if (moved > 8 || propsRef.current.plantingAnimation) return;
+      if (moved > 8 || propsRef.current.plantingAnimation || propsRef.current.activeCandleIgnition) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
 
       if (propsRef.current.placementMode) {
@@ -1813,9 +2167,54 @@ export function MemorialGarden3D({
         return;
       }
 
-      // Check existing flower hit cylinders first
       setPointer(e);
       raycaster.setFromCamera(pointerNdc, camera);
+
+      // In candle holder selection mode, ONLY raycast candle holders
+      if (propsRef.current.candleSelectHolderMode) {
+        const holderMeshes = Array.from(candleHolderEntries.values()).map((h) => h.hitMesh);
+        const hHits = raycaster.intersectObjects(holderMeshes, false);
+        if (hHits.length > 0) {
+          const hid = hHits[0].object.userData.holderId as string;
+          const hr = candleHolderEntries.get(hid);
+          const lockedSet = propsRef.current.lockedHolderIds || new Set<string>();
+          if (hr && !hr.candle && !lockedSet.has(hid)) {
+            propsRef.current.onSelectCandleHolder?.(hid);
+            if (engineRef.current) {
+              const v = getCandleHolderCamera(hr.def, candleGroundY, 0.92, 0.44);
+              engineRef.current.camGoalPos = new THREE.Vector3(v.pos.x, v.pos.y, v.pos.z);
+              engineRef.current.camGoalTarget = new THREE.Vector3(v.target.x, v.target.y, v.target.z);
+            }
+            requestRender();
+          }
+        }
+        return;
+      }
+
+      // Check lit candles first (inspect candle close-up)
+      const candleMeshes = Array.from(candleHolderEntries.values())
+        .filter((h) => Boolean(h.candle))
+        .map((h) => h.hitMesh);
+      if (candleMeshes.length > 0) {
+        const cHits = raycaster.intersectObjects(candleMeshes, false);
+        if (cHits.length > 0 && cHits[0].distance < 22) {
+          const hid = cHits[0].object.userData.holderId as string;
+          const hr = candleHolderEntries.get(hid);
+          if (hr?.candle) {
+            propsRef.current.onSelectPlant(null);
+            propsRef.current.onSelectCandle?.(hr.candle);
+            if (engineRef.current) {
+              const v = getCandleHolderCamera(hr.def, candleGroundY, 0.92, 0.42);
+              engineRef.current.camGoalPos = new THREE.Vector3(v.pos.x, v.pos.y, v.pos.z);
+              engineRef.current.camGoalTarget = new THREE.Vector3(v.target.x, v.target.y, v.target.z);
+            }
+            requestRender();
+            return;
+          }
+        }
+      }
+
+      // Check existing flower hit cylinders
       const hitMeshes = Array.from(plantGroups.values())
         .filter((entry) => entry.hitMesh.visible)
         .map((entry) => entry.hitMesh);
@@ -1824,6 +2223,7 @@ export function MemorialGarden3D({
         const pid = hits[0].object.userData.plantId as string;
         const found = plantGroups.get(pid);
         if (found) {
+          propsRef.current.onSelectCandle?.(null);
           propsRef.current.onSelectPlant(found.plant);
           const wy = soilSurfaceHeightAt(found.wx, found.wz);
           if (engineRef.current) {
@@ -1835,8 +2235,18 @@ export function MemorialGarden3D({
         }
       }
 
+      // Check if visitor clicked directly on the Candle Terrace ledge/platform to approach
+      if (!propsRef.current.selectedPlantId && !propsRef.current.selectedCandleId && propsRef.current.onCandleTerraceClickedInWalk) {
+        const tHits = raycaster.intersectObject(candleTerraceBuild.group, true);
+        const hitTerrace = tHits.find((h) => h.object.userData?.isCandleTerrace);
+        if (hitTerrace && hitTerrace.distance < 34) {
+          propsRef.current.onCandleTerraceClickedInWalk();
+          return;
+        }
+      }
+
       // Otherwise check if visitor clicked on an open soil bed to approach & plant!
-      if (!propsRef.current.selectedPlantId && propsRef.current.onBedClickedInWalk) {
+      if (!propsRef.current.selectedPlantId && !propsRef.current.selectedCandleId && propsRef.current.onBedClickedInWalk) {
         const bedHits = raycaster.intersectObject(bedsGroup, true);
         const soilHit = bedHits.find((h) => h.object.userData?.isSoilBed);
         if (soilHit && soilHit.distance < 36) {
@@ -1896,7 +2306,14 @@ export function MemorialGarden3D({
       renderer.setSize(w, h);
       requestRender();
     };
-    const ro = new ResizeObserver(onResize);
+    let resizeRafId: number | null = null;
+    const ro = new ResizeObserver(() => {
+      if (resizeRafId !== null) return;
+      resizeRafId = requestAnimationFrame(() => {
+        resizeRafId = null;
+        onResize();
+      });
+    });
     ro.observe(mount);
 
     let disposed = false;
@@ -1905,6 +2322,7 @@ export function MemorialGarden3D({
     let lastFrame = startClock;
     let lastUiNotifyMs = 0;
     let lastNearbyBedId: string | null = null;
+    let lastNearCandle = false;
 
     const tick = (now: number) => {
       if (disposed) return;
@@ -1918,20 +2336,22 @@ export function MemorialGarden3D({
       }
 
       const orbitActive = useOrbitNow();
-      controls.enabled = orbitActive && !isDraggingPreview;
+      controls.enabled = orbitActive && !isDraggingPreview && !propsRef.current.controlsPaused;
 
       // --- Walking simulation (WASD / Arrow keys / Mobile Joystick) ---
       if (!orbitActive) {
         let inputFwd = 0;
         let inputStrafe = 0;
-        if (keys.has('w') || keys.has('arrowup')) inputFwd += 1;
-        if (keys.has('s') || keys.has('arrowdown')) inputFwd -= 1;
-        if (keys.has('d') || keys.has('arrowright')) inputStrafe += 1;
-        if (keys.has('a') || keys.has('arrowleft')) inputStrafe -= 1;
+        if (!propsRef.current.controlsPaused) {
+          if (keys.has('w') || keys.has('arrowup')) inputFwd += 1;
+          if (keys.has('s') || keys.has('arrowdown')) inputFwd -= 1;
+          if (keys.has('d') || keys.has('arrowright')) inputStrafe += 1;
+          if (keys.has('a') || keys.has('arrowleft')) inputStrafe -= 1;
 
-        if (moveInputRef?.current) {
-          inputStrafe += moveInputRef.current.x;
-          inputFwd += moveInputRef.current.y;
+          if (moveInputRef?.current) {
+            inputStrafe += moveInputRef.current.x;
+            inputFwd += moveInputRef.current.y;
+          }
         }
 
         const mag = Math.hypot(inputFwd, inputStrafe);
@@ -2017,6 +2437,11 @@ export function MemorialGarden3D({
           if (nextId !== lastNearbyBedId) {
             lastNearbyBedId = nextId;
             propsRef.current.onNearbyBedChange?.(nearby?.bed || null);
+          }
+          const nearCandle = isNearCandleTerrace(eng.playerPos.x, eng.playerPos.z);
+          if (nearCandle !== lastNearCandle) {
+            lastNearCandle = nearCandle;
+            propsRef.current.onNearbyCandleTerraceChange?.(nearCandle);
           }
         }
       } else {
@@ -2178,6 +2603,200 @@ export function MemorialGarden3D({
         }
       }
 
+      // --- Candle Flame Shader Animation & Distance LOD (32m) ---
+      const terraceDistSq =
+        (CANDLE_TERRACE_ANCHOR.x - camX) * (CANDLE_TERRACE_ANCHOR.x - camX) +
+        (CANDLE_TERRACE_ANCHOR.z - camZ) * (CANDLE_TERRACE_ANCHOR.z - camZ);
+      const nearTerrace = terraceDistSq < 32 * 32;
+
+      for (const hr of candleHolderEntries.values()) {
+        if (hr.specimen?.flame) {
+          if (nearTerrace && !propsRef.current.reducedMotion && !isSoftwareGl) {
+            hr.specimen.flame.uniforms.uTime.value = elapsed;
+            hr.specimen.flame.haloMesh.visible = true;
+            hr.specimen.flame.haloMesh.quaternion.copy(camera.quaternion);
+            dirty = true;
+          } else {
+            hr.specimen.flame.haloMesh.visible = nearTerrace;
+          }
+        }
+        if (hr.glowDecal) {
+          hr.glowDecal.visible = nearTerrace;
+        }
+      }
+
+      if (candleLightCluster.visible && nearTerrace && !propsRef.current.reducedMotion && !isSoftwareGl) {
+        const pulse = 1 + Math.sin(elapsed * 4.3) * 0.06 + Math.cos(elapsed * 7.1) * 0.04;
+        candleLightCluster.intensity = Math.min(1.3, candleLightCluster.intensity * 0.9 + 0.52 * pulse * 0.1);
+      }
+
+      // --- Realistic ~6s Wooden Matchstick Candle Ignition Sequence ---
+      const ignite = propsRef.current.activeCandleIgnition;
+      if (ignite) {
+        const hDef = getCandleHolderById(ignite.holderId);
+        if (!hDef) {
+          propsRef.current.onCandleIgnitionComplete?.();
+        } else {
+          if (candleIgniteActiveId !== ignite.id) {
+            candleIgniteActiveId = ignite.id;
+            candleIgniteStartMs = now;
+            if (candleIgniteSpecimen) {
+              disposeObjectTree(candleIgniteSpecimen.group);
+              scene.remove(candleIgniteSpecimen.group);
+            }
+            if (candleIgniteGlow) {
+              candleIgniteGlow.geometry.dispose();
+              (candleIgniteGlow.material as THREE.Material).dispose();
+              scene.remove(candleIgniteGlow);
+            }
+            const varieties = propsRef.current.candleVarieties || DEFAULT_CANDLE_VARIETIES;
+            const variety = resolveCandleVariety(ignite.candleType, varieties);
+            candleIgniteSpecimen = buildCandleSpecimen({
+              variety,
+              holderStyle: hDef.holderStyle,
+              heightScale: hDef.candleHeightScale,
+              seed: hDef.seed,
+              lit: true,
+              includeHolder: false,
+              includeFlame: true,
+              textures,
+            });
+            const dishTop = hDef.holderStyle === 'stone' ? 0.032 : hDef.holderStyle === 'ceramic' ? 0.036 : 0.028;
+            candleIgniteSpecimen.group.position.set(
+              hDef.worldX,
+              candleGroundY + hDef.surfaceOffsetY + dishTop,
+              hDef.worldZ,
+            );
+            candleIgniteSpecimen.group.rotation.y = hDef.rotation;
+            if (candleIgniteSpecimen.flame) {
+              candleIgniteSpecimen.flame.uniforms.uIntensity.value = 0;
+            }
+            candleIgniteSpecimen.waxMaterial.emissiveIntensity = 0;
+            (candleIgniteSpecimen.emberMesh.material as THREE.MeshBasicMaterial).opacity = 0;
+            scene.add(candleIgniteSpecimen.group);
+
+            candleIgniteGlow = buildCandleGlowDecal(sharedGlowTex);
+            candleIgniteGlow.position.set(hDef.worldX, candleGroundY + hDef.surfaceOffsetY + 0.005, hDef.worldZ);
+            (candleIgniteGlow.material as THREE.MeshBasicMaterial).opacity = 0;
+            scene.add(candleIgniteGlow);
+
+            const camV = getCandleHolderCamera(hDef, candleGroundY, 0.86, 0.40);
+            eng.camGoalPos = new THREE.Vector3(camV.pos.x, camV.pos.y, camV.pos.z);
+            eng.camGoalTarget = new THREE.Vector3(camV.target.x, camV.target.y, camV.target.z);
+            candleLightIgnition.visible = true;
+            matchObj.group.visible = true;
+          }
+
+          const t = propsRef.current.reducedMotion || ignite.skipRequested ? 6.0 : (now - candleIgniteStartMs) / 1000;
+          const finishIgnite = () => {
+            matchObj.group.visible = false;
+            candleLightIgnition.visible = false;
+            if (candleIgniteSpecimen) {
+              disposeObjectTree(candleIgniteSpecimen.group);
+              scene.remove(candleIgniteSpecimen.group);
+              candleIgniteSpecimen = null;
+            }
+            if (candleIgniteGlow) {
+              candleIgniteGlow.geometry.dispose();
+              (candleIgniteGlow.material as THREE.Material).dispose();
+              scene.remove(candleIgniteGlow);
+              candleIgniteGlow = null;
+            }
+            candleIgniteActiveId = null;
+            const terr = getCandleTerraceCamera(candleGroundY);
+            eng.camGoalPos = new THREE.Vector3(terr.pos.x, terr.pos.y, terr.pos.z);
+            eng.camGoalTarget = new THREE.Vector3(terr.target.x, terr.target.y, terr.target.z);
+            propsRef.current.onCandleIgnitionComplete?.();
+            syncCandles();
+            dirty = true;
+          };
+
+          if (t >= 5.75) {
+            finishIgnite();
+          } else if (candleIgniteSpecimen) {
+            const dishTop = hDef.holderStyle === 'stone' ? 0.032 : hDef.holderStyle === 'ceramic' ? 0.036 : 0.028;
+            const wickY = candleGroundY + hDef.surfaceOffsetY + dishTop + candleIgniteSpecimen.wickTipLocalY;
+            const wickPos = new THREE.Vector3(hDef.worldX, wickY, hDef.worldZ);
+
+            // Offset matchstick approach gently toward terrace center side
+            const dx = CANDLE_TERRACE_ANCHOR.x - hDef.worldX;
+            const dz = CANDLE_TERRACE_ANCHOR.z - hDef.worldZ;
+            const dl = Math.hypot(dx, dz) || 1;
+            const sideX = -dz / dl;
+            const sideZ = dx / dl;
+            const entryPos = wickPos.clone().add(new THREE.Vector3(sideX * 0.28 + (dx / dl) * 0.14, 0.14, sideZ * 0.28 + (dz / dl) * 0.14));
+            const touchPos = wickPos.clone().add(new THREE.Vector3(sideX * 0.012, 0.004, sideZ * 0.012));
+
+            matchObj.flame.uniforms.uTime.value = elapsed;
+            matchObj.flame.haloMesh.quaternion.copy(camera.quaternion);
+            if (candleIgniteSpecimen.flame) {
+              candleIgniteSpecimen.flame.uniforms.uTime.value = elapsed;
+              candleIgniteSpecimen.flame.haloMesh.quaternion.copy(camera.quaternion);
+            }
+
+            if (t < 0.95) {
+              // 1. Match enters and flares to life
+              const p = THREE.MathUtils.smoothstep(t / 0.95, 0, 1);
+              matchObj.group.position.copy(entryPos).add(new THREE.Vector3(sideX * (1 - p) * 0.12, (1 - p) * 0.05, sideZ * (1 - p) * 0.12));
+              matchObj.group.lookAt(wickPos.x, wickPos.y + 0.06, wickPos.z);
+              matchObj.flame.uniforms.uIntensity.value = p;
+              candleLightIgnition.position.copy(matchObj.group.position).add(new THREE.Vector3(0, 0.05, 0));
+              candleLightIgnition.intensity = p * 0.85;
+            } else if (t < 2.2) {
+              // 2. Match moves smoothly down toward wick tip
+              const p = THREE.MathUtils.smoothstep((t - 0.95) / 1.25, 0, 1);
+              matchObj.group.position.lerpVectors(entryPos, touchPos, p);
+              matchObj.group.lookAt(wickPos.x, wickPos.y + 0.03, wickPos.z);
+              matchObj.flame.uniforms.uIntensity.value = 1;
+              candleLightIgnition.position.copy(matchObj.group.position).add(new THREE.Vector3(0, 0.04, 0));
+              candleLightIgnition.intensity = 0.85;
+            } else if (t < 2.9) {
+              // 3. Match touches wick; wick ember glows
+              const p = THREE.MathUtils.smoothstep((t - 2.2) / 0.7, 0, 1);
+              matchObj.group.position.copy(touchPos);
+              matchObj.group.lookAt(wickPos.x, wickPos.y + 0.02, wickPos.z);
+              (candleIgniteSpecimen.emberMesh.material as THREE.MeshBasicMaterial).opacity = p;
+              candleLightIgnition.position.copy(wickPos).add(new THREE.Vector3(0, 0.05, 0));
+              candleLightIgnition.intensity = 0.9 + p * 0.15;
+            } else if (t < 4.35) {
+              // 4. Candle flame catches and grows smoothly; granite warms beneath
+              const p = THREE.MathUtils.smoothstep((t - 2.9) / 1.45, 0, 1);
+              matchObj.group.position.lerpVectors(touchPos, entryPos, p * 0.6);
+              matchObj.flame.uniforms.uIntensity.value = 1 - p * 0.35;
+              if (candleIgniteSpecimen.flame) {
+                candleIgniteSpecimen.flame.uniforms.uIntensity.value = p;
+              }
+              candleIgniteSpecimen.waxMaterial.emissiveIntensity = p * 0.14;
+              if (candleIgniteGlow) {
+                (candleIgniteGlow.material as THREE.MeshBasicMaterial).opacity = p * 0.72;
+              }
+              candleLightIgnition.position.copy(wickPos).add(new THREE.Vector3(0, 0.08, 0));
+              candleLightIgnition.intensity = 0.95 + p * 0.25;
+            } else {
+              // 5. Match withdraws & extinguishes cleanly; candle flame settles
+              const p = THREE.MathUtils.smoothstep((t - 4.35) / 1.4, 0, 1);
+              matchObj.group.position.lerpVectors(
+                touchPos.clone().lerp(entryPos, 0.6),
+                entryPos.clone().add(new THREE.Vector3(0, 0.18, 0)),
+                p,
+              );
+              matchObj.flame.uniforms.uIntensity.value = Math.max(0, 0.65 * (1 - p * 1.4));
+              matchObj.group.visible = p < 0.85;
+              if (candleIgniteSpecimen.flame) {
+                candleIgniteSpecimen.flame.uniforms.uIntensity.value = 1;
+              }
+              candleIgniteSpecimen.waxMaterial.emissiveIntensity = 0.14;
+              if (candleIgniteGlow) {
+                (candleIgniteGlow.material as THREE.MeshBasicMaterial).opacity = 0.72;
+              }
+              candleLightIgnition.position.copy(wickPos).add(new THREE.Vector3(0, 0.08, 0));
+              candleLightIgnition.intensity = 1.0 - p * 0.3;
+            }
+            dirty = true;
+          }
+        }
+      }
+
       if (dirty) {
         renderer.render(scene, camera);
         dirty = false;
@@ -2191,6 +2810,7 @@ export function MemorialGarden3D({
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
+      if (resizeRafId !== null) cancelAnimationFrame(resizeRafId);
       ro.disconnect();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
@@ -2208,6 +2828,7 @@ export function MemorialGarden3D({
       envTex.dispose();
       pmrem.dispose();
       leafClusterTex.dispose();
+      sharedGlowTex.dispose();
       textures.dispose();
       disposeObjectTree(scene);
       renderer.dispose();
@@ -2220,6 +2841,30 @@ export function MemorialGarden3D({
   useEffect(() => {
     engineRef.current?.syncPlants();
   }, [plants, plantingAnimation]);
+
+  // Keep live candles, holders, wings, and highlights synced
+  useEffect(() => {
+    engineRef.current?.syncCandles();
+  }, [
+    candles,
+    candleVarieties,
+    lockedHolderIds,
+    selectedCandleId,
+    candleSelectHolderMode,
+    selectedCandleHolderId,
+    previewCandleType,
+    activeCandleIgnition,
+  ]);
+
+  // Frame the Candle Remembrance Terrace smoothly when requested
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!eng || !focusCandleTerraceSignal) return;
+    const vantage = getCandleTerraceCamera(eng.candleGroundY);
+    eng.camGoalPos = new THREE.Vector3(vantage.pos.x, vantage.pos.y, vantage.pos.z);
+    eng.camGoalTarget = new THREE.Vector3(vantage.target.x, vantage.target.y, vantage.target.z);
+    eng.requestRender();
+  }, [focusCandleTerraceSignal]);
 
   // Toggle placement preview & smoothly glide camera to preferred approached bed
   useEffect(() => {

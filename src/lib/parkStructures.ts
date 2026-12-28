@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  CANDLE_TERRACE_ANCHOR,
   CENTRAL_MEMORIAL,
   GARDENING_STATION,
   PARK_ENTRANCE_GATE,
@@ -359,17 +360,17 @@ export function buildParkInfoBoard(
 
       const list = PARK_ZONES.filter((z) => z.id !== 'outer_loop');
       list.forEach((z, idx) => {
-        const y = 160 + idx * 66;
-        ctx.fillStyle = '#445648';
+        const y = 148 + idx * 58;
+        ctx.fillStyle = z.id === 'candles' ? '#9C7343' : '#445648';
         ctx.beginPath();
-        ctx.arc(54, y - 6, 8, 0, Math.PI * 2);
+        ctx.arc(54, y - 6, 7.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#232323';
-        ctx.font = '600 18px sans-serif';
-        ctx.fillText(z.label, 74, y);
+        ctx.font = '600 17px sans-serif';
+        ctx.fillText(z.label, 72, y);
         ctx.fillStyle = '#655E53';
-        ctx.font = '13px sans-serif';
-        ctx.fillText(z.description.slice(0, 44), 74, y + 20);
+        ctx.font = '12px sans-serif';
+        ctx.fillText(z.description.slice(0, 46), 72, y + 18);
       });
 
       // Right side: crisp schematic map drawn straight from real coordinates!
@@ -418,6 +419,16 @@ export function buildParkInfoBoard(
       ctx.beginPath();
       ctx.arc(rp.x, rp.y, 13, 0, Math.PI * 2);
       ctx.fill();
+
+      // Candle Remembrance Terrace marker
+      const cp = toPx(CANDLE_TERRACE_ANCHOR.x, CANDLE_TERRACE_ANCHOR.z);
+      ctx.fillStyle = '#B8894B';
+      ctx.beginPath();
+      ctx.arc(cp.x, cp.y, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#5B4630';
+      ctx.lineWidth = 2;
+      ctx.stroke();
 
       // Memorial landmark marker
       const mp = toPx(CENTRAL_MEMORIAL.x, CENTRAL_MEMORIAL.z);

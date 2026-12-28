@@ -537,6 +537,13 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
                 <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 text-xs text-[#5E584F]">
                   <button
                     type="button"
+                    onClick={() => onNavigate('contribute')}
+                    className="font-medium text-[#445648] hover:text-[#232323] underline underline-offset-4 decoration-[#445648]/50 hover:decoration-[#232323] cursor-pointer"
+                  >
+                    Contribute to the Archive
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => onNavigate('search')}
                     className="inline-flex items-center gap-1.5 hover:text-[#232323] underline underline-offset-4 decoration-[#C8C1B5] hover:decoration-[#445648] cursor-pointer"
                   >

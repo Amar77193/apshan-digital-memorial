@@ -25,8 +25,15 @@ import {
   saveSharedLink,
   saveSocialPost,
   updateArchiveVisibility,
+  updateConversationMessage,
+  updateConversationMeta,
   updateFavoriteItem,
   updateMediaItem,
+  updatePersonalDocument,
+  updatePersonProfile,
+  updatePlaceMemory,
+  updateSharedLink,
+  updateSocialPost,
   type ExtendedAdminData,
 } from '../lib/archiveService';
 import {
@@ -89,6 +96,30 @@ export function ArchiveAdminPanel({
   const [previewMessages, setPreviewMessages] = useState<ArchivedMessage[]>([]);
   const [loadingPreview, setLoadingPreview] = useState(false);
 
+  // Inline Conversation & Message Editing
+  const [editingConvId, setEditingConvId] = useState<string | null>(null);
+  const [savingConv, setSavingConv] = useState(false);
+  const [convDraft, setConvDraft] = useState({
+    platform: 'messenger' as ChatPlatform,
+    title: '',
+    groupType: 'personal' as ArchivedConversation['groupType'],
+    participants: '',
+    sourceLabel: '',
+    dateStart: '',
+    dateEnd: '',
+    description: '',
+    isPrivate: true,
+    status: 'approved' as ModerationStatus,
+  });
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [savingMsg, setSavingMsg] = useState(false);
+  const [msgDraft, setMsgDraft] = useState({
+    senderName: '',
+    text: '',
+    timestampLabel: '',
+    reactionLabel: '',
+  });
+
   // Chat Importer State
   const [importPlatform, setImportPlatform] = useState<ChatPlatform>('messenger');
   const [importGroupType, setImportGroupType] = useState<ArchivedConversation['groupType']>('personal');
@@ -144,6 +175,9 @@ export function ArchiveAdminPanel({
   };
 
   // Social Post Draft
+  const socialFormRef = useRef<HTMLFormElement | null>(null);
+  const [editingSocialId, setEditingSocialId] = useState<string | null>(null);
+  const [savingSocial, setSavingSocial] = useState(false);
   const [socialDraft, setSocialDraft] = useState({
     platform: 'facebook' as SocialPlatform,
     title: '',
@@ -157,8 +191,27 @@ export function ArchiveAdminPanel({
     isPrivate: true,
     status: 'approved' as ModerationStatus,
   });
+  const resetSocialDraft = () => {
+    setEditingSocialId(null);
+    setSocialDraft({
+      platform: 'facebook',
+      title: '',
+      originalUrl: '',
+      publicationDate: '',
+      datePrecision: 'exact',
+      caption: '',
+      mediaUrl: '',
+      commentsContext: '',
+      sourceLabel: '',
+      isPrivate: true,
+      status: 'approved',
+    });
+  };
 
   // Shared Link Draft
+  const linkFormRef = useRef<HTMLFormElement | null>(null);
+  const [editingLinkId, setEditingLinkId] = useState<string | null>(null);
+  const [savingLink, setSavingLink] = useState(false);
   const [linkDraft, setLinkDraft] = useState({
     url: '',
     platform: 'Web',
@@ -173,6 +226,23 @@ export function ArchiveAdminPanel({
     isPrivate: true,
     status: 'approved' as ModerationStatus,
   });
+  const resetLinkDraft = () => {
+    setEditingLinkId(null);
+    setLinkDraft({
+      url: '',
+      platform: 'Web',
+      title: '',
+      previewUrl: '',
+      sharedDate: '',
+      datePrecision: 'exact',
+      sharedBy: '',
+      conversationRef: '',
+      description: '',
+      availability: 'live',
+      isPrivate: true,
+      status: 'approved',
+    });
+  };
 
   // Favorite Draft
   const favFormRef = useRef<HTMLFormElement | null>(null);
@@ -212,6 +282,9 @@ export function ArchiveAdminPanel({
   };
 
   // Place Draft
+  const placeFormRef = useRef<HTMLFormElement | null>(null);
+  const [editingPlaceId, setEditingPlaceId] = useState<string | null>(null);
+  const [savingPlace, setSavingPlace] = useState(false);
   const [placeDraft, setPlaceDraft] = useState({
     name: '',
     lat: 0,
@@ -226,8 +299,28 @@ export function ArchiveAdminPanel({
     isPrivate: false,
     status: 'approved' as ModerationStatus,
   });
+  const resetPlaceDraft = () => {
+    setEditingPlaceId(null);
+    setPlaceDraft({
+      name: '',
+      lat: 0,
+      lng: 0,
+      visitDate: '',
+      datePrecision: 'approximate',
+      description: '',
+      memoryNotes: '',
+      photoUrl: '',
+      mapsUrl: '',
+      relatedPeople: '',
+      isPrivate: false,
+      status: 'approved',
+    });
+  };
 
   // Document Draft
+  const docFormRef = useRef<HTMLFormElement | null>(null);
+  const [editingDocId, setEditingDocId] = useState<string | null>(null);
+  const [savingDoc, setSavingDoc] = useState(false);
   const [docDraft, setDocDraft] = useState({
     collectionType: 'writing' as DocumentCollectionType,
     title: '',
@@ -239,8 +332,25 @@ export function ArchiveAdminPanel({
     isPrivate: true,
     status: 'approved' as ModerationStatus,
   });
+  const resetDocDraft = () => {
+    setEditingDocId(null);
+    setDocDraft({
+      collectionType: 'writing',
+      title: '',
+      description: '',
+      originalDate: '',
+      datePrecision: 'unknown',
+      mediaUrl: '',
+      relatedNote: '',
+      isPrivate: true,
+      status: 'approved',
+    });
+  };
 
   // Person Draft
+  const personFormRef = useRef<HTMLFormElement | null>(null);
+  const [editingPersonId, setEditingPersonId] = useState<string | null>(null);
+  const [savingPerson, setSavingPerson] = useState(false);
   const [personDraft, setPersonDraft] = useState({
     displayName: '',
     relationship: '',
@@ -252,6 +362,20 @@ export function ArchiveAdminPanel({
     isPrivate: true,
     status: 'approved' as ModerationStatus,
   });
+  const resetPersonDraft = () => {
+    setEditingPersonId(null);
+    setPersonDraft({
+      displayName: '',
+      relationship: '',
+      category: 'family',
+      description: '',
+      photoUrl: '',
+      sharedMemoriesNote: '',
+      consentRecorded: false,
+      isPrivate: true,
+      status: 'approved',
+    });
+  };
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -639,6 +763,32 @@ export function ArchiveAdminPanel({
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
+                            onClick={() => {
+                              if (editingConvId === c.id) {
+                                setEditingConvId(null);
+                              } else {
+                                setEditingConvId(c.id);
+                                setConvDraft({
+                                  platform: c.platform,
+                                  title: c.title || '',
+                                  groupType: c.groupType,
+                                  participants: (c.participants || []).join(', '),
+                                  sourceLabel: c.sourceLabel || '',
+                                  dateStart: c.dateStart || '',
+                                  dateEnd: c.dateEnd || '',
+                                  description: c.description || '',
+                                  isPrivate: Boolean(c.isPrivate),
+                                  status: c.status,
+                                });
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 border border-[#8B7460] text-xs text-[#232323] hover:bg-[#EFE9DD] cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            {editingConvId === c.id ? 'Close editor' : 'Edit'}
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => toggleConversationPreview(c.id)}
                             className="inline-flex items-center gap-1 px-3 py-1.5 border border-[#B8B3AA] text-xs hover:border-[#232323] cursor-pointer"
                           >
@@ -683,6 +833,7 @@ export function ArchiveAdminPanel({
                                 setPreviewConvId(null);
                                 setPreviewMessages([]);
                               }
+                              if (editingConvId === c.id) setEditingConvId(null);
                               await refresh();
                               flash('Conversation removed.');
                             }}
@@ -694,8 +845,162 @@ export function ArchiveAdminPanel({
                         </div>
                       </div>
 
+                      {editingConvId === c.id && (
+                        <form
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            if (savingConv) return;
+                            setSavingConv(true);
+                            setErrorMsg('');
+                            try {
+                              await updateConversationMeta(c.id, {
+                                ...convDraft,
+                                participants: convDraft.participants
+                                  .split(',')
+                                  .map((p) => p.trim())
+                                  .filter(Boolean),
+                              });
+                              setEditingConvId(null);
+                              await refresh();
+                              flash('Conversation details updated.');
+                            } catch (err) {
+                              setErrorMsg(
+                                err instanceof Error ? err.message : 'Could not update conversation.',
+                              );
+                            } finally {
+                              setSavingConv(false);
+                            }
+                          }}
+                          className="border border-[#D8D1C6] bg-[#F5F1E9] p-4 space-y-3"
+                        >
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <input
+                              required
+                              placeholder="Conversation title *"
+                              value={convDraft.title}
+                              onChange={(e) => setConvDraft({ ...convDraft, title: e.target.value })}
+                              className="sm:col-span-2 bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                            />
+                            <select
+                              value={convDraft.platform}
+                              onChange={(e) =>
+                                setConvDraft({ ...convDraft, platform: e.target.value as ChatPlatform })
+                              }
+                              className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                            >
+                              <option value="messenger">Facebook Messenger</option>
+                              <option value="whatsapp">WhatsApp</option>
+                              <option value="viber">Viber</option>
+                              <option value="instagram">Instagram DM</option>
+                              <option value="sms">SMS</option>
+                              <option value="other">Other</option>
+                            </select>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <select
+                              value={convDraft.groupType}
+                              onChange={(e) =>
+                                setConvDraft({
+                                  ...convDraft,
+                                  groupType: e.target.value as ArchivedConversation['groupType'],
+                                })
+                              }
+                              className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                            >
+                              <option value="personal">Personal</option>
+                              <option value="private">Private</option>
+                              <option value="group">Group</option>
+                              <option value="school">School friends</option>
+                              <option value="college">College friends</option>
+                              <option value="planning">Shared planning</option>
+                            </select>
+                            <input
+                              placeholder="Start date"
+                              value={convDraft.dateStart}
+                              onChange={(e) => setConvDraft({ ...convDraft, dateStart: e.target.value })}
+                              className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                            />
+                            <input
+                              placeholder="End date"
+                              value={convDraft.dateEnd}
+                              onChange={(e) => setConvDraft({ ...convDraft, dateEnd: e.target.value })}
+                              className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                            />
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <input
+                              placeholder="Participants (comma-separated)"
+                              value={convDraft.participants}
+                              onChange={(e) =>
+                                setConvDraft({ ...convDraft, participants: e.target.value })
+                              }
+                              className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                            />
+                            <input
+                              placeholder="Source label"
+                              value={convDraft.sourceLabel}
+                              onChange={(e) =>
+                                setConvDraft({ ...convDraft, sourceLabel: e.target.value })
+                              }
+                              className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                            />
+                          </div>
+                          <textarea
+                            rows={2}
+                            placeholder="Description / context"
+                            value={convDraft.description}
+                            onChange={(e) =>
+                              setConvDraft({ ...convDraft, description: e.target.value })
+                            }
+                            className="w-full bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                          />
+                          <div className="flex flex-wrap items-center gap-4 text-xs">
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={convDraft.isPrivate}
+                                onChange={(e) =>
+                                  setConvDraft({ ...convDraft, isPrivate: e.target.checked })
+                                }
+                              />
+                              Private layer
+                            </label>
+                            <select
+                              value={convDraft.status}
+                              onChange={(e) =>
+                                setConvDraft({
+                                  ...convDraft,
+                                  status: e.target.value as ModerationStatus,
+                                })
+                              }
+                              className="bg-[#FAF7F2] border border-[#D8D1C6] px-2.5 py-1.5 text-xs"
+                            >
+                              <option value="pending">Pending</option>
+                              <option value="approved">Approved</option>
+                              <option value="rejected">Rejected</option>
+                            </select>
+                            <div className="flex items-center gap-2 ml-auto">
+                              <button
+                                type="button"
+                                onClick={() => setEditingConvId(null)}
+                                className="px-3 py-1.5 border border-[#B8B3AA] text-xs cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={savingConv}
+                                className="px-4 py-1.5 bg-[#232323] text-[#F5F1E9] text-xs cursor-pointer disabled:opacity-50"
+                              >
+                                {savingConv ? 'Saving...' : 'Save changes'}
+                              </button>
+                            </div>
+                          </div>
+                        </form>
+                      )}
+
                       {isExpanded && (
-                        <div className="border-t border-[#E4DDD1] pt-3 space-y-2 max-h-80 overflow-y-auto">
+                        <div className="border-t border-[#E4DDD1] pt-3 space-y-2 max-h-96 overflow-y-auto">
                           {loadingPreview ? (
                             <p className="text-xs text-[#6E5B4A]">Loading saved messages...</p>
                           ) : previewMessages.length === 0 ? (
@@ -704,15 +1009,127 @@ export function ArchiveAdminPanel({
                             previewMessages.map((msg) => (
                               <div
                                 key={msg.id}
-                                className="p-3 bg-[#F5F1E9] border border-[#E4DDD1] text-xs space-y-1"
+                                className="p-3 bg-[#F5F1E9] border border-[#E4DDD1] text-xs space-y-2"
                               >
-                                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                  <span className="font-medium text-[#232323]">{msg.senderName}</span>
-                                  <span className="text-[#8B7460] tabular-nums">
-                                    {msg.timestampLabel || 'Timestamp unavailable'}
-                                  </span>
-                                </div>
-                                <p className="text-[#38342E] whitespace-pre-line">{msg.text}</p>
+                                {editingMsgId === msg.id ? (
+                                  <form
+                                    onSubmit={async (e) => {
+                                      e.preventDefault();
+                                      if (savingMsg) return;
+                                      setSavingMsg(true);
+                                      setErrorMsg('');
+                                      try {
+                                        await updateConversationMessage(c.id, msg.id, msgDraft);
+                                        setPreviewMessages((prev) =>
+                                          prev.map((row) =>
+                                            row.id === msg.id
+                                              ? {
+                                                  ...row,
+                                                  senderName: msgDraft.senderName.trim(),
+                                                  text: msgDraft.text,
+                                                  timestampLabel: msgDraft.timestampLabel.trim(),
+                                                  reactionLabel: msgDraft.reactionLabel.trim(),
+                                                }
+                                              : row,
+                                          ),
+                                        );
+                                        setEditingMsgId(null);
+                                        flash('Message updated.');
+                                      } catch (err) {
+                                        setErrorMsg(
+                                          err instanceof Error
+                                            ? err.message
+                                            : 'Could not update message.',
+                                        );
+                                      } finally {
+                                        setSavingMsg(false);
+                                      }
+                                    }}
+                                    className="space-y-2"
+                                  >
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                      <input
+                                        required
+                                        placeholder="Sender *"
+                                        value={msgDraft.senderName}
+                                        onChange={(e) =>
+                                          setMsgDraft({ ...msgDraft, senderName: e.target.value })
+                                        }
+                                        className="bg-[#FAF7F2] border border-[#D8D1C6] px-2.5 py-1.5 text-xs"
+                                      />
+                                      <input
+                                        placeholder="Timestamp label"
+                                        value={msgDraft.timestampLabel}
+                                        onChange={(e) =>
+                                          setMsgDraft({
+                                            ...msgDraft,
+                                            timestampLabel: e.target.value,
+                                          })
+                                        }
+                                        className="bg-[#FAF7F2] border border-[#D8D1C6] px-2.5 py-1.5 text-xs"
+                                      />
+                                      <input
+                                        placeholder="Reaction (optional)"
+                                        value={msgDraft.reactionLabel}
+                                        onChange={(e) =>
+                                          setMsgDraft({ ...msgDraft, reactionLabel: e.target.value })
+                                        }
+                                        className="bg-[#FAF7F2] border border-[#D8D1C6] px-2.5 py-1.5 text-xs"
+                                      />
+                                    </div>
+                                    <textarea
+                                      rows={2}
+                                      value={msgDraft.text}
+                                      onChange={(e) =>
+                                        setMsgDraft({ ...msgDraft, text: e.target.value })
+                                      }
+                                      className="w-full bg-[#FAF7F2] border border-[#D8D1C6] px-2.5 py-1.5 text-xs"
+                                    />
+                                    <div className="flex items-center justify-end gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingMsgId(null)}
+                                        className="px-2.5 py-1 border border-[#B8B3AA] text-xs cursor-pointer"
+                                      >
+                                        Cancel
+                                      </button>
+                                      <button
+                                        type="submit"
+                                        disabled={savingMsg}
+                                        className="px-3 py-1 bg-[#232323] text-[#F5F1E9] text-xs cursor-pointer disabled:opacity-50"
+                                      >
+                                        {savingMsg ? 'Saving...' : 'Save'}
+                                      </button>
+                                    </div>
+                                  </form>
+                                ) : (
+                                  <>
+                                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                      <span className="font-medium text-[#232323]">{msg.senderName}</span>
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-[#8B7460] tabular-nums">
+                                          {msg.timestampLabel || 'Timestamp unavailable'}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setEditingMsgId(msg.id);
+                                            setMsgDraft({
+                                              senderName: msg.senderName || '',
+                                              text: msg.text || '',
+                                              timestampLabel: msg.timestampLabel || '',
+                                              reactionLabel: msg.reactionLabel || '',
+                                            });
+                                          }}
+                                          className="inline-flex items-center gap-1 px-2 py-0.5 border border-[#C9C1B4] text-[11px] text-[#4A4640] hover:border-[#232323] cursor-pointer"
+                                        >
+                                          <Pencil className="w-3 h-3" /> Edit
+                                        </button>
+                                      </div>
+                                    </div>
+                                    <p className="text-[#38342E] whitespace-pre-line">{msg.text}</p>
+                                  </>
+                                )}
                               </div>
                             ))
                           )}
@@ -981,28 +1398,56 @@ export function ArchiveAdminPanel({
       {subTab === 'social' && data && (
         <div className="space-y-8">
           <form
+            ref={socialFormRef}
             onSubmit={async (e) => {
               e.preventDefault();
+              if (savingSocial) return;
+              setSavingSocial(true);
+              setErrorMsg('');
               try {
-                await saveSocialPost(socialDraft);
-                setSocialDraft({
-                  ...socialDraft,
-                  title: '',
-                  originalUrl: '',
-                  publicationDate: '',
-                  caption: '',
-                  mediaUrl: '',
-                  commentsContext: '',
-                });
-                await refresh();
-                flash('Social post saved.');
+                if (editingSocialId) {
+                  await updateSocialPost(editingSocialId, socialDraft);
+                  resetSocialDraft();
+                  await refresh();
+                  flash('Social post updated.');
+                } else {
+                  await saveSocialPost(socialDraft);
+                  setSocialDraft({
+                    ...socialDraft,
+                    title: '',
+                    originalUrl: '',
+                    publicationDate: '',
+                    caption: '',
+                    mediaUrl: '',
+                    commentsContext: '',
+                  });
+                  await refresh();
+                  flash('Social post saved.');
+                }
               } catch (err) {
                 setErrorMsg(err instanceof Error ? err.message : 'Could not save social post.');
+              } finally {
+                setSavingSocial(false);
               }
             }}
             className="border border-[#D8D1C6] bg-[#FAF7F2] p-6 space-y-3 max-w-3xl"
           >
-            <h2 className="font-serif text-2xl">Add archived social media post</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-serif text-2xl">
+                {editingSocialId
+                  ? 'Edit archived social media post'
+                  : 'Add archived social media post'}
+              </h2>
+              {editingSocialId && (
+                <button
+                  type="button"
+                  onClick={resetSocialDraft}
+                  className="px-3 py-1 border border-[#B8B3AA] text-xs text-[#5E584F] hover:border-[#232323] cursor-pointer"
+                >
+                  Cancel editing
+                </button>
+              )}
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <select
                 value={socialDraft.platform}
@@ -1025,13 +1470,27 @@ export function ArchiveAdminPanel({
                 }
                 className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs tabular-nums"
               />
-              <input
-                placeholder="Source label"
-                value={socialDraft.sourceLabel}
-                onChange={(e) => setSocialDraft({ ...socialDraft, sourceLabel: e.target.value })}
+              <select
+                value={socialDraft.datePrecision}
+                onChange={(e) =>
+                  setSocialDraft({
+                    ...socialDraft,
+                    datePrecision: e.target.value as DatePrecision,
+                  })
+                }
                 className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
-              />
+              >
+                <option value="exact">Exact date</option>
+                <option value="approximate">Approximate</option>
+                <option value="unknown">Unknown</option>
+              </select>
             </div>
+            <input
+              placeholder="Source label"
+              value={socialDraft.sourceLabel}
+              onChange={(e) => setSocialDraft({ ...socialDraft, sourceLabel: e.target.value })}
+              className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
+            />
             <input
               required
               placeholder="Title *"
@@ -1075,8 +1534,26 @@ export function ArchiveAdminPanel({
               />
               Private layer
             </label>
-            <div>
-              <SubmitButton label="Save social post" />
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <SubmitButton
+                label={
+                  savingSocial
+                    ? 'Saving...'
+                    : editingSocialId
+                      ? 'Save changes'
+                      : 'Save social post'
+                }
+                disabled={savingSocial}
+              />
+              {editingSocialId && (
+                <button
+                  type="button"
+                  onClick={resetSocialDraft}
+                  className="px-4 py-2.5 border border-[#B8B3AA] text-xs text-[#4A4640] hover:border-[#232323] cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
             </div>
           </form>
 
@@ -1088,13 +1565,34 @@ export function ArchiveAdminPanel({
               meta: `${p.platform} · ${p.publicationDate || 'Date unknown'}`,
               status: p.status,
               isPrivate: p.isPrivate,
+              thumbUrl: p.mediaUrl || undefined,
             }))}
+            onEdit={(id) => {
+              const target = data.socialPosts.find((item) => item.id === id);
+              if (!target) return;
+              setEditingSocialId(target.id);
+              setSocialDraft({
+                platform: target.platform,
+                title: target.title || '',
+                originalUrl: target.originalUrl || '',
+                publicationDate: target.publicationDate || '',
+                datePrecision: target.datePrecision || 'exact',
+                caption: target.caption || '',
+                mediaUrl: target.mediaUrl || '',
+                commentsContext: target.commentsContext || '',
+                sourceLabel: target.sourceLabel || '',
+                isPrivate: Boolean(target.isPrivate),
+                status: target.status,
+              });
+              socialFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
             onToggle={async (id, updates) => {
               await updateArchiveVisibility('socialPosts', id, updates);
               await refresh();
             }}
             onDelete={async (id) => {
               await deleteArchiveItem('socialPosts', id);
+              if (editingSocialId === id) resetSocialDraft();
               await refresh();
             }}
           />
@@ -1105,28 +1603,57 @@ export function ArchiveAdminPanel({
       {subTab === 'links' && data && (
         <div className="space-y-8">
           <form
+            ref={linkFormRef}
             onSubmit={async (e) => {
               e.preventDefault();
+              if (savingLink) return;
+              setSavingLink(true);
+              setErrorMsg('');
               try {
-                await saveSharedLink(linkDraft);
-                setLinkDraft({
-                  ...linkDraft,
-                  url: '',
-                  title: '',
-                  sharedDate: '',
-                  sharedBy: '',
-                  conversationRef: '',
-                  description: '',
-                });
-                await refresh();
-                flash('Shared link saved.');
+                if (editingLinkId) {
+                  await updateSharedLink(editingLinkId, linkDraft);
+                  resetLinkDraft();
+                  await refresh();
+                  flash('Shared link updated.');
+                } else {
+                  await saveSharedLink(linkDraft);
+                  setLinkDraft({
+                    ...linkDraft,
+                    url: '',
+                    title: '',
+                    previewUrl: '',
+                    sharedDate: '',
+                    sharedBy: '',
+                    conversationRef: '',
+                    description: '',
+                  });
+                  await refresh();
+                  flash('Shared link saved.');
+                }
               } catch (err) {
                 setErrorMsg(err instanceof Error ? err.message : 'Could not save shared link.');
+              } finally {
+                setSavingLink(false);
               }
             }}
             className="border border-[#D8D1C6] bg-[#FAF7F2] p-6 space-y-3 max-w-3xl"
           >
-            <h2 className="font-serif text-2xl">Add shared link / digital footprint</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-serif text-2xl">
+                {editingLinkId
+                  ? 'Edit shared link / digital footprint'
+                  : 'Add shared link / digital footprint'}
+              </h2>
+              {editingLinkId && (
+                <button
+                  type="button"
+                  onClick={resetLinkDraft}
+                  className="px-3 py-1 border border-[#B8B3AA] text-xs text-[#5E584F] hover:border-[#232323] cursor-pointer"
+                >
+                  Cancel editing
+                </button>
+              )}
+            </div>
             <input
               required
               placeholder="Original https:// URL *"
@@ -1178,6 +1705,12 @@ export function ArchiveAdminPanel({
                 className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
               />
             </div>
+            <input
+              placeholder="Preview image URL (optional, https://)"
+              value={linkDraft.previewUrl}
+              onChange={(e) => setLinkDraft({ ...linkDraft, previewUrl: e.target.value })}
+              className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
+            />
             <textarea
               rows={2}
               placeholder="Why this link was saved"
@@ -1193,8 +1726,20 @@ export function ArchiveAdminPanel({
               />
               Private layer
             </label>
-            <div>
-              <SubmitButton label="Save link" />
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <SubmitButton
+                label={savingLink ? 'Saving...' : editingLinkId ? 'Save changes' : 'Save link'}
+                disabled={savingLink}
+              />
+              {editingLinkId && (
+                <button
+                  type="button"
+                  onClick={resetLinkDraft}
+                  className="px-4 py-2.5 border border-[#B8B3AA] text-xs text-[#4A4640] hover:border-[#232323] cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
             </div>
           </form>
 
@@ -1206,13 +1751,35 @@ export function ArchiveAdminPanel({
               meta: `${l.platform} · ${l.availability} · ${l.sharedDate || 'undated'}`,
               status: l.status,
               isPrivate: l.isPrivate,
+              thumbUrl: l.previewUrl || undefined,
             }))}
+            onEdit={(id) => {
+              const target = data.sharedLinks.find((item) => item.id === id);
+              if (!target) return;
+              setEditingLinkId(target.id);
+              setLinkDraft({
+                url: target.url || '',
+                platform: target.platform || 'Web',
+                title: target.title || '',
+                previewUrl: target.previewUrl || '',
+                sharedDate: target.sharedDate || '',
+                datePrecision: target.datePrecision || 'exact',
+                sharedBy: target.sharedBy || '',
+                conversationRef: target.conversationRef || '',
+                description: target.description || '',
+                availability: target.availability || 'live',
+                isPrivate: Boolean(target.isPrivate),
+                status: target.status,
+              });
+              linkFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
             onToggle={async (id, updates) => {
               await updateArchiveVisibility('sharedLinks', id, updates);
               await refresh();
             }}
             onDelete={async (id) => {
               await deleteArchiveItem('sharedLinks', id);
+              if (editingLinkId === id) resetLinkDraft();
               await refresh();
             }}
           />
@@ -1568,35 +2135,62 @@ export function ArchiveAdminPanel({
       {subTab === 'places' && data && (
         <div className="space-y-8">
           <form
+            ref={placeFormRef}
             onSubmit={async (e) => {
               e.preventDefault();
+              if (savingPlace) return;
+              setSavingPlace(true);
+              setErrorMsg('');
               try {
-                await savePlaceMemory({
+                const payload = {
                   ...placeDraft,
                   relatedPeople: placeDraft.relatedPeople
                     .split(',')
                     .map((s) => s.trim())
                     .filter(Boolean),
-                });
-                setPlaceDraft({
-                  ...placeDraft,
-                  name: '',
-                  visitDate: '',
-                  description: '',
-                  memoryNotes: '',
-                  photoUrl: '',
-                  mapsUrl: '',
-                  relatedPeople: '',
-                });
-                await refresh();
-                flash('Place saved.');
+                };
+                if (editingPlaceId) {
+                  await updatePlaceMemory(editingPlaceId, payload);
+                  resetPlaceDraft();
+                  await refresh();
+                  flash('Place updated.');
+                } else {
+                  await savePlaceMemory(payload);
+                  setPlaceDraft({
+                    ...placeDraft,
+                    name: '',
+                    visitDate: '',
+                    description: '',
+                    memoryNotes: '',
+                    photoUrl: '',
+                    mapsUrl: '',
+                    relatedPeople: '',
+                  });
+                  await refresh();
+                  flash('Place saved.');
+                }
               } catch (err) {
                 setErrorMsg(err instanceof Error ? err.message : 'Could not save place.');
+              } finally {
+                setSavingPlace(false);
               }
             }}
             className="border border-[#D8D1C6] bg-[#FAF7F2] p-6 space-y-3 max-w-3xl"
           >
-            <h2 className="font-serif text-2xl">Add meaningful place</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-serif text-2xl">
+                {editingPlaceId ? 'Edit meaningful place' : 'Add meaningful place'}
+              </h2>
+              {editingPlaceId && (
+                <button
+                  type="button"
+                  onClick={resetPlaceDraft}
+                  className="px-3 py-1 border border-[#B8B3AA] text-xs text-[#5E584F] hover:border-[#232323] cursor-pointer"
+                >
+                  Cancel editing
+                </button>
+              )}
+            </div>
             <p className="text-[11px] text-[#6E5B4A]">
               Privacy rule: use public landmarks, cities, or parks — never private residential addresses.
             </p>
@@ -1625,13 +2219,27 @@ export function ArchiveAdminPanel({
                 className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs tabular-nums"
               />
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <input
                 placeholder="Visit date"
                 value={placeDraft.visitDate}
                 onChange={(e) => setPlaceDraft({ ...placeDraft, visitDate: e.target.value })}
                 className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
               />
+              <select
+                value={placeDraft.datePrecision}
+                onChange={(e) =>
+                  setPlaceDraft({
+                    ...placeDraft,
+                    datePrecision: e.target.value as DatePrecision,
+                  })
+                }
+                className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
+              >
+                <option value="exact">Exact date</option>
+                <option value="approximate">Approximate</option>
+                <option value="unknown">Unknown</option>
+              </select>
               <input
                 placeholder="Related people (comma-separated)"
                 value={placeDraft.relatedPeople}
@@ -1654,13 +2262,42 @@ export function ArchiveAdminPanel({
             />
             <textarea
               rows={2}
-              placeholder="Description & memory notes"
+              placeholder="Description"
               value={placeDraft.description}
               onChange={(e) => setPlaceDraft({ ...placeDraft, description: e.target.value })}
               className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
             />
-            <div>
-              <SubmitButton label="Save place" />
+            <textarea
+              rows={2}
+              placeholder="Memory notes (optional)"
+              value={placeDraft.memoryNotes}
+              onChange={(e) => setPlaceDraft({ ...placeDraft, memoryNotes: e.target.value })}
+              className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
+            />
+            <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={placeDraft.isPrivate}
+                onChange={(e) => setPlaceDraft({ ...placeDraft, isPrivate: e.target.checked })}
+              />
+              Private layer
+            </label>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <SubmitButton
+                label={
+                  savingPlace ? 'Saving...' : editingPlaceId ? 'Save changes' : 'Save place'
+                }
+                disabled={savingPlace}
+              />
+              {editingPlaceId && (
+                <button
+                  type="button"
+                  onClick={resetPlaceDraft}
+                  className="px-4 py-2.5 border border-[#B8B3AA] text-xs text-[#4A4640] hover:border-[#232323] cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
             </div>
           </form>
 
@@ -1672,13 +2309,35 @@ export function ArchiveAdminPanel({
               meta: `${p.lat.toFixed(2)}, ${p.lng.toFixed(2)} · ${p.visitDate || 'Date unknown'}`,
               status: p.status,
               isPrivate: p.isPrivate,
+              thumbUrl: p.photoUrl || undefined,
             }))}
+            onEdit={(id) => {
+              const target = data.places.find((item) => item.id === id);
+              if (!target) return;
+              setEditingPlaceId(target.id);
+              setPlaceDraft({
+                name: target.name || '',
+                lat: target.lat ?? 0,
+                lng: target.lng ?? 0,
+                visitDate: target.visitDate || '',
+                datePrecision: target.datePrecision || 'approximate',
+                description: target.description || '',
+                memoryNotes: target.memoryNotes || '',
+                photoUrl: target.photoUrl || '',
+                mapsUrl: target.mapsUrl || '',
+                relatedPeople: (target.relatedPeople || []).join(', '),
+                isPrivate: Boolean(target.isPrivate),
+                status: target.status,
+              });
+              placeFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
             onToggle={async (id, updates) => {
               await updateArchiveVisibility('places', id, updates);
               await refresh();
             }}
             onDelete={async (id) => {
               await deleteArchiveItem('places', id);
+              if (editingPlaceId === id) resetPlaceDraft();
               await refresh();
             }}
           />
@@ -1689,28 +2348,56 @@ export function ArchiveAdminPanel({
       {subTab === 'documents' && data && (
         <div className="space-y-8">
           <form
+            ref={docFormRef}
             onSubmit={async (e) => {
               e.preventDefault();
+              if (savingDoc) return;
+              setSavingDoc(true);
+              setErrorMsg('');
               try {
-                await savePersonalDocument(docDraft);
-                setDocDraft({
-                  ...docDraft,
-                  title: '',
-                  description: '',
-                  originalDate: '',
-                  mediaUrl: '',
-                  relatedNote: '',
-                });
-                await refresh();
-                flash('Document saved.');
+                if (editingDocId) {
+                  await updatePersonalDocument(editingDocId, docDraft);
+                  resetDocDraft();
+                  await refresh();
+                  flash('Document updated.');
+                } else {
+                  await savePersonalDocument(docDraft);
+                  setDocDraft({
+                    ...docDraft,
+                    title: '',
+                    description: '',
+                    originalDate: '',
+                    mediaUrl: '',
+                    relatedNote: '',
+                  });
+                  await refresh();
+                  flash('Document saved.');
+                }
               } catch (err) {
                 setErrorMsg(err instanceof Error ? err.message : 'Could not save document.');
+              } finally {
+                setSavingDoc(false);
               }
             }}
             className="border border-[#D8D1C6] bg-[#FAF7F2] p-6 space-y-3 max-w-3xl"
           >
-            <h2 className="font-serif text-2xl">Add personal document or keepsake</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-serif text-2xl">
+                {editingDocId
+                  ? 'Edit personal document or keepsake'
+                  : 'Add personal document or keepsake'}
+              </h2>
+              {editingDocId && (
+                <button
+                  type="button"
+                  onClick={resetDocDraft}
+                  className="px-3 py-1 border border-[#B8B3AA] text-xs text-[#5E584F] hover:border-[#232323] cursor-pointer"
+                >
+                  Cancel editing
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <select
                 value={docDraft.collectionType}
                 onChange={(e) =>
@@ -1733,6 +2420,20 @@ export function ArchiveAdminPanel({
                 onChange={(e) => setDocDraft({ ...docDraft, originalDate: e.target.value })}
                 className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
               />
+              <select
+                value={docDraft.datePrecision}
+                onChange={(e) =>
+                  setDocDraft({
+                    ...docDraft,
+                    datePrecision: e.target.value as DatePrecision,
+                  })
+                }
+                className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
+              >
+                <option value="exact">Exact date</option>
+                <option value="approximate">Approximate</option>
+                <option value="unknown">Unknown</option>
+              </select>
             </div>
             <input
               required
@@ -1755,6 +2456,12 @@ export function ArchiveAdminPanel({
               onChange={(e) => setDocDraft({ ...docDraft, description: e.target.value })}
               className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
             />
+            <input
+              placeholder="Related note (optional)"
+              value={docDraft.relatedNote}
+              onChange={(e) => setDocDraft({ ...docDraft, relatedNote: e.target.value })}
+              className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
+            />
             <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
               <input
                 type="checkbox"
@@ -1763,8 +2470,22 @@ export function ArchiveAdminPanel({
               />
               Private layer
             </label>
-            <div>
-              <SubmitButton label="Save document" />
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <SubmitButton
+                label={
+                  savingDoc ? 'Saving...' : editingDocId ? 'Save changes' : 'Save document'
+                }
+                disabled={savingDoc}
+              />
+              {editingDocId && (
+                <button
+                  type="button"
+                  onClick={resetDocDraft}
+                  className="px-4 py-2.5 border border-[#B8B3AA] text-xs text-[#4A4640] hover:border-[#232323] cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
             </div>
           </form>
 
@@ -1776,13 +2497,32 @@ export function ArchiveAdminPanel({
               meta: `${d.collectionType} · ${d.originalDate || 'Date unknown'}`,
               status: d.status,
               isPrivate: d.isPrivate,
+              thumbUrl: d.mediaUrl || undefined,
             }))}
+            onEdit={(id) => {
+              const target = data.documents.find((item) => item.id === id);
+              if (!target) return;
+              setEditingDocId(target.id);
+              setDocDraft({
+                collectionType: target.collectionType,
+                title: target.title || '',
+                description: target.description || '',
+                originalDate: target.originalDate || '',
+                datePrecision: target.datePrecision || 'unknown',
+                mediaUrl: target.mediaUrl || '',
+                relatedNote: target.relatedNote || '',
+                isPrivate: Boolean(target.isPrivate),
+                status: target.status,
+              });
+              docFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
             onToggle={async (id, updates) => {
               await updateArchiveVisibility('documents', id, updates);
               await refresh();
             }}
             onDelete={async (id) => {
               await deleteArchiveItem('documents', id);
+              if (editingDocId === id) resetDocDraft();
               await refresh();
             }}
           />
@@ -1793,28 +2533,54 @@ export function ArchiveAdminPanel({
       {subTab === 'people' && data && (
         <div className="space-y-8">
           <form
+            ref={personFormRef}
             onSubmit={async (e) => {
               e.preventDefault();
+              if (savingPerson) return;
+              setSavingPerson(true);
+              setErrorMsg('');
               try {
-                await savePersonProfile(personDraft);
-                setPersonDraft({
-                  ...personDraft,
-                  displayName: '',
-                  relationship: '',
-                  description: '',
-                  photoUrl: '',
-                  sharedMemoriesNote: '',
-                  consentRecorded: false,
-                });
-                await refresh();
-                flash('Profile saved.');
+                if (editingPersonId) {
+                  await updatePersonProfile(editingPersonId, personDraft);
+                  resetPersonDraft();
+                  await refresh();
+                  flash('Profile updated.');
+                } else {
+                  await savePersonProfile(personDraft);
+                  setPersonDraft({
+                    ...personDraft,
+                    displayName: '',
+                    relationship: '',
+                    description: '',
+                    photoUrl: '',
+                    sharedMemoriesNote: '',
+                    consentRecorded: false,
+                  });
+                  await refresh();
+                  flash('Profile saved.');
+                }
               } catch (err) {
                 setErrorMsg(err instanceof Error ? err.message : 'Could not save profile.');
+              } finally {
+                setSavingPerson(false);
               }
             }}
             className="border border-[#D8D1C6] bg-[#FAF7F2] p-6 space-y-3 max-w-3xl"
           >
-            <h2 className="font-serif text-2xl">Add person profile</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-serif text-2xl">
+                {editingPersonId ? 'Edit person profile' : 'Add person profile'}
+              </h2>
+              {editingPersonId && (
+                <button
+                  type="button"
+                  onClick={resetPersonDraft}
+                  className="px-3 py-1 border border-[#B8B3AA] text-xs text-[#5E584F] hover:border-[#232323] cursor-pointer"
+                >
+                  Cancel editing
+                </button>
+              )}
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <input
                 required
@@ -1860,6 +2626,15 @@ export function ArchiveAdminPanel({
               onChange={(e) => setPersonDraft({ ...personDraft, description: e.target.value })}
               className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
             />
+            <textarea
+              rows={2}
+              placeholder="Shared memories note (optional)"
+              value={personDraft.sharedMemoriesNote}
+              onChange={(e) =>
+                setPersonDraft({ ...personDraft, sharedMemoriesNote: e.target.value })
+              }
+              className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
+            />
             <div className="flex flex-wrap gap-5 text-xs">
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input
@@ -1880,8 +2655,22 @@ export function ArchiveAdminPanel({
                 Private layer
               </label>
             </div>
-            <div>
-              <SubmitButton label="Save profile" />
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <SubmitButton
+                label={
+                  savingPerson ? 'Saving...' : editingPersonId ? 'Save changes' : 'Save profile'
+                }
+                disabled={savingPerson}
+              />
+              {editingPersonId && (
+                <button
+                  type="button"
+                  onClick={resetPersonDraft}
+                  className="px-4 py-2.5 border border-[#B8B3AA] text-xs text-[#4A4640] hover:border-[#232323] cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
             </div>
           </form>
 
@@ -1893,13 +2682,32 @@ export function ArchiveAdminPanel({
               meta: `${p.category} · ${p.relationship} · ${p.consentRecorded ? 'Consent recorded' : 'No consent flag'}`,
               status: p.status,
               isPrivate: p.isPrivate,
+              thumbUrl: p.photoUrl || undefined,
             }))}
+            onEdit={(id) => {
+              const target = data.people.find((item) => item.id === id);
+              if (!target) return;
+              setEditingPersonId(target.id);
+              setPersonDraft({
+                displayName: target.displayName || '',
+                relationship: target.relationship || '',
+                category: target.category,
+                description: target.description || '',
+                photoUrl: target.photoUrl || '',
+                sharedMemoriesNote: target.sharedMemoriesNote || '',
+                consentRecorded: Boolean(target.consentRecorded),
+                isPrivate: Boolean(target.isPrivate),
+                status: target.status,
+              });
+              personFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
             onToggle={async (id, updates) => {
               await updateArchiveVisibility('people', id, updates);
               await refresh();
             }}
             onDelete={async (id) => {
               await deleteArchiveItem('people', id);
+              if (editingPersonId === id) resetPersonDraft();
               await refresh();
             }}
           />

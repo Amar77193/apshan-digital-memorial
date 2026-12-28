@@ -21,6 +21,7 @@ export type SectionId =
   | 'reflection'
   | 'remembered'
   | 'about'
+  | 'contribute'
   | 'admin';
 
 export type ModerationStatus = 'pending' | 'approved' | 'rejected';
@@ -45,6 +46,54 @@ export type QuiltIllustrationKey = 'none' | 'leaf' | 'horizon' | 'wave' | 'branc
 export type LegacyGardenSpecies = 'olive' | 'cypress' | 'oak' | 'fern' | 'wildflower' | 'sage';
 export type FlowerSpecies = 'rose' | 'marigold' | 'chrysanthemum' | 'cosmos' | 'zinnia' | 'pansy';
 export type GardenSpecies = LegacyGardenSpecies | FlowerSpecies;
+
+export type BuiltinCandleType = 'ivory_white' | 'warm_cream' | 'natural_beeswax';
+export type CandleType = BuiltinCandleType | string;
+
+export interface CandleVarietyConfig {
+  id: string;
+  label: string;
+  description: string;
+  waxHex: string;
+  waxSubsurfaceHex: string;
+  heightCm: number;
+  diameterCm: number;
+  holderStyle: 'stone' | 'ceramic' | 'bronze';
+  enabled: boolean;
+}
+
+export interface MemorialCandle {
+  id: string;
+  candleType: CandleType;
+  colorHex: string;
+  holderId: string;
+  areaId: string;
+  worldX: number;
+  worldY: number;
+  worldZ: number;
+  rotation: number;
+  dedicationTitle: string;
+  memoryMessage: string;
+  contributorName: string;
+  isAnonymous: boolean;
+  isPrivate: boolean;
+  status: ModerationStatus;
+  consentGiven: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  litAt?: unknown;
+  approvedAt?: unknown;
+  approvedBy?: string;
+  /** Local-only flag used strictly in the submitter's browser before admin approval */
+  isLocalPending?: boolean;
+}
+
+export interface CandleHolderLock {
+  holderId: string;
+  candleRefId: string;
+  areaId: string;
+  createdAt?: unknown;
+}
 
 export type TableCategory =
   | 'funny'
@@ -460,9 +509,17 @@ export interface MemorialArchiveData {
   documents: PersonalDocument[];
   people: PersonProfile[];
   memoryLinks?: MemoryLink[];
+  memorialCandles?: MemorialCandle[];
+  candleHolderLocks?: CandleHolderLock[];
+  candleVarieties?: CandleVarietyConfig[];
+  curatorDriveEmail?: string;
+  contributionConfig?: ContributionConfig;
+  audioAssets?: AudioAsset[];
+  pageMusicSettings?: PageMusicSettings[];
+  youtubeMusicTracks?: YoutubeMusicTrack[];
 }
 
-export type ContributionTarget = 'memory' | 'voice' | 'quilt' | 'garden' | 'table';
+export type ContributionTarget = 'drive' | 'memory' | 'voice' | 'quilt' | 'garden' | 'table';
 
 export type CompanionCategoryKey =
   | 'profile'
@@ -779,4 +836,206 @@ export interface VisitorLogEntry {
   createdAt?: unknown;
 }
 
+// -----------------------------------------------------------------------------
+// Visitor Contributions (Google Drive Link Submissions Only)
+// -----------------------------------------------------------------------------
+export type ContributionContentType =
+  | 'photograph'
+  | 'video'
+  | 'audio_recording'
+  | 'voice_message'
+  | 'conversation'
+  | 'document'
+  | 'personal_record'
+  | 'other';
 
+export type ContributionRelationship =
+  | 'friend'
+  | 'family'
+  | 'acquaintance'
+  | 'other'
+  | 'prefer_not_to_say';
+
+export type ContributionDisplayPreference = 'show_name' | 'anonymous';
+
+export type ContributionStatus =
+  | 'pending_review'
+  | 'awaiting_access'
+  | 'needs_info'
+  | 'approved'
+  | 'published'
+  | 'unpublished'
+  | 'rejected';
+
+export type ContributionSourceType = 'drive_link' | 'google_form';
+
+export type ContributionPublicationMethod = 'website_storage' | 'google_drive' | 'link_only' | '';
+
+export type ContributionConnectionStatus =
+  | 'not_configured'
+  | 'configuration_required'
+  | 'connected'
+  | 'connection_error';
+
+export interface ContributionConsentFlags {
+  permission: boolean;
+  review: boolean;
+  publicDisplay: boolean;
+  driveOnly: boolean;
+  privacyPolicy: boolean;
+}
+
+export interface ContentSubmission {
+  id: string;
+  submissionId: string;
+  sourceType?: ContributionSourceType;
+  googleFormResponseId?: string;
+  title: string;
+  driveUrl: string;
+  driveFileId: string;
+  driveFileIds?: string[];
+  driveFileNames?: string[];
+  driveFileUrls?: string[];
+  contentType: ContributionContentType;
+  description: string;
+  approximateDate: string;
+  contributorName: string;
+  relationship: ContributionRelationship;
+  contactEmail: string;
+  displayPreference: ContributionDisplayPreference;
+  consent: ContributionConsentFlags;
+  status: ContributionStatus;
+  publicationMethod?: ContributionPublicationMethod;
+  submittedAt?: unknown;
+  updatedAt?: unknown;
+  reviewedAt?: unknown;
+  reviewedBy?: string;
+  adminNotes?: string;
+  publishedArchiveCollection?: string;
+  publishedArchiveId?: string;
+}
+
+export interface ContributionConfig {
+  curatorDriveEmail: string;
+  googleFormUrl?: string;
+  googleFormEmbedUrl?: string;
+  uploadInstructions?: string;
+  acceptedCategories?: ContributionContentType[];
+  maxFiles?: number;
+  maxFileSizeMb?: number;
+  contactInfo?: string;
+  isFormEnabled?: boolean;
+  updatedBy?: string;
+  updatedAt?: unknown;
+}
+
+export interface ContributionAdminSettings {
+  spreadsheetUrl: string;
+  spreadsheetId: string;
+  sheetTabName: string;
+  driveFolderUrl: string;
+  driveFolderId: string;
+  connectionStatus: ContributionConnectionStatus;
+  lastSyncAt?: unknown;
+  lastSyncSummary: string;
+  lastErrorMessage: string;
+  updatedBy?: string;
+  updatedAt?: unknown;
+}
+
+// -----------------------------------------------------------------------------
+// Music & Sound Management System
+// -----------------------------------------------------------------------------
+export type MusicPageKey =
+  | 'home'
+  | 'timeline'
+  | 'wall'
+  | 'companion'
+  | 'constellation'
+  | 'garden'
+  | 'candles'
+  | 'voices'
+  | 'memories'
+  | 'media'
+  | 'conversations'
+  | 'museum'
+  | 'quilt'
+  | 'table'
+  | 'legacy'
+  | 'reflection'
+  | 'remembered'
+  | 'about'
+  | 'contribute'
+  | 'favorites'
+  | 'places'
+  | 'documents'
+  | 'people'
+  | 'social'
+  | 'links'
+  | 'search';
+
+export type PagePlaybackMode = 'none' | 'uploaded' | 'youtube' | 'both';
+
+export type AudioAssetStatus = 'enabled' | 'disabled';
+
+export interface AudioAsset {
+  id: string;
+  audioAssetId: string;
+  title: string;
+  storageUrl: string;
+  storagePath: string;
+  fileName: string;
+  fileSize: number;
+  duration: number;
+  mimeType: string;
+  uploadedAt?: unknown;
+  uploadedBy: string;
+  status: AudioAssetStatus;
+  rightsInformation: string;
+  defaultStartTime: number;
+  defaultEndTime: number;
+  updatedAt?: unknown;
+}
+
+export interface PageTrackOption {
+  assetId: string;
+  label: string;
+  startTime: number;
+  endTime: number;
+  loopEnabled: boolean;
+}
+
+export interface PageMusicSettings {
+  pageKey: MusicPageKey;
+  enabled: boolean;
+  isPublic: boolean;
+  playbackMode: PagePlaybackMode;
+  defaultTrackId: string;
+  availableTracksJson: string;
+  visitorSelectionEnabled: boolean;
+  volume: number;
+  loopEnabled: boolean;
+  startTime: number;
+  endTime: number;
+  fadeInDuration: number;
+  fadeOutDuration: number;
+  youtubeTrackId: string;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
+export interface YoutubeMusicTrack {
+  id: string;
+  trackId: string;
+  title: string;
+  youtubeVideoId: string;
+  youtubeUrl: string;
+  thumbnailUrl: string;
+  channelName: string;
+  startTime: number;
+  endTime: number;
+  pageAssignmentsJson: string;
+  enabled: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}

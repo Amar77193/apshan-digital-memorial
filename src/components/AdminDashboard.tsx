@@ -1,31 +1,43 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { signInWithPopup, signOut, type User } from 'firebase/auth';
 import { Check, Copy, Eye, EyeOff, Lock, LogOut, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { ArchiveAdminPanel } from './ArchiveAdminPanel';
 import { ArchiveImage } from './ArchiveImage';
 import { CompanionAdminTab } from './CompanionAdminTab';
+import { ContributionReviewTab } from './admin/ContributionReviewTab';
+import { ContributionSettingsTab } from './admin/ContributionSettingsTab';
+import { MusicManagerTab } from './admin/MusicManagerTab';
+import { CandlesAdminPanel } from './garden/CandlesAdminPanel';
 import { MediaInput } from './MediaInput';
 import { PersonalMemoriesImportPanel } from './PersonalMemoriesImportPanel';
 import { VisitorLogsTab } from './VisitorLogsTab';
-import { getReviewTierLabel, parseMemoryEntry } from '../lib/personalMemoryMeta';
+import { encodeMemoryBodyWithMeta, getReviewTierLabel, parseMemoryEntry } from '../lib/personalMemoryMeta';
 import { queryGpsPermissionState, recordVisitorLog, requestBrowserGps } from '../lib/visitorLogService';
 import {
   addCuratorAudio,
   checkIsUserAdmin,
+  deleteMemorialCandle,
   formatContributor,
   formatTimestamp,
   initializeDefaultStructure,
   loadAdminWorkspace,
+  moderateMemorialCandle,
   moderateRecord,
   removeDocument,
   saveAdminRecord,
+  saveCandleVarietiesConfig,
   saveGardenEvent,
   saveLegacyInitiative,
   saveMuseumItem,
   saveMuseumRoom,
   saveReflectionPassage,
   saveSiteConfig,
+  updateAudioRecordingDetails,
   updateGardenPlantDetails,
+  updateMemorialCandleDetails,
+  updateMemoryDetails,
+  updateQuiltTileDetails,
+  updateTableEntryDetails,
   type AdminWorkspaceData,
 } from '../lib/memorialService';
 import { GARDEN_BEDS, resolvePlantWorldPos, worldToLegacyPercent } from '../lib/gardenCatalog';
@@ -34,10 +46,16 @@ import { AUDIO_CATEGORY_LABELS } from '../lib/defaults';
 import type {
   AudioCategory,
   GardenPlant,
+  MemoryFormat,
+  MemoryPromptKey,
   ModerationStatus,
   MuseumItemKind,
+  QuiltIllustrationKey,
+  QuiltTextureTheme,
+  QuiltTileType,
   SectionId,
   SiteConfig,
+  TableCategory,
 } from '../types/memorial';
 
 interface AdminDashboardProps {
@@ -49,9 +67,12 @@ interface AdminDashboardProps {
 type AdminTab =
   | 'profile'
   | 'archive'
+  | 'contributions'
+  | 'contribution_settings'
   | 'moderation'
   | 'museum'
   | 'audio'
+  | 'music'
   | 'quilt'
   | 'garden'
   | 'legacy'
@@ -63,9 +84,12 @@ type AdminTab =
 const TABS: { id: AdminTab; label: string }[] = [
   { id: 'profile', label: 'Profile & Writing' },
   { id: 'archive', label: 'Archive & Importers' },
+  { id: 'contributions', label: 'Contribution Review' },
+  { id: 'contribution_settings', label: 'Contribution Settings' },
   { id: 'moderation', label: 'Memory Moderation' },
   { id: 'museum', label: 'Museum & Photos' },
   { id: 'audio', label: 'Voice Archive' },
+  { id: 'music', label: 'Music & Sound' },
   { id: 'quilt', label: 'Quilt Manager' },
   { id: 'garden', label: 'Garden Manager' },
   { id: 'legacy', label: 'Legacy & Volunteers' },
@@ -89,8 +113,10 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
 
   // Room & Museum Item creation/editing drafts
   const museumFormRef = useRef<HTMLFormElement | null>(null);
+  const roomFormRef = useRef<HTMLFormElement | null>(null);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
-  const [newRoom, setNewRoom] = useState({ roomKey: '', title: '', subtitle: '', description: '', orderIndex: 6 });
+  const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
+  const [newRoom, setNewRoom] = useState({ roomKey: '', title: '', subtitle: '', description: '', orderIndex: 6, isPublic: true });
   const [newItem, setNewItem] = useState({
     roomId: 'early-years',
     kind: 'milestone' as MuseumItemKind,
@@ -103,6 +129,18 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
     objectIcon: 'sparkles',
     orderIndex: 1,
   });
+
+  const resetRoomDraft = () => {
+    setEditingRoomId(null);
+    setNewRoom({
+      roomKey: '',
+      title: '',
+      subtitle: '',
+      description: '',
+      orderIndex: (workspace?.rooms.length ?? 5) + 1,
+      isPublic: true,
+    });
+  };
 
   const resetMuseumItemDraft = () => {
     setEditingItemId(null);
@@ -121,6 +159,8 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
   };
 
   // Curator Audio draft
+  const audioFormRef = useRef<HTMLFormElement | null>(null);
+  const [editingAudioId, setEditingAudioId] = useState<string | null>(null);
   const [newAudio, setNewAudio] = useState({
     title: '',
     contributorName: '',
@@ -131,9 +171,75 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
     audioUrl: '',
     relatedPhotoUrl: '',
     transcript: '',
+    status: 'approved' as ModerationStatus,
+    isPrivate: false,
+  });
+  const resetAudioDraft = () => {
+    setEditingAudioId(null);
+    setNewAudio({
+      title: '',
+      contributorName: '',
+      isAnonymous: false,
+      category: 'family',
+      description: '',
+      durationSeconds: 0,
+      audioUrl: '',
+      relatedPhotoUrl: '',
+      transcript: '',
+      status: 'approved',
+      isPrivate: false,
+    });
+  };
+
+  // Inline Memory, Table & Quilt Editing drafts
+  const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
+  const [savingMemory, setSavingMemory] = useState(false);
+  const [memoryDraft, setMemoryDraft] = useState({
+    promptKey: 'general' as MemoryPromptKey,
+    format: 'text' as MemoryFormat,
+    title: '',
+    body: '',
+    contributorName: '',
+    isAnonymous: false,
+    category: '',
+    mediaUrl: '',
+    dateLabel: '',
+    status: 'approved' as ModerationStatus,
+    isPrivate: false,
+  });
+
+  const [editingTableId, setEditingTableId] = useState<string | null>(null);
+  const [savingTable, setSavingTable] = useState(false);
+  const [tableDraft, setTableDraft] = useState({
+    category: 'unforgettable' as TableCategory,
+    title: '',
+    body: '',
+    contributorName: '',
+    isAnonymous: false,
+    status: 'approved' as ModerationStatus,
+    isPrivate: false,
+  });
+
+  const [editingQuiltId, setEditingQuiltId] = useState<string | null>(null);
+  const [savingQuilt, setSavingQuilt] = useState(false);
+  const [quiltDraft, setQuiltDraft] = useState({
+    slotIndex: 0,
+    tileType: 'memory' as QuiltTileType,
+    title: '',
+    memoryText: '',
+    meaningfulWord: '',
+    contributorName: '',
+    isAnonymous: false,
+    mediaUrl: '',
+    textureTheme: 'ivory' as QuiltTextureTheme,
+    illustrationKey: 'none' as QuiltIllustrationKey,
+    status: 'approved' as ModerationStatus,
+    isPrivate: false,
   });
 
   // Garden Event draft
+  const eventFormRef = useRef<HTMLFormElement | null>(null);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [newEvent, setNewEvent] = useState({
     title: '',
     dateLabel: '',
@@ -141,9 +247,24 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
     description: '',
     progressReport: '',
     photoUrl: '',
+    isPublic: true,
   });
+  const resetEventDraft = () => {
+    setEditingEventId(null);
+    setNewEvent({
+      title: '',
+      dateLabel: '',
+      location: '',
+      description: '',
+      progressReport: '',
+      photoUrl: '',
+      isPublic: true,
+    });
+  };
 
   // Legacy Initiative draft
+  const initiativeFormRef = useRef<HTMLFormElement | null>(null);
+  const [editingInitiativeId, setEditingInitiativeId] = useState<string | null>(null);
   const [newInitiative, setNewInitiative] = useState({
     title: '',
     category: 'Community service',
@@ -155,15 +276,45 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
     statusLabel: 'Planning',
     completedActivities: '',
     photoUrl: '',
+    isPublic: true,
   });
+  const resetInitiativeDraft = () => {
+    setEditingInitiativeId(null);
+    setNewInitiative({
+      title: '',
+      category: 'Community service',
+      purpose: '',
+      description: '',
+      location: '',
+      plannedDate: '',
+      progressPercent: 0,
+      statusLabel: 'Planning',
+      completedActivities: '',
+      photoUrl: '',
+      isPublic: true,
+    });
+  };
 
   // Reflection draft
+  const reflectionFormRef = useRef<HTMLFormElement | null>(null);
+  const [editingReflectionId, setEditingReflectionId] = useState<string | null>(null);
   const [newReflection, setNewReflection] = useState({
     orderIndex: 5,
     title: '',
     body: '',
     pauseNote: '',
+    isPublic: true,
   });
+  const resetReflectionDraft = () => {
+    setEditingReflectionId(null);
+    setNewReflection({
+      orderIndex: (workspace?.reflections.length ?? 4) + 1,
+      title: '',
+      body: '',
+      pauseNote: '',
+      isPublic: true,
+    });
+  };
 
   // Admin account draft
   const [newAdmin, setNewAdmin] = useState({
@@ -495,6 +646,29 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
           <ArchiveAdminPanel onArchiveUpdated={refreshWorkspace} onNavigate={onNavigate} />
         )}
 
+        {/* Visitor Google Drive Contribution Review */}
+        {activeTab === 'contributions' && (
+          <ContributionReviewTab
+            onArchiveUpdated={onArchiveUpdated}
+            onFlash={flash}
+            onOpenSettings={() => setActiveTab('contribution_settings')}
+          />
+        )}
+
+        {/* Contribution Settings (Google Form + Private Drive/Sheets Sync) */}
+        {activeTab === 'contribution_settings' && (
+          <ContributionSettingsTab
+            onArchiveUpdated={onArchiveUpdated}
+            onFlash={flash}
+            onOpenReviewQueue={() => setActiveTab('contributions')}
+          />
+        )}
+
+        {/* Music & Sound Management */}
+        {activeTab === 'music' && (
+          <MusicManagerTab onArchiveUpdated={onArchiveUpdated} onFlash={flash} />
+        )}
+
         {/* E. Memory & Table Moderation */}
         {activeTab === 'moderation' && workspace && (
           <div className="space-y-10">
@@ -525,6 +699,185 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
                   isPrivate: m.isPrivate,
                 };
               })}
+              onEdit={(id) => {
+                if (editingMemoryId === id) {
+                  setEditingMemoryId(null);
+                  return;
+                }
+                const target = workspace.memories.find((m) => m.id === id);
+                if (!target) return;
+                const parsed = parseMemoryEntry(target);
+                setEditingMemoryId(target.id);
+                setMemoryDraft({
+                  promptKey: target.promptKey,
+                  format: target.format,
+                  title: target.title || '',
+                  body: parsed.cleanBody || '',
+                  contributorName: target.contributorName || '',
+                  isAnonymous: Boolean(target.isAnonymous),
+                  category: target.category || '',
+                  mediaUrl: target.mediaUrl || '',
+                  dateLabel: target.dateLabel || '',
+                  status: target.status,
+                  isPrivate: Boolean(target.isPrivate),
+                });
+              }}
+              renderEditor={(id) => {
+                if (editingMemoryId !== id) return null;
+                const original = workspace.memories.find((m) => m.id === id);
+                if (!original) return null;
+                const parsedOrig = parseMemoryEntry(original);
+                const hasMeta = Object.keys(parsedOrig.meta).length > 0;
+                return (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (savingMemory) return;
+                      setSavingMemory(true);
+                      setErrorMsg('');
+                      try {
+                        const finalBody = hasMeta
+                          ? encodeMemoryBodyWithMeta(memoryDraft.body, parsedOrig.meta)
+                          : memoryDraft.body;
+                        await updateMemoryDetails(id, {
+                          ...memoryDraft,
+                          body: finalBody,
+                        });
+                        setEditingMemoryId(null);
+                        await refreshWorkspace();
+                        flash('Memory updated.');
+                      } catch (err) {
+                        setErrorMsg(
+                          err instanceof Error ? err.message : 'Could not update memory.',
+                        );
+                      } finally {
+                        setSavingMemory(false);
+                      }
+                    }}
+                    className="border border-[#D8D1C6] bg-[#F5F1E9] p-4 space-y-3"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <input
+                        required
+                        placeholder="Title *"
+                        value={memoryDraft.title}
+                        onChange={(e) => setMemoryDraft({ ...memoryDraft, title: e.target.value })}
+                        className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                      />
+                      <input
+                        placeholder="Category"
+                        value={memoryDraft.category}
+                        onChange={(e) =>
+                          setMemoryDraft({ ...memoryDraft, category: e.target.value })
+                        }
+                        className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                      />
+                      <input
+                        placeholder="Date label"
+                        value={memoryDraft.dateLabel}
+                        onChange={(e) =>
+                          setMemoryDraft({ ...memoryDraft, dateLabel: e.target.value })
+                        }
+                        className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                      />
+                      <select
+                        value={memoryDraft.format}
+                        onChange={(e) =>
+                          setMemoryDraft({
+                            ...memoryDraft,
+                            format: e.target.value as MemoryFormat,
+                          })
+                        }
+                        className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                      >
+                        <option value="text">Text</option>
+                        <option value="photo">Photo</option>
+                        <option value="video">Video</option>
+                        <option value="audio">Audio</option>
+                        <option value="note">Note</option>
+                      </select>
+                      <input
+                        placeholder="Contributor name"
+                        value={memoryDraft.contributorName}
+                        disabled={memoryDraft.isAnonymous}
+                        onChange={(e) =>
+                          setMemoryDraft({ ...memoryDraft, contributorName: e.target.value })
+                        }
+                        className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs disabled:opacity-50"
+                      />
+                      <select
+                        value={memoryDraft.promptKey}
+                        onChange={(e) =>
+                          setMemoryDraft({
+                            ...memoryDraft,
+                            promptKey: e.target.value as MemoryPromptKey,
+                          })
+                        }
+                        className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                      >
+                        <option value="general">General</option>
+                        <option value="remember_most">Remember most</option>
+                        <option value="never_forget">Never forget</option>
+                        <option value="made_you_smile">Made you smile</option>
+                        <option value="others_remember">Others should remember</option>
+                      </select>
+                    </div>
+                    <MediaInput
+                      label="Attached photo / media (optional)"
+                      value={memoryDraft.mediaUrl}
+                      onChange={(mediaUrl) => setMemoryDraft({ ...memoryDraft, mediaUrl })}
+                      kind="any"
+                      folder="memories"
+                    />
+                    <textarea
+                      required
+                      rows={4}
+                      placeholder="Memory text *"
+                      value={memoryDraft.body}
+                      onChange={(e) => setMemoryDraft({ ...memoryDraft, body: e.target.value })}
+                      className="w-full bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                    />
+                    <div className="flex flex-wrap items-center gap-4 text-xs">
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={memoryDraft.isAnonymous}
+                          onChange={(e) =>
+                            setMemoryDraft({ ...memoryDraft, isAnonymous: e.target.checked })
+                          }
+                        />
+                        Anonymous
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={memoryDraft.isPrivate}
+                          onChange={(e) =>
+                            setMemoryDraft({ ...memoryDraft, isPrivate: e.target.checked })
+                          }
+                        />
+                        Private
+                      </label>
+                      <div className="flex items-center gap-2 ml-auto">
+                        <button
+                          type="button"
+                          onClick={() => setEditingMemoryId(null)}
+                          className="px-3 py-1.5 border border-[#B8B3AA] text-xs cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={savingMemory}
+                          className="px-4 py-1.5 bg-[#232323] text-[#F5F1E9] text-xs cursor-pointer disabled:opacity-50"
+                        >
+                          {savingMemory ? 'Saving...' : 'Save changes'}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                );
+              }}
               onUpdate={async (id, updates) => {
                 await moderateRecord('memories', id, updates);
                 await refreshWorkspace();
@@ -532,6 +885,7 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
               }}
               onDelete={async (id) => {
                 await removeDocument('memories', id);
+                if (editingMemoryId === id) setEditingMemoryId(null);
                 await refreshWorkspace();
                 flash('Memory deleted.');
               }}
@@ -546,6 +900,132 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
                 status: t.status,
                 isPrivate: t.isPrivate,
               }))}
+              onEdit={(id) => {
+                if (editingTableId === id) {
+                  setEditingTableId(null);
+                  return;
+                }
+                const target = workspace.tableEntries.find((t) => t.id === id);
+                if (!target) return;
+                setEditingTableId(target.id);
+                setTableDraft({
+                  category: target.category,
+                  title: target.title || '',
+                  body: target.body || '',
+                  contributorName: target.contributorName || '',
+                  isAnonymous: Boolean(target.isAnonymous),
+                  status: target.status,
+                  isPrivate: Boolean(target.isPrivate),
+                });
+              }}
+              renderEditor={(id) => {
+                if (editingTableId !== id) return null;
+                return (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (savingTable) return;
+                      setSavingTable(true);
+                      setErrorMsg('');
+                      try {
+                        await updateTableEntryDetails(id, tableDraft);
+                        setEditingTableId(null);
+                        await refreshWorkspace();
+                        flash('Table story updated.');
+                      } catch (err) {
+                        setErrorMsg(
+                          err instanceof Error ? err.message : 'Could not update table story.',
+                        );
+                      } finally {
+                        setSavingTable(false);
+                      }
+                    }}
+                    className="border border-[#D8D1C6] bg-[#F5F1E9] p-4 space-y-3"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <input
+                        required
+                        placeholder="Title *"
+                        value={tableDraft.title}
+                        onChange={(e) => setTableDraft({ ...tableDraft, title: e.target.value })}
+                        className="sm:col-span-2 bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                      />
+                      <select
+                        value={tableDraft.category}
+                        onChange={(e) =>
+                          setTableDraft({
+                            ...tableDraft,
+                            category: e.target.value as TableCategory,
+                          })
+                        }
+                        className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                      >
+                        <option value="funny">Funny</option>
+                        <option value="conversation">Conversation</option>
+                        <option value="unforgettable">Unforgettable</option>
+                        <option value="unsaid">Unsaid</option>
+                        <option value="appreciated">Appreciated</option>
+                        <option value="future">Future</option>
+                      </select>
+                    </div>
+                    <input
+                      placeholder="Contributor name"
+                      value={tableDraft.contributorName}
+                      disabled={tableDraft.isAnonymous}
+                      onChange={(e) =>
+                        setTableDraft({ ...tableDraft, contributorName: e.target.value })
+                      }
+                      className="w-full bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs disabled:opacity-50"
+                    />
+                    <textarea
+                      required
+                      rows={3}
+                      placeholder="Story text *"
+                      value={tableDraft.body}
+                      onChange={(e) => setTableDraft({ ...tableDraft, body: e.target.value })}
+                      className="w-full bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                    />
+                    <div className="flex flex-wrap items-center gap-4 text-xs">
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={tableDraft.isAnonymous}
+                          onChange={(e) =>
+                            setTableDraft({ ...tableDraft, isAnonymous: e.target.checked })
+                          }
+                        />
+                        Anonymous
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={tableDraft.isPrivate}
+                          onChange={(e) =>
+                            setTableDraft({ ...tableDraft, isPrivate: e.target.checked })
+                          }
+                        />
+                        Private
+                      </label>
+                      <div className="flex items-center gap-2 ml-auto">
+                        <button
+                          type="button"
+                          onClick={() => setEditingTableId(null)}
+                          className="px-3 py-1.5 border border-[#B8B3AA] text-xs cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={savingTable}
+                          className="px-4 py-1.5 bg-[#232323] text-[#F5F1E9] text-xs cursor-pointer disabled:opacity-50"
+                        >
+                          {savingTable ? 'Saving...' : 'Save changes'}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                );
+              }}
               onUpdate={async (id, updates) => {
                 await moderateRecord('tableEntries', id, updates);
                 await refreshWorkspace();
@@ -553,6 +1033,7 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
               }}
               onDelete={async (id) => {
                 await removeDocument('tableEntries', id);
+                if (editingTableId === id) setEditingTableId(null);
                 await refreshWorkspace();
                 flash('Table story deleted.');
               }}
@@ -648,25 +1129,104 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
               </form>
 
               <form
+                ref={roomFormRef}
                 onSubmit={async (e) => {
                   e.preventDefault();
                   try {
-                    await saveMuseumRoom(null, { ...newRoom, isPublic: true });
-                    setNewRoom({ roomKey: '', title: '', subtitle: '', description: '', orderIndex: workspace.rooms.length + 1 });
-                    await refreshWorkspace();
-                    flash('Exhibition room created.');
+                    await saveMuseumRoom(editingRoomId, newRoom);
+                    if (editingRoomId) {
+                      resetRoomDraft();
+                      await refreshWorkspace();
+                      flash('Exhibition room updated.');
+                    } else {
+                      resetRoomDraft();
+                      await refreshWorkspace();
+                      flash('Exhibition room created.');
+                    }
                   } catch (err) {
-                    setErrorMsg(err instanceof Error ? err.message : 'Could not create room.');
+                    setErrorMsg(err instanceof Error ? err.message : 'Could not save room.');
                   }
                 }}
                 className="border border-[#D8D1C6] bg-[#FAF7F2] p-6 space-y-3"
               >
-                <h3 className="font-serif text-xl">Create custom exhibition room</h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-serif text-xl">
+                    {editingRoomId ? 'Edit exhibition room' : 'Create custom exhibition room'}
+                  </h3>
+                  {editingRoomId && (
+                    <button
+                      type="button"
+                      onClick={resetRoomDraft}
+                      className="px-2.5 py-1 border border-[#B8B3AA] text-xs cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
                 <input required placeholder="Room key (letters/hyphens)" value={newRoom.roomKey} onChange={(e) => setNewRoom({ ...newRoom, roomKey: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs" />
                 <input required placeholder="Room title" value={newRoom.title} onChange={(e) => setNewRoom({ ...newRoom, title: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs" />
                 <input placeholder="Subtitle" value={newRoom.subtitle} onChange={(e) => setNewRoom({ ...newRoom, subtitle: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs" />
-                <button type="submit" className="px-4 py-2 border border-[#232323] text-xs cursor-pointer">Add room</button>
+                <textarea rows={2} placeholder="Description (optional)" value={newRoom.description} onChange={(e) => setNewRoom({ ...newRoom, description: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs" />
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <input type="number" min={0} placeholder="Order" value={newRoom.orderIndex} onChange={(e) => setNewRoom({ ...newRoom, orderIndex: Number(e.target.value) })} className="w-24 bg-[#F5F1E9] border border-[#D8D1C6] px-2.5 py-1.5 text-xs tabular-nums" />
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" checked={newRoom.isPublic} onChange={(e) => setNewRoom({ ...newRoom, isPublic: e.target.checked })} />
+                    Public room
+                  </label>
+                </div>
+                <button type="submit" className="px-4 py-2 border border-[#232323] text-xs cursor-pointer">
+                  {editingRoomId ? 'Save room' : 'Add room'}
+                </button>
               </form>
+
+              {workspace.rooms.length > 0 && (
+                <div className="border border-[#D8D1C6] bg-[#FAF7F2] divide-y divide-[#DDD6C9]">
+                  <div className="px-4 py-2.5 text-xs uppercase tracking-[0.08em] text-[#6E5B4A]">
+                    Exhibition rooms ({workspace.rooms.length})
+                  </div>
+                  {workspace.rooms.map((rm) => (
+                    <div key={rm.id} className="px-4 py-3 flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-medium text-[#232323] truncate">{rm.orderIndex}. {rm.title}</div>
+                        <div className="text-[#6E5B4A] truncate">{rm.roomKey} · {rm.isPublic ? 'Public' : 'Hidden'}</div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingRoomId(rm.id);
+                            setNewRoom({
+                              roomKey: rm.roomKey || rm.id,
+                              title: rm.title || '',
+                              subtitle: rm.subtitle || '',
+                              description: rm.description || '',
+                              orderIndex: rm.orderIndex ?? 0,
+                              isPublic: Boolean(rm.isPublic),
+                            });
+                            roomFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 border border-[#8B7460] text-[#232323] hover:bg-[#EFE9DD] cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await removeDocument('museumRooms', rm.id);
+                            if (editingRoomId === rm.id) resetRoomDraft();
+                            await refreshWorkspace();
+                            flash('Exhibition room removed.');
+                          }}
+                          className="p-1.5 text-[#7D2614] hover:bg-[#F5E4DF] cursor-pointer"
+                          aria-label={`Delete ${rm.title}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="lg:col-span-7 space-y-4">
@@ -742,26 +1302,47 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
         {activeTab === 'audio' && workspace && (
           <div className="space-y-8">
             <form
+              ref={audioFormRef}
               onSubmit={async (e) => {
                 e.preventDefault();
                 try {
-                  await addCuratorAudio(newAudio);
-                  setNewAudio({ ...newAudio, title: '', description: '', audioUrl: '', relatedPhotoUrl: '', transcript: '' });
-                  await refreshWorkspace();
-                  flash('Approved audio recording added.');
+                  if (editingAudioId) {
+                    await updateAudioRecordingDetails(editingAudioId, newAudio);
+                    resetAudioDraft();
+                    await refreshWorkspace();
+                    flash('Audio recording updated.');
+                  } else {
+                    await addCuratorAudio(newAudio);
+                    resetAudioDraft();
+                    await refreshWorkspace();
+                    flash('Approved audio recording added.');
+                  }
                 } catch (err) {
                   setErrorMsg(err instanceof Error ? err.message : 'Could not save audio.');
                 }
               }}
               className="border border-[#D8D1C6] bg-[#FAF7F2] p-6 space-y-4 max-w-3xl"
             >
-              <h2 className="font-serif text-2xl">Add curated audio recording</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-serif text-2xl">
+                  {editingAudioId ? 'Edit audio recording' : 'Add curated audio recording'}
+                </h2>
+                {editingAudioId && (
+                  <button
+                    type="button"
+                    onClick={resetAudioDraft}
+                    className="px-3 py-1 border border-[#B8B3AA] text-xs text-[#5E584F] hover:border-[#232323] cursor-pointer"
+                  >
+                    Cancel editing
+                  </button>
+                )}
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <input required placeholder="Title *" value={newAudio.title} onChange={(e) => setNewAudio({ ...newAudio, title: e.target.value })} className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm" />
                 <select value={newAudio.category} onChange={(e) => setNewAudio({ ...newAudio, category: e.target.value as AudioCategory })} className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm">
                   {Object.entries(AUDIO_CATEGORY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
-                <input placeholder="Contributor name" value={newAudio.contributorName} onChange={(e) => setNewAudio({ ...newAudio, contributorName: e.target.value })} className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm" />
+                <input placeholder="Contributor name" disabled={newAudio.isAnonymous} value={newAudio.contributorName} onChange={(e) => setNewAudio({ ...newAudio, contributorName: e.target.value })} className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm disabled:opacity-50" />
                 <input type="number" min={0} placeholder="Duration (seconds)" value={newAudio.durationSeconds} onChange={(e) => setNewAudio({ ...newAudio, durationSeconds: Number(e.target.value) })} className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm tabular-nums" />
               </div>
               <MediaInput
@@ -780,7 +1361,32 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
               />
               <textarea rows={2} placeholder="Description" value={newAudio.description} onChange={(e) => setNewAudio({ ...newAudio, description: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm" />
               <textarea rows={2} placeholder="Transcript" value={newAudio.transcript} onChange={(e) => setNewAudio({ ...newAudio, transcript: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm" />
-              <button type="submit" className="px-5 py-2.5 bg-[#232323] text-[#F5F1E9] text-xs cursor-pointer">Publish audio recording</button>
+              <div className="flex flex-wrap items-center gap-4 text-xs">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" checked={newAudio.isAnonymous} onChange={(e) => setNewAudio({ ...newAudio, isAnonymous: e.target.checked })} />
+                  Anonymous
+                </label>
+                {editingAudioId && (
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" checked={newAudio.isPrivate} onChange={(e) => setNewAudio({ ...newAudio, isPrivate: e.target.checked })} />
+                    Private
+                  </label>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="submit" className="px-5 py-2.5 bg-[#232323] text-[#F5F1E9] text-xs cursor-pointer">
+                  {editingAudioId ? 'Save changes' : 'Publish audio recording'}
+                </button>
+                {editingAudioId && (
+                  <button
+                    type="button"
+                    onClick={resetAudioDraft}
+                    className="px-4 py-2.5 border border-[#B8B3AA] text-xs cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
 
             <ModerationTable
@@ -793,6 +1399,25 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
                 status: a.status,
                 isPrivate: a.isPrivate,
               }))}
+              onEdit={(id) => {
+                const target = workspace.audioRecordings.find((a) => a.id === id);
+                if (!target) return;
+                setEditingAudioId(target.id);
+                setNewAudio({
+                  title: target.title || '',
+                  contributorName: target.contributorName || '',
+                  isAnonymous: Boolean(target.isAnonymous),
+                  category: target.category,
+                  description: target.description || '',
+                  durationSeconds: target.durationSeconds ?? 0,
+                  audioUrl: target.audioUrl || '',
+                  relatedPhotoUrl: target.relatedPhotoUrl || '',
+                  transcript: target.transcript || '',
+                  status: target.status,
+                  isPrivate: Boolean(target.isPrivate),
+                });
+                audioFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
               onUpdate={async (id, updates) => {
                 await moderateRecord('audioRecordings', id, updates);
                 await refreshWorkspace();
@@ -800,6 +1425,7 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
               }}
               onDelete={async (id) => {
                 await removeDocument('audioRecordings', id);
+                if (editingAudioId === id) resetAudioDraft();
                 await refreshWorkspace();
                 flash('Audio recording deleted.');
               }}
@@ -819,6 +1445,194 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
               status: q.status,
               isPrivate: q.isPrivate,
             }))}
+            onEdit={(id) => {
+              if (editingQuiltId === id) {
+                setEditingQuiltId(null);
+                return;
+              }
+              const target = workspace.quiltTiles.find((q) => q.id === id);
+              if (!target) return;
+              setEditingQuiltId(target.id);
+              setQuiltDraft({
+                slotIndex: target.slotIndex ?? 0,
+                tileType: target.tileType,
+                title: target.title || '',
+                memoryText: target.memoryText || '',
+                meaningfulWord: target.meaningfulWord || '',
+                contributorName: target.contributorName || '',
+                isAnonymous: Boolean(target.isAnonymous),
+                mediaUrl: target.mediaUrl || '',
+                textureTheme: target.textureTheme,
+                illustrationKey: target.illustrationKey,
+                status: target.status,
+                isPrivate: Boolean(target.isPrivate),
+              });
+            }}
+            renderEditor={(id) => {
+              if (editingQuiltId !== id) return null;
+              return (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (savingQuilt) return;
+                    setSavingQuilt(true);
+                    setErrorMsg('');
+                    try {
+                      await updateQuiltTileDetails(id, quiltDraft);
+                      setEditingQuiltId(null);
+                      await refreshWorkspace();
+                      flash('Quilt patch updated.');
+                    } catch (err) {
+                      setErrorMsg(
+                        err instanceof Error ? err.message : 'Could not update quilt patch.',
+                      );
+                    } finally {
+                      setSavingQuilt(false);
+                    }
+                  }}
+                  className="border border-[#D8D1C6] bg-[#F5F1E9] p-4 space-y-3"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input
+                      placeholder="Patch title"
+                      value={quiltDraft.title}
+                      onChange={(e) => setQuiltDraft({ ...quiltDraft, title: e.target.value })}
+                      className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                    />
+                    <input
+                      placeholder="Meaningful word"
+                      value={quiltDraft.meaningfulWord}
+                      onChange={(e) =>
+                        setQuiltDraft({ ...quiltDraft, meaningfulWord: e.target.value })
+                      }
+                      className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      max={143}
+                      placeholder="Slot (0-143)"
+                      value={quiltDraft.slotIndex}
+                      onChange={(e) =>
+                        setQuiltDraft({ ...quiltDraft, slotIndex: Number(e.target.value) })
+                      }
+                      className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs tabular-nums"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <select
+                      value={quiltDraft.tileType}
+                      onChange={(e) =>
+                        setQuiltDraft({ ...quiltDraft, tileType: e.target.value as QuiltTileType })
+                      }
+                      className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                    >
+                      <option value="memory">Memory</option>
+                      <option value="photo">Photo</option>
+                      <option value="word">Word</option>
+                      <option value="illustration">Illustration</option>
+                      <option value="handwritten">Handwritten</option>
+                    </select>
+                    <select
+                      value={quiltDraft.textureTheme}
+                      onChange={(e) =>
+                        setQuiltDraft({
+                          ...quiltDraft,
+                          textureTheme: e.target.value as QuiltTextureTheme,
+                        })
+                      }
+                      className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                    >
+                      <option value="ivory">Ivory</option>
+                      <option value="cream">Cream</option>
+                      <option value="forest">Forest</option>
+                      <option value="earth">Earth</option>
+                      <option value="stone">Stone</option>
+                      <option value="charcoal">Charcoal</option>
+                    </select>
+                    <select
+                      value={quiltDraft.illustrationKey}
+                      onChange={(e) =>
+                        setQuiltDraft({
+                          ...quiltDraft,
+                          illustrationKey: e.target.value as QuiltIllustrationKey,
+                        })
+                      }
+                      className="bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                    >
+                      <option value="none">No motif</option>
+                      <option value="leaf">Leaf</option>
+                      <option value="horizon">Horizon</option>
+                      <option value="wave">Wave</option>
+                      <option value="branch">Branch</option>
+                      <option value="compass">Compass</option>
+                      <option value="star">Star</option>
+                    </select>
+                  </div>
+                  <input
+                    placeholder="Contributor name"
+                    disabled={quiltDraft.isAnonymous}
+                    value={quiltDraft.contributorName}
+                    onChange={(e) =>
+                      setQuiltDraft({ ...quiltDraft, contributorName: e.target.value })
+                    }
+                    className="w-full bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs disabled:opacity-50"
+                  />
+                  <MediaInput
+                    label="Patch photo (optional)"
+                    value={quiltDraft.mediaUrl}
+                    onChange={(mediaUrl) => setQuiltDraft({ ...quiltDraft, mediaUrl })}
+                    kind="image"
+                    folder="quilt"
+                  />
+                  <textarea
+                    rows={3}
+                    placeholder="Memory text"
+                    value={quiltDraft.memoryText}
+                    onChange={(e) => setQuiltDraft({ ...quiltDraft, memoryText: e.target.value })}
+                    className="w-full bg-[#FAF7F2] border border-[#D8D1C6] px-3 py-2 text-xs"
+                  />
+                  <div className="flex flex-wrap items-center gap-4 text-xs">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={quiltDraft.isAnonymous}
+                        onChange={(e) =>
+                          setQuiltDraft({ ...quiltDraft, isAnonymous: e.target.checked })
+                        }
+                      />
+                      Anonymous
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={quiltDraft.isPrivate}
+                        onChange={(e) =>
+                          setQuiltDraft({ ...quiltDraft, isPrivate: e.target.checked })
+                        }
+                      />
+                      Private
+                    </label>
+                    <div className="flex items-center gap-2 ml-auto">
+                      <button
+                        type="button"
+                        onClick={() => setEditingQuiltId(null)}
+                        className="px-3 py-1.5 border border-[#B8B3AA] text-xs cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={savingQuilt}
+                        className="px-4 py-1.5 bg-[#232323] text-[#F5F1E9] text-xs cursor-pointer disabled:opacity-50"
+                      >
+                        {savingQuilt ? 'Saving...' : 'Save changes'}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              );
+            }}
             onUpdate={async (id, updates) => {
               await moderateRecord('quiltTiles', id, updates);
               await refreshWorkspace();
@@ -826,6 +1640,7 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
             }}
             onDelete={async (id) => {
               await removeDocument('quiltTiles', id);
+              if (editingQuiltId === id) setEditingQuiltId(null);
               await refreshWorkspace();
               flash('Quilt patch deleted.');
             }}
@@ -836,20 +1651,35 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
         {activeTab === 'garden' && workspace && (
           <div className="space-y-8">
             <form
+              ref={eventFormRef}
               onSubmit={async (e) => {
                 e.preventDefault();
                 try {
-                  await saveGardenEvent(null, { ...newEvent, isPublic: true });
-                  setNewEvent({ title: '', dateLabel: '', location: '', description: '', progressReport: '', photoUrl: '' });
+                  await saveGardenEvent(editingEventId, newEvent);
+                  const wasEdit = Boolean(editingEventId);
+                  resetEventDraft();
                   await refreshWorkspace();
-                  flash('Real-world planting event published.');
+                  flash(wasEdit ? 'Planting event updated.' : 'Real-world planting event published.');
                 } catch (err) {
                   setErrorMsg(err instanceof Error ? err.message : 'Could not publish event.');
                 }
               }}
               className="border border-[#D8D1C6] bg-[#FAF7F2] p-6 space-y-3 max-w-3xl"
             >
-              <h2 className="font-serif text-2xl">Post real-world planting event</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-serif text-2xl">
+                  {editingEventId ? 'Edit real-world planting event' : 'Post real-world planting event'}
+                </h2>
+                {editingEventId && (
+                  <button
+                    type="button"
+                    onClick={resetEventDraft}
+                    className="px-3 py-1 border border-[#B8B3AA] text-xs cursor-pointer"
+                  >
+                    Cancel editing
+                  </button>
+                )}
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <input required placeholder="Event title *" value={newEvent.title} onChange={(e) => setNewEvent({ ...newEvent, title: e.target.value })} className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs" />
                 <input placeholder="Date label" value={newEvent.dateLabel} onChange={(e) => setNewEvent({ ...newEvent, dateLabel: e.target.value })} className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs" />
@@ -864,7 +1694,20 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
                 kind="image"
                 folder="garden-events"
               />
-              <button type="submit" className="px-5 py-2.5 bg-[#445648] text-[#F5F1E9] text-xs cursor-pointer">Publish event</button>
+              <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
+                <input type="checkbox" checked={newEvent.isPublic} onChange={(e) => setNewEvent({ ...newEvent, isPublic: e.target.checked })} />
+                Public event
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="submit" className="px-5 py-2.5 bg-[#445648] text-[#F5F1E9] text-xs cursor-pointer">
+                  {editingEventId ? 'Save changes' : 'Publish event'}
+                </button>
+                {editingEventId && (
+                  <button type="button" onClick={resetEventDraft} className="px-4 py-2.5 border border-[#B8B3AA] text-xs cursor-pointer">
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
 
             <div className="space-y-3">
@@ -877,21 +1720,43 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
                     <div key={ev.id} className="p-4 flex items-start justify-between gap-4">
                       <div className="space-y-1">
                         <div className="font-medium text-sm">{ev.title}</div>
-                        <div className="text-xs text-[#6E5B4A]">{ev.dateLabel} · {ev.location}</div>
+                        <div className="text-xs text-[#6E5B4A]">{ev.dateLabel} · {ev.location} · {ev.isPublic ? 'Public' : 'Hidden'}</div>
                         <p className="text-xs text-[#4A4640]">{ev.description}</p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await removeDocument('gardenEvents', ev.id);
-                          await refreshWorkspace();
-                          flash('Real-world planting event removed.');
-                        }}
-                        aria-label={`Delete ${ev.title}`}
-                        className="p-2 text-[#7D2614] hover:bg-[#F5E4DF] cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingEventId(ev.id);
+                            setNewEvent({
+                              title: ev.title || '',
+                              dateLabel: ev.dateLabel || '',
+                              location: ev.location || '',
+                              description: ev.description || '',
+                              progressReport: ev.progressReport || '',
+                              photoUrl: ev.photoUrl || '',
+                              isPublic: Boolean(ev.isPublic),
+                            });
+                            eventFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-[#8B7460] text-xs text-[#232323] hover:bg-[#EFE9DD] cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await removeDocument('gardenEvents', ev.id);
+                            if (editingEventId === ev.id) resetEventDraft();
+                            await refreshWorkspace();
+                            flash('Real-world planting event removed.');
+                          }}
+                          aria-label={`Delete ${ev.title}`}
+                          className="p-2 text-[#7D2614] hover:bg-[#F5E4DF] cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   ))
                 )}
@@ -938,6 +1803,36 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
                 flash('Garden flower deleted.');
               }}
             />
+
+            <CandlesAdminPanel
+              candles={workspace.memorialCandles}
+              locks={workspace.candleHolderLocks}
+              varieties={workspace.candleVarieties}
+              onModerate={async (candle, updates) => {
+                await moderateMemorialCandle(candle, updates);
+                await refreshWorkspace();
+                flash(
+                  updates.status === 'rejected'
+                    ? 'Candle rejected and holder reopened.'
+                    : 'Candle updated.',
+                );
+              }}
+              onUpdateDetails={async (candle, updates) => {
+                await updateMemorialCandleDetails(candle, updates);
+                await refreshWorkspace();
+                flash('Candle dedication updated.');
+              }}
+              onDelete={async (candle) => {
+                await deleteMemorialCandle(candle);
+                await refreshWorkspace();
+                flash('Candle removed and holder reopened.');
+              }}
+              onSaveVarieties={async (varieties) => {
+                await saveCandleVarietiesConfig(varieties);
+                await refreshWorkspace();
+                flash('Candle varieties saved.');
+              }}
+            />
           </div>
         )}
 
@@ -945,20 +1840,35 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
         {activeTab === 'legacy' && workspace && (
           <div className="space-y-8">
             <form
+              ref={initiativeFormRef}
               onSubmit={async (e) => {
                 e.preventDefault();
                 try {
-                  await saveLegacyInitiative(null, { ...newInitiative, isPublic: true });
-                  setNewInitiative({ ...newInitiative, title: '', purpose: '', description: '', location: '', plannedDate: '', completedActivities: '', photoUrl: '' });
+                  await saveLegacyInitiative(editingInitiativeId, newInitiative);
+                  const wasEdit = Boolean(editingInitiativeId);
+                  resetInitiativeDraft();
                   await refreshWorkspace();
-                  flash('Legacy initiative created.');
+                  flash(wasEdit ? 'Legacy initiative updated.' : 'Legacy initiative created.');
                 } catch (err) {
                   setErrorMsg(err instanceof Error ? err.message : 'Could not save initiative.');
                 }
               }}
               className="border border-[#D8D1C6] bg-[#FAF7F2] p-6 space-y-3 max-w-3xl"
             >
-              <h2 className="font-serif text-2xl">Create legacy initiative</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-serif text-2xl">
+                  {editingInitiativeId ? 'Edit legacy initiative' : 'Create legacy initiative'}
+                </h2>
+                {editingInitiativeId && (
+                  <button
+                    type="button"
+                    onClick={resetInitiativeDraft}
+                    className="px-3 py-1 border border-[#B8B3AA] text-xs cursor-pointer"
+                  >
+                    Cancel editing
+                  </button>
+                )}
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <input required placeholder="Initiative title *" value={newInitiative.title} onChange={(e) => setNewInitiative({ ...newInitiative, title: e.target.value })} className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm" />
                 <input placeholder="Category" value={newInitiative.category} onChange={(e) => setNewInitiative({ ...newInitiative, category: e.target.value })} className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm" />
@@ -967,6 +1877,7 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
               </div>
               <input placeholder="Purpose statement" value={newInitiative.purpose} onChange={(e) => setNewInitiative({ ...newInitiative, purpose: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs" />
               <textarea required rows={3} placeholder="Description *" value={newInitiative.description} onChange={(e) => setNewInitiative({ ...newInitiative, description: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm" />
+              <textarea rows={2} placeholder="Completed activities (optional)" value={newInitiative.completedActivities} onChange={(e) => setNewInitiative({ ...newInitiative, completedActivities: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs" />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input type="number" min={0} max={100} placeholder="Progress %" value={newInitiative.progressPercent} onChange={(e) => setNewInitiative({ ...newInitiative, progressPercent: Number(e.target.value) })} className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs tabular-nums" />
                 <input placeholder="Status label" value={newInitiative.statusLabel} onChange={(e) => setNewInitiative({ ...newInitiative, statusLabel: e.target.value })} className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs" />
@@ -978,8 +1889,80 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
                 kind="image"
                 folder="legacy"
               />
-              <button type="submit" className="px-5 py-2.5 bg-[#445648] text-[#F5F1E9] text-xs cursor-pointer">Publish initiative</button>
+              <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
+                <input type="checkbox" checked={newInitiative.isPublic} onChange={(e) => setNewInitiative({ ...newInitiative, isPublic: e.target.checked })} />
+                Public initiative
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="submit" className="px-5 py-2.5 bg-[#445648] text-[#F5F1E9] text-xs cursor-pointer">
+                  {editingInitiativeId ? 'Save changes' : 'Publish initiative'}
+                </button>
+                {editingInitiativeId && (
+                  <button type="button" onClick={resetInitiativeDraft} className="px-4 py-2.5 border border-[#B8B3AA] text-xs cursor-pointer">
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
+
+            <div className="space-y-3">
+              <h3 className="font-serif text-2xl">Published legacy initiatives ({workspace.legacyInitiatives.length})</h3>
+              <div className="divide-y divide-[#DDD6C9] border border-[#D8D1C6] bg-[#FAF7F2]">
+                {workspace.legacyInitiatives.length === 0 ? (
+                  <p className="p-6 text-xs text-[#635D54]">No legacy initiatives published yet.</p>
+                ) : (
+                  workspace.legacyInitiatives.map((init) => (
+                    <div key={init.id} className="p-5 flex items-start justify-between gap-4">
+                      <div className="space-y-1">
+                        <div className="font-serif text-xl">{init.title}</div>
+                        <div className="text-xs text-[#6E5B4A] tabular-nums">
+                          {init.category} · {init.statusLabel} · {init.progressPercent}% · {init.isPublic ? 'Public' : 'Hidden'}
+                        </div>
+                        <p className="text-xs text-[#4A4640] line-clamp-2">{init.description}</p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingInitiativeId(init.id);
+                            setNewInitiative({
+                              title: init.title || '',
+                              category: init.category || 'Community service',
+                              purpose: init.purpose || '',
+                              description: init.description || '',
+                              location: init.location || '',
+                              plannedDate: init.plannedDate || '',
+                              progressPercent: init.progressPercent ?? 0,
+                              statusLabel: init.statusLabel || 'Planning',
+                              completedActivities: init.completedActivities || '',
+                              photoUrl: init.photoUrl || '',
+                              isPublic: Boolean(init.isPublic),
+                            });
+                            initiativeFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-[#8B7460] text-xs text-[#232323] hover:bg-[#EFE9DD] cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await removeDocument('legacyInitiatives', init.id);
+                            if (editingInitiativeId === init.id) resetInitiativeDraft();
+                            await refreshWorkspace();
+                            flash('Legacy initiative deleted.');
+                          }}
+                          aria-label={`Delete ${init.title}`}
+                          className="p-2 text-[#7D2614] hover:bg-[#F5E4DF] cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
 
             <div className="space-y-3">
               <h3 className="font-serif text-2xl">Private volunteer & suggestion submissions ({workspace.volunteerSubmissions.length})</h3>
@@ -1017,27 +2000,55 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
         {activeTab === 'reflections' && workspace && (
           <div className="space-y-6">
             <form
+              ref={reflectionFormRef}
               onSubmit={async (e) => {
                 e.preventDefault();
                 try {
-                  await saveReflectionPassage(null, { ...newReflection, isPublic: true });
-                  setNewReflection({ orderIndex: workspace.reflections.length + 1, title: '', body: '', pauseNote: '' });
+                  await saveReflectionPassage(editingReflectionId, newReflection);
+                  const wasEdit = Boolean(editingReflectionId);
+                  resetReflectionDraft();
                   await refreshWorkspace();
-                  flash('Reflection passage added.');
+                  flash(wasEdit ? 'Reflection passage updated.' : 'Reflection passage added.');
                 } catch (err) {
                   setErrorMsg(err instanceof Error ? err.message : 'Could not save reflection.');
                 }
               }}
               className="border border-[#D8D1C6] bg-[#FAF7F2] p-6 space-y-3 max-w-3xl"
             >
-              <h2 className="font-serif text-2xl">Add reflection passage</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-serif text-2xl">
+                  {editingReflectionId ? 'Edit reflection passage' : 'Add reflection passage'}
+                </h2>
+                {editingReflectionId && (
+                  <button
+                    type="button"
+                    onClick={resetReflectionDraft}
+                    className="px-3 py-1 border border-[#B8B3AA] text-xs cursor-pointer"
+                  >
+                    Cancel editing
+                  </button>
+                )}
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <input type="number" min={0} value={newReflection.orderIndex} onChange={(e) => setNewReflection({ ...newReflection, orderIndex: Number(e.target.value) })} className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs tabular-nums" />
                 <input required placeholder="Title *" value={newReflection.title} onChange={(e) => setNewReflection({ ...newReflection, title: e.target.value })} className="sm:col-span-3 bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm" />
               </div>
               <textarea required rows={4} placeholder="Passage text *" value={newReflection.body} onChange={(e) => setNewReflection({ ...newReflection, body: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm" />
               <input placeholder="Pause note (optional italic line)" value={newReflection.pauseNote} onChange={(e) => setNewReflection({ ...newReflection, pauseNote: e.target.value })} className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs" />
-              <button type="submit" className="px-5 py-2.5 bg-[#232323] text-[#F5F1E9] text-xs cursor-pointer">Save passage</button>
+              <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
+                <input type="checkbox" checked={newReflection.isPublic} onChange={(e) => setNewReflection({ ...newReflection, isPublic: e.target.checked })} />
+                Public passage
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="submit" className="px-5 py-2.5 bg-[#232323] text-[#F5F1E9] text-xs cursor-pointer">
+                  {editingReflectionId ? 'Save changes' : 'Save passage'}
+                </button>
+                {editingReflectionId && (
+                  <button type="button" onClick={resetReflectionDraft} className="px-4 py-2.5 border border-[#B8B3AA] text-xs cursor-pointer">
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
 
             <div className="divide-y divide-[#DDD6C9] border border-[#D8D1C6] bg-[#FAF7F2]">
@@ -1046,10 +2057,39 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
                   <div className="space-y-1">
                     <div className="font-serif text-2xl">{r.orderIndex}. {r.title}</div>
                     <p className="text-xs text-[#4A4640] line-clamp-2">{r.body}</p>
+                    <div className="text-[11px] text-[#6E5B4A]">{r.isPublic ? 'Public' : 'Hidden'}</div>
                   </div>
-                  <button type="button" onClick={async () => { await removeDocument('reflections', r.id); await refreshWorkspace(); }} className="p-2 text-[#7D2614] cursor-pointer">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingReflectionId(r.id);
+                        setNewReflection({
+                          orderIndex: r.orderIndex ?? 0,
+                          title: r.title || '',
+                          body: r.body || '',
+                          pauseNote: r.pauseNote || '',
+                          isPublic: Boolean(r.isPublic),
+                        });
+                        reflectionFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-[#8B7460] text-xs text-[#232323] hover:bg-[#EFE9DD] cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await removeDocument('reflections', r.id);
+                        if (editingReflectionId === r.id) resetReflectionDraft();
+                        await refreshWorkspace();
+                        flash('Reflection passage removed.');
+                      }}
+                      className="p-2 text-[#7D2614] hover:bg-[#F5E4DF] cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -1196,6 +2236,8 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
 function ModerationTable({
   title,
   items,
+  onEdit,
+  renderEditor,
   onUpdate,
   onDelete,
 }: {
@@ -1208,6 +2250,8 @@ function ModerationTable({
     status: ModerationStatus;
     isPrivate: boolean;
   }[];
+  onEdit?: (id: string) => void;
+  renderEditor?: (id: string) => ReactNode;
   onUpdate: (id: string, updates: { status?: ModerationStatus; isPrivate?: boolean }) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 }) {
@@ -1218,49 +2262,64 @@ function ModerationTable({
         {items.length === 0 ? (
           <p className="p-6 text-xs text-[#635D54]">No submissions yet.</p>
         ) : (
-          items.map((item) => (
-            <div key={item.id} className="p-5 flex flex-col md:flex-row md:items-start justify-between gap-4">
-              <div className="space-y-1.5 max-w-2xl">
-                <div className="font-serif text-xl">{item.title}</div>
-                <div className="text-xs text-[#6E5B4A] tabular-nums">
-                  {item.meta} · Status: {item.status} · {item.isPrivate ? 'Private' : 'Public eligible'}
+          items.map((item) => {
+            const editorNode = renderEditor ? renderEditor(item.id) : null;
+            return (
+              <div key={item.id} className="p-5 space-y-3">
+                <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                  <div className="space-y-1.5 max-w-2xl">
+                    <div className="font-serif text-xl">{item.title}</div>
+                    <div className="text-xs text-[#6E5B4A] tabular-nums">
+                      {item.meta} · Status: {item.status} · {item.isPrivate ? 'Private' : 'Public eligible'}
+                    </div>
+                    {item.body && <p className="text-sm text-[#4A4640] leading-relaxed">{item.body}</p>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {onEdit && (
+                      <button
+                        type="button"
+                        onClick={() => onEdit(item.id)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 border border-[#8B7460] text-xs text-[#232323] hover:bg-[#EFE9DD] cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" /> Edit
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onUpdate(item.id, { status: 'approved' })}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#445648] text-[#F5F1E9] text-xs cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5" /> Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onUpdate(item.id, { status: 'rejected' })}
+                      className="px-3 py-1.5 border border-[#B8B3AA] text-xs hover:border-[#232323] cursor-pointer"
+                    >
+                      Reject
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onUpdate(item.id, { isPrivate: !item.isPrivate })}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 border border-[#B8B3AA] text-xs cursor-pointer"
+                    >
+                      {item.isPrivate ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                      {item.isPrivate ? 'Make public' : 'Make private'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDelete(item.id)}
+                      className="p-1.5 text-[#7D2614] hover:bg-[#F5E4DF] cursor-pointer"
+                      aria-label="Delete item"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-                {item.body && <p className="text-sm text-[#4A4640] leading-relaxed">{item.body}</p>}
+                {editorNode}
               </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onUpdate(item.id, { status: 'approved' })}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#445648] text-[#F5F1E9] text-xs cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" /> Approve
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onUpdate(item.id, { status: 'rejected' })}
-                  className="px-3 py-1.5 border border-[#B8B3AA] text-xs hover:border-[#232323] cursor-pointer"
-                >
-                  Reject
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onUpdate(item.id, { isPrivate: !item.isPrivate })}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 border border-[#B8B3AA] text-xs cursor-pointer"
-                >
-                  {item.isPrivate ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                  {item.isPrivate ? 'Make public' : 'Make private'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDelete(item.id)}
-                  className="p-1.5 text-[#7D2614] hover:bg-[#F5E4DF] cursor-pointer"
-                  aria-label="Delete item"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>

@@ -1400,6 +1400,494 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if isValidId(logId) && isAdmin();
     }
+
+    // -------------------------------------------------------------------------
+    // Candle Remembrance Terrace (Section 05 Addition)
+    // -------------------------------------------------------------------------
+    function isValidMemorialCandle(data) {
+      return data.keys().hasAll([
+          'candleType', 'colorHex', 'holderId', 'areaId',
+          'worldX', 'worldY', 'worldZ', 'rotation',
+          'dedicationTitle', 'memoryMessage', 'contributorName',
+          'isAnonymous', 'isPrivate', 'status', 'consentGiven',
+          'createdAt', 'updatedAt', 'litAt'
+        ])
+        && data.keys().hasOnly([
+          'candleType', 'colorHex', 'holderId', 'areaId',
+          'worldX', 'worldY', 'worldZ', 'rotation',
+          'dedicationTitle', 'memoryMessage', 'contributorName',
+          'isAnonymous', 'isPrivate', 'status', 'consentGiven',
+          'createdAt', 'updatedAt', 'litAt', 'approvedAt', 'approvedBy'
+        ])
+        && data.candleType is string && data.candleType.size() >= 1 && data.candleType.size() <= 60 && data.candleType.matches('^[a-zA-Z0-9_-]+$')
+        && data.colorHex is string && data.colorHex.size() == 7 && data.colorHex.matches('^#[0-9a-fA-F]{6}$')
+        && isValidId(data.holderId)
+        && data.areaId is string && data.areaId.size() >= 1 && data.areaId.size() <= 64 && data.areaId.matches('^[a-zA-Z0-9_-]+$')
+        && data.worldX is number && data.worldX >= -90 && data.worldX <= 90
+        && data.worldY is number && data.worldY >= -10 && data.worldY <= 30
+        && data.worldZ is number && data.worldZ >= -90 && data.worldZ <= 90
+        && data.rotation is number && data.rotation >= -6.3 && data.rotation <= 6.3
+        && data.dedicationTitle is string && data.dedicationTitle.size() <= 160
+        && data.memoryMessage is string && data.memoryMessage.size() <= 1200
+        && data.contributorName is string && data.contributorName.size() <= 100
+        && data.isAnonymous is bool
+        && data.isPrivate is bool
+        && data.consentGiven is bool
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.litAt is timestamp
+        && (!('approvedAt' in data) || data.approvedAt is timestamp)
+        && (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy.size() <= 128));
+    }
+
+    function isValidCandleHolderLock(data) {
+      return data.keys().hasAll(['holderId', 'candleRefId', 'areaId', 'createdAt'])
+        && data.keys().hasOnly(['holderId', 'candleRefId', 'areaId', 'createdAt'])
+        && isValidId(data.holderId)
+        && isValidId(data.candleRefId)
+        && data.areaId in ['candle-terrace-main', 'candle-terrace-wing-w', 'candle-terrace-wing-e']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCandleConfig(data) {
+      return data.keys().hasAll(['varietiesJson', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['varietiesJson', 'updatedBy', 'updatedAt'])
+        && data.varietiesJson is string && data.varietiesJson.size() >= 2 && data.varietiesJson.size() <= 12000
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    match /memorialCandles/{candleId} {
+      // Strictly isolate pending, rejected, and private candle dedications from public reads.
+      allow get: if isValidId(candleId) && ((existing().status == 'approved' && existing().isPrivate == false) || isAdmin());
+      allow list: if (resource.data.status == 'approved' && resource.data.isPrivate == false) || isAdmin();
+      // Atomic creation requires matching candleHolderLocks/{holderId} written in the same transaction.
+      allow create: if isValidId(candleId)
+        && isValidMemorialCandle(incoming())
+        && incoming().consentGiven == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().litAt == request.time
+        && (incoming().status == 'pending' || isAdmin())
+        && (incoming().isAnonymous == false || incoming().contributorName == '')
+        && existsAfter(/databases/$(database)/documents/candleHolderLocks/$(incoming().holderId));
+      allow update: if isValidId(candleId)
+        && isAdmin()
+        && isValidMemorialCandle(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().litAt == existing().litAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'dedicationTitle', 'memoryMessage', 'contributorName',
+          'isAnonymous', 'isPrivate', 'status', 'approvedAt', 'approvedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(candleId) && isAdmin();
+    }
+
+    match /candleHolderLocks/{holderId} {
+      // Zero-PII physical slot reservation map so clients see occupied holders without exposing pending dedications.
+      allow get: if isValidId(holderId);
+      allow list: if resource.data.areaId in ['candle-terrace-main', 'candle-terrace-wing-w', 'candle-terrace-wing-e'] || isAdmin();
+      // Atomic create-once lock bound to a matching memorialCandles/{candleRefId} document.
+      allow create: if isValidId(holderId)
+        && isValidCandleHolderLock(incoming())
+        && incoming().holderId == holderId
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/memorialCandles/$(incoming().candleRefId));
+      allow update: if false;
+      allow delete: if isValidId(holderId) && isAdmin();
+    }
+
+    match /candleConfig/{configId} {
+      allow get: if isValidId(configId) && (configId == 'main' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(configId)
+        && configId == 'main'
+        && isAdmin()
+        && isValidCandleConfig(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId)
+        && configId == 'main'
+        && isAdmin()
+        && isValidCandleConfig(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['varietiesJson', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Visitor Contributions (Google Drive Link Queue) & Curator Config
+    // -------------------------------------------------------------------------
+    function isValidDriveUrl(url) {
+      return url is string
+        && url.size() >= 12
+        && url.size() <= 1200
+        && url.matches('^https://(drive|docs)\\.google\\.com/.*');
+    }
+
+    function isValidOptionalFormUrl(url) {
+      return url is string
+        && url.size() <= 1200
+        && (url.size() == 0 || url.matches('^https://(docs\\.google\\.com/forms|forms\\.gle)/.*'));
+    }
+
+    function isValidOptionalGoogleUrl(url) {
+      return url is string
+        && url.size() <= 1200
+        && (url.size() == 0 || url.matches('^https://(drive|docs)\\.google\\.com/.*'));
+    }
+
+    function isValidContentSubmission(data) {
+      return data.keys().hasAll([
+          'submissionId', 'title', 'driveUrl', 'driveFileId', 'contentType',
+          'description', 'approximateDate', 'contributorName', 'relationship',
+          'contactEmail', 'displayPreference', 'consent', 'status',
+          'submittedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'submissionId', 'sourceType', 'googleFormResponseId',
+          'title', 'driveUrl', 'driveFileId',
+          'driveFileIds', 'driveFileNames', 'driveFileUrls',
+          'contentType', 'description', 'approximateDate', 'contributorName',
+          'relationship', 'contactEmail', 'displayPreference', 'consent',
+          'status', 'publicationMethod', 'submittedAt', 'updatedAt',
+          'reviewedAt', 'reviewedBy', 'adminNotes',
+          'publishedArchiveCollection', 'publishedArchiveId'
+        ])
+        && data.submissionId is string && data.submissionId.matches('^CON-[A-Z0-9]{6,16}$')
+        && (!('sourceType' in data) || data.sourceType in ['drive_link', 'google_form'])
+        && (!('googleFormResponseId' in data) || (data.googleFormResponseId is string && data.googleFormResponseId.size() <= 160))
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && isValidDriveUrl(data.driveUrl)
+        && data.driveFileId is string && data.driveFileId.size() <= 160 && data.driveFileId.matches('^[a-zA-Z0-9_-]*$')
+        && (!('driveFileIds' in data) || (data.driveFileIds is list && data.driveFileIds.size() <= 30 && (data.driveFileIds.size() == 0 || data.driveFileIds[0] is string)))
+        && (!('driveFileNames' in data) || (data.driveFileNames is list && data.driveFileNames.size() <= 30 && (data.driveFileNames.size() == 0 || data.driveFileNames[0] is string)))
+        && (!('driveFileUrls' in data) || (data.driveFileUrls is list && data.driveFileUrls.size() <= 30 && (data.driveFileUrls.size() == 0 || data.driveFileUrls[0] is string)))
+        && data.contentType in ['photograph', 'video', 'audio_recording', 'voice_message', 'conversation', 'document', 'personal_record', 'other']
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 2500
+        && data.approximateDate is string && data.approximateDate.size() <= 80
+        && data.contributorName is string && data.contributorName.size() <= 120
+        && data.relationship in ['friend', 'family', 'acquaintance', 'other', 'prefer_not_to_say']
+        && data.contactEmail is string && data.contactEmail.size() <= 160
+        && data.displayPreference in ['show_name', 'anonymous']
+        && data.consent is map
+        && data.consent.keys().hasAll(['permission', 'review', 'publicDisplay', 'driveOnly', 'privacyPolicy'])
+        && data.consent.keys().hasOnly(['permission', 'review', 'publicDisplay', 'driveOnly', 'privacyPolicy'])
+        && data.consent.permission is bool
+        && data.consent.review is bool
+        && data.consent.publicDisplay is bool
+        && data.consent.driveOnly is bool
+        && data.consent.privacyPolicy is bool
+        && data.status in ['pending_review', 'awaiting_access', 'needs_info', 'approved', 'published', 'unpublished', 'rejected']
+        && (!('publicationMethod' in data) || data.publicationMethod in ['website_storage', 'google_drive', 'link_only', ''])
+        && data.submittedAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('reviewedAt' in data) || data.reviewedAt is timestamp)
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128))
+        && (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 2000))
+        && (!('publishedArchiveCollection' in data) || (data.publishedArchiveCollection is string && data.publishedArchiveCollection.size() <= 60))
+        && (!('publishedArchiveId' in data) || (data.publishedArchiveId is string && data.publishedArchiveId.size() <= 128));
+    }
+
+    function isValidContributionConfig(data) {
+      return data.keys().hasAll(['curatorDriveEmail', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'curatorDriveEmail', 'googleFormUrl', 'googleFormEmbedUrl',
+          'uploadInstructions', 'acceptedCategories', 'maxFiles',
+          'maxFileSizeMb', 'contactInfo', 'isFormEnabled',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.curatorDriveEmail is string && data.curatorDriveEmail.size() <= 160
+        && (!('googleFormUrl' in data) || isValidOptionalFormUrl(data.googleFormUrl))
+        && (!('googleFormEmbedUrl' in data) || isValidOptionalFormUrl(data.googleFormEmbedUrl))
+        && (!('uploadInstructions' in data) || (data.uploadInstructions is string && data.uploadInstructions.size() <= 2500))
+        && (!('acceptedCategories' in data) || (data.acceptedCategories is list && data.acceptedCategories.size() <= 12 && (data.acceptedCategories.size() == 0 || data.acceptedCategories[0] is string)))
+        && (!('maxFiles' in data) || (data.maxFiles is number && data.maxFiles >= 0 && data.maxFiles <= 50))
+        && (!('maxFileSizeMb' in data) || (data.maxFileSizeMb is number && data.maxFileSizeMb >= 0 && data.maxFileSizeMb <= 10240))
+        && (!('contactInfo' in data) || (data.contactInfo is string && data.contactInfo.size() <= 400))
+        && (!('isFormEnabled' in data) || data.isFormEnabled is bool)
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContributionAdminSettings(data) {
+      return data.keys().hasAll([
+          'spreadsheetUrl', 'spreadsheetId', 'sheetTabName',
+          'driveFolderUrl', 'driveFolderId', 'connectionStatus',
+          'lastSyncSummary', 'lastErrorMessage', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'spreadsheetUrl', 'spreadsheetId', 'sheetTabName',
+          'driveFolderUrl', 'driveFolderId', 'connectionStatus',
+          'lastSyncAt', 'lastSyncSummary', 'lastErrorMessage',
+          'updatedBy', 'updatedAt'
+        ])
+        && isValidOptionalGoogleUrl(data.spreadsheetUrl)
+        && data.spreadsheetId is string && data.spreadsheetId.size() <= 160 && data.spreadsheetId.matches('^[a-zA-Z0-9_-]*$')
+        && data.sheetTabName is string && data.sheetTabName.size() <= 120
+        && isValidOptionalGoogleUrl(data.driveFolderUrl)
+        && data.driveFolderId is string && data.driveFolderId.size() <= 160 && data.driveFolderId.matches('^[a-zA-Z0-9_-]*$')
+        && data.connectionStatus in ['not_configured', 'configuration_required', 'connected', 'connection_error']
+        && (!('lastSyncAt' in data) || data.lastSyncAt is timestamp)
+        && data.lastSyncSummary is string && data.lastSyncSummary.size() <= 500
+        && data.lastErrorMessage is string && data.lastErrorMessage.size() <= 1000
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    match /contentSubmissions/{submissionId} {
+      // Strictly isolate private visitor submissions, contact emails, Drive references, and admin notes from public reads.
+      allow get: if isValidId(submissionId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(submissionId)
+        && isValidContentSubmission(incoming())
+        && incoming().status == 'pending_review'
+        && incoming().submittedAt == request.time
+        && incoming().updatedAt == request.time
+        && !('reviewedAt' in incoming())
+        && !('reviewedBy' in incoming())
+        && !('adminNotes' in incoming())
+        && !('publishedArchiveCollection' in incoming())
+        && !('publishedArchiveId' in incoming())
+        && (
+          isAdmin()
+          || (
+            incoming().consent.permission == true
+            && incoming().consent.review == true
+            && incoming().consent.publicDisplay == true
+            && incoming().consent.driveOnly == true
+            && incoming().consent.privacyPolicy == true
+            && (!('sourceType' in incoming()) || incoming().sourceType == 'drive_link')
+          )
+        );
+      allow update: if isValidId(submissionId)
+        && isAdmin()
+        && isValidContentSubmission(incoming())
+        && incoming().submissionId == existing().submissionId
+        && incoming().submittedAt == existing().submittedAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'contentType', 'approximateDate',
+          'displayPreference', 'status', 'publicationMethod',
+          'driveFileIds', 'driveFileNames', 'driveFileUrls',
+          'reviewedAt', 'reviewedBy', 'adminNotes',
+          'publishedArchiveCollection', 'publishedArchiveId',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(submissionId) && isAdmin();
+    }
+
+    match /contributionConfig/{configId} {
+      allow get: if isValidId(configId) && (configId == 'main' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(configId)
+        && configId == 'main'
+        && isAdmin()
+        && isValidContributionConfig(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId)
+        && configId == 'main'
+        && isAdmin()
+        && isValidContributionConfig(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'curatorDriveEmail', 'googleFormUrl', 'googleFormEmbedUrl',
+          'uploadInstructions', 'acceptedCategories', 'maxFiles',
+          'maxFileSizeMb', 'contactInfo', 'isFormEnabled',
+          'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /contributionAdminSettings/{configId} {
+      // Strictly administrator-only private spreadsheet & Drive folder identifiers.
+      allow get: if isValidId(configId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(configId)
+        && configId == 'main'
+        && isAdmin()
+        && isValidContributionAdminSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId)
+        && configId == 'main'
+        && isAdmin()
+        && isValidContributionAdminSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'spreadsheetUrl', 'spreadsheetId', 'sheetTabName',
+          'driveFolderUrl', 'driveFolderId', 'connectionStatus',
+          'lastSyncAt', 'lastSyncSummary', 'lastErrorMessage',
+          'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Music & Sound Management System
+    // -------------------------------------------------------------------------
+    function isValidAudioAsset(data) {
+      return data.keys().hasAll([
+          'audioAssetId', 'title', 'storageUrl', 'storagePath', 'fileName',
+          'fileSize', 'duration', 'mimeType', 'uploadedAt', 'updatedAt',
+          'uploadedBy', 'status', 'rightsInformation', 'defaultStartTime',
+          'defaultEndTime'
+        ])
+        && data.keys().hasOnly([
+          'audioAssetId', 'title', 'storageUrl', 'storagePath', 'fileName',
+          'fileSize', 'duration', 'mimeType', 'uploadedAt', 'updatedAt',
+          'uploadedBy', 'status', 'rightsInformation', 'defaultStartTime',
+          'defaultEndTime'
+        ])
+        && isValidId(data.audioAssetId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && isSafeUrl(data.storageUrl) && data.storageUrl.size() >= 8
+        && data.storagePath is string && data.storagePath.size() <= 320
+        && data.fileName is string && data.fileName.size() <= 220
+        && data.fileSize is number && data.fileSize >= 0 && data.fileSize <= 45000000
+        && data.duration is number && data.duration >= 0 && data.duration <= 7200
+        && data.mimeType is string && data.mimeType.size() >= 5 && data.mimeType.size() <= 80
+        && data.uploadedAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.uploadedBy)
+        && data.status in ['enabled', 'disabled']
+        && data.rightsInformation is string && data.rightsInformation.size() <= 400
+        && data.defaultStartTime is number && data.defaultStartTime >= 0 && data.defaultStartTime <= 7200
+        && data.defaultEndTime is number && data.defaultEndTime >= 0 && data.defaultEndTime <= 7200;
+    }
+
+    function isValidPageMusicSettings(data) {
+      return data.keys().hasAll([
+          'pageKey', 'enabled', 'isPublic', 'playbackMode', 'defaultTrackId',
+          'availableTracksJson', 'visitorSelectionEnabled', 'volume',
+          'loopEnabled', 'startTime', 'endTime', 'fadeInDuration',
+          'fadeOutDuration', 'youtubeTrackId', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'pageKey', 'enabled', 'isPublic', 'playbackMode', 'defaultTrackId',
+          'availableTracksJson', 'visitorSelectionEnabled', 'volume',
+          'loopEnabled', 'startTime', 'endTime', 'fadeInDuration',
+          'fadeOutDuration', 'youtubeTrackId', 'updatedAt', 'updatedBy'
+        ])
+        && data.pageKey is string && data.pageKey.size() >= 1 && data.pageKey.size() <= 40 && data.pageKey.matches('^[a-z0-9_-]+$')
+        && data.enabled is bool
+        && data.isPublic is bool
+        && data.playbackMode in ['none', 'uploaded', 'youtube', 'both']
+        && data.defaultTrackId is string && data.defaultTrackId.size() <= 128
+        && data.availableTracksJson is string && data.availableTracksJson.size() >= 2 && data.availableTracksJson.size() <= 12000
+        && data.visitorSelectionEnabled is bool
+        && data.volume is number && data.volume >= 0 && data.volume <= 1
+        && data.loopEnabled is bool
+        && data.startTime is number && data.startTime >= 0 && data.startTime <= 7200
+        && data.endTime is number && data.endTime >= 0 && data.endTime <= 7200
+        && data.fadeInDuration is number && data.fadeInDuration >= 0 && data.fadeInDuration <= 15
+        && data.fadeOutDuration is number && data.fadeOutDuration >= 0 && data.fadeOutDuration <= 15
+        && data.youtubeTrackId is string && data.youtubeTrackId.size() <= 128
+        && data.updatedAt is timestamp
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidYoutubeMusicTrack(data) {
+      return data.keys().hasAll([
+          'trackId', 'title', 'youtubeVideoId', 'youtubeUrl', 'thumbnailUrl',
+          'channelName', 'startTime', 'endTime', 'pageAssignmentsJson',
+          'enabled', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'trackId', 'title', 'youtubeVideoId', 'youtubeUrl', 'thumbnailUrl',
+          'channelName', 'startTime', 'endTime', 'pageAssignmentsJson',
+          'enabled', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.trackId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.youtubeVideoId is string && data.youtubeVideoId.matches('^[a-zA-Z0-9_-]{6,20}$')
+        && data.youtubeUrl is string && data.youtubeUrl.size() >= 12 && data.youtubeUrl.size() <= 500 && data.youtubeUrl.matches('^https://(www\\.|m\\.|music\\.)?(youtube\\.com|youtu\\.be)/.*')
+        && isSafeUrl(data.thumbnailUrl)
+        && data.channelName is string && data.channelName.size() <= 160
+        && data.startTime is number && data.startTime >= 0 && data.startTime <= 36000
+        && data.endTime is number && data.endTime >= 0 && data.endTime <= 36000
+        && data.pageAssignmentsJson is string && data.pageAssignmentsJson.size() >= 2 && data.pageAssignmentsJson.size() <= 4000
+        && data.enabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /audioAssets/{audioAssetId} {
+      allow get: if isValidId(audioAssetId) && (existing().status == 'enabled' || isAdmin());
+      allow list: if resource.data.status == 'enabled' || isAdmin();
+      allow create: if isValidId(audioAssetId)
+        && isAdmin()
+        && isValidAudioAsset(incoming())
+        && incoming().audioAssetId == audioAssetId
+        && incoming().uploadedBy == request.auth.uid
+        && incoming().uploadedAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(audioAssetId)
+        && isAdmin()
+        && isValidAudioAsset(incoming())
+        && incoming().audioAssetId == existing().audioAssetId
+        && incoming().uploadedAt == existing().uploadedAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'storageUrl', 'storagePath', 'fileName', 'fileSize',
+          'duration', 'mimeType', 'status', 'rightsInformation',
+          'defaultStartTime', 'defaultEndTime', 'updatedAt'
+        ]);
+      allow delete: if isValidId(audioAssetId) && isAdmin();
+    }
+
+    match /pageMusicSettings/{pageKey} {
+      allow get: if isValidId(pageKey) && (existing().isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isAdmin();
+      allow create: if isValidId(pageKey)
+        && isAdmin()
+        && isValidPageMusicSettings(incoming())
+        && incoming().pageKey == pageKey
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(pageKey)
+        && isAdmin()
+        && isValidPageMusicSettings(incoming())
+        && incoming().pageKey == existing().pageKey
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'enabled', 'isPublic', 'playbackMode', 'defaultTrackId',
+          'availableTracksJson', 'visitorSelectionEnabled', 'volume',
+          'loopEnabled', 'startTime', 'endTime', 'fadeInDuration',
+          'fadeOutDuration', 'youtubeTrackId', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(pageKey) && isAdmin();
+    }
+
+    match /youtubeMusicTracks/{trackId} {
+      allow get: if isValidId(trackId) && (existing().enabled == true || isAdmin());
+      allow list: if resource.data.enabled == true || isAdmin();
+      allow create: if isValidId(trackId)
+        && isAdmin()
+        && isValidYoutubeMusicTrack(incoming())
+        && incoming().trackId == trackId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(trackId)
+        && isAdmin()
+        && isValidYoutubeMusicTrack(incoming())
+        && incoming().trackId == existing().trackId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'youtubeVideoId', 'youtubeUrl', 'thumbnailUrl',
+          'channelName', 'startTime', 'endTime', 'pageAssignmentsJson',
+          'enabled', 'updatedAt'
+        ]);
+      allow delete: if isValidId(trackId) && isAdmin();
+    }
   }
 }
 

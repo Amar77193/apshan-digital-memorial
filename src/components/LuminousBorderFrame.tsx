@@ -98,9 +98,19 @@ export function LuminousBorderFrame({
       return () => window.removeEventListener('resize', measure);
     }
 
-    const ro = new ResizeObserver(() => measure());
+    let rafId: number | null = null;
+    const ro = new ResizeObserver(() => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        measure();
+      });
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
   }, []);
 
   const durationSec = importance === 'major' ? 7.4 : importance === 'minor' ? 6.2 : 6.8;

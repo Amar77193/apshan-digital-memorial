@@ -60,7 +60,8 @@ export const ALL_SECTIONS: {
   { id: 'reflection', index: '19', label: 'Reflection on Life', subtitle: 'Quiet notes on time, company, and memory', group: 'Reflections & Care' },
   { id: 'remembered', index: '20', label: 'A Life Remembered', subtitle: 'Closing portrait and written summary', group: 'Reflections & Care' },
   { id: 'about', index: '21', label: 'About & Privacy', subtitle: 'Why this archive exists and consent rules', group: 'Reflections & Care' },
-  { id: 'admin', index: '22', label: 'Administrator', subtitle: 'Imports, moderation, and private layer', group: 'Reflections & Care' },
+  { id: 'contribute', index: '22', label: 'Contribute to the Archive', subtitle: 'Share photos, audio, or records via Google Drive', group: 'Reflections & Care' },
+  { id: 'admin', index: '23', label: 'Administrator', subtitle: 'Imports, moderation, and private layer', group: 'Reflections & Care' },
 ];
 
 const DRAWER_GROUPS: ('Essential Views' | 'Saved Records' | 'Memorial Spaces' | 'Reflections & Care')[] = [

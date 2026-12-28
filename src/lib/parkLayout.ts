@@ -9,6 +9,7 @@
 export type ParkZoneId =
   | 'entrance'
   | 'memorial'
+  | 'candles'
   | 'community'
   | 'woodland'
   | 'lawn'
@@ -138,6 +139,37 @@ export const REFLECTION_BASIN = {
   innerRadius: 2.75,
 } as const;
 
+export const CANDLE_TERRACE_ANCHOR = {
+  x: -18.5,
+  z: -31.5,
+  rotationY: 0.42,
+  platformRadius: 7.4,
+  wallRadius: 4.85,
+  approachRadius: 6.2,
+} as const;
+
+function terraceWorldPoint(lx: number, lz: number): ParkPoint {
+  const c = Math.cos(CANDLE_TERRACE_ANCHOR.rotationY);
+  const s = Math.sin(CANDLE_TERRACE_ANCHOR.rotationY);
+  return {
+    x: Math.round((CANDLE_TERRACE_ANCHOR.x + lx * c + lz * s) * 100) / 100,
+    z: Math.round((CANDLE_TERRACE_ANCHOR.z - lx * s + lz * c) * 100) / 100,
+  };
+}
+
+export const CANDLE_TERRACE_BENCHES: ParkBenchDef[] = [
+  {
+    id: 'bench-candle-w',
+    ...terraceWorldPoint(-4.65, 3.35),
+    rotationY: CANDLE_TERRACE_ANCHOR.rotationY + 0.96,
+  },
+  {
+    id: 'bench-candle-e',
+    ...terraceWorldPoint(4.65, 3.35),
+    rotationY: CANDLE_TERRACE_ANCHOR.rotationY - 0.96,
+  },
+];
+
 export const PARK_BENCHES: ParkBenchDef[] = [
   // Preserved original Quiet Corner bench beside Central Memorial
   { id: 'bench-corner-orig', x: 8.6, z: -5.8, rotationY: -0.68, hasPad: true, padRadius: 2.05 },
@@ -177,6 +209,24 @@ export const PARK_ZONES: ParkZoneDef[] = [
     yaw: 0,
     overviewPos: { x: 3.4, y: 3.6, z: -6.0 },
     overviewTarget: { x: 0, y: 1.45, z: -14.6 },
+  },
+  {
+    id: 'candles',
+    label: 'Candle Terrace',
+    shortLabel: 'Candles',
+    description: 'Sheltered stone terrace northwest of the memorial for lighting remembrance candles.',
+    spawn: terraceWorldPoint(0, 6.4),
+    yaw: -CANDLE_TERRACE_ANCHOR.rotationY,
+    overviewPos: {
+      x: terraceWorldPoint(1.2, 8.6).x,
+      y: 3.45,
+      z: terraceWorldPoint(1.2, 8.6).z,
+    },
+    overviewTarget: {
+      x: terraceWorldPoint(0, -1.8).x,
+      y: 0.95,
+      z: terraceWorldPoint(0, -1.8).z,
+    },
   },
   {
     id: 'community',
@@ -399,6 +449,22 @@ function buildParkPaths(): ParkPathDef[] {
     false,
   );
 
+  // 8. Curved stone Candle Terrace Walk connecting North Memorial Walk -> Terrace -> Outer Loop
+  const candleApproach = terraceWorldPoint(0, 5.4);
+  const candleWalk = sampleCatmullRom(
+    [
+      { x: -1.6, z: -24.8 },
+      { x: -8.8, z: -25.8 },
+      candleApproach,
+      { x: -24.4, z: -27.2 },
+      { x: -26.4, z: -34.2 },
+      { x: -24.6, z: -44.2 },
+      { x: -18, z: -54 },
+    ],
+    6,
+    false,
+  );
+
   return [
     { id: 'avenue-south', name: 'Main Entrance Avenue', material: 'gravel', halfWidth: 2.05, closed: false, points: northSouthSouth },
     { id: 'avenue-north', name: 'North Memorial Walk', material: 'gravel', halfWidth: 1.35, closed: false, points: northSpur },
@@ -407,6 +473,7 @@ function buildParkPaths(): ParkPathDef[] {
     { id: 'woodland-trail', name: 'Woodland Walking Trail', material: 'stone', halfWidth: 1.25, closed: false, points: woodlandTrail },
     { id: 'sanctuary-spur', name: 'Quiet Corner Walk', material: 'gravel', halfWidth: 1.15, closed: false, points: sanctuaryPath },
     { id: 'lawn-link', name: 'Meadow Path', material: 'gravel', halfWidth: 1.1, closed: false, points: lawnLink },
+    { id: 'candle-walk', name: 'Candle Terrace Walk', material: 'stone', halfWidth: 1.18, closed: false, points: candleWalk },
   ];
 }
 
@@ -456,6 +523,9 @@ export function isPointOnAnyParkPath(x: number, z: number, extraMargin = 0): boo
   if (Math.hypot(x - REFLECTION_BASIN.x, z - REFLECTION_BASIN.z) <= 5.4 + extraMargin) {
     return true;
   }
+  if (Math.hypot(x - CANDLE_TERRACE_ANCHOR.x, z - CANDLE_TERRACE_ANCHOR.z) <= CANDLE_TERRACE_ANCHOR.platformRadius + extraMargin) {
+    return true;
+  }
   return pathSignedDistance(x, z) <= extraMargin;
 }
 
@@ -489,6 +559,11 @@ export function parkGroundHeightAt(x: number, z: number): number {
   const basinDist = Math.hypot(x - REFLECTION_BASIN.x, z - REFLECTION_BASIN.z);
   const basinFlatten = Math.min(1, Math.max(0, (basinDist - 6.0) / 7));
   h *= 0.12 + 0.88 * basinFlatten;
+
+  // Flatten Candle Remembrance Terrace so the stone platform, wall, and candle ledges sit flush
+  const candleDist = Math.hypot(x - CANDLE_TERRACE_ANCHOR.x, z - CANDLE_TERRACE_ANCHOR.z);
+  const candleFlatten = Math.min(1, Math.max(0, (candleDist - 8.2) / 7.5));
+  h *= 0.05 + 0.95 * candleFlatten;
 
   return h;
 }
@@ -572,9 +647,10 @@ function buildParkTrees(): ParkTreePlacement[] {
     if (trees.length >= 88) break;
     // Keep sightline straight from entrance to memorial open
     if (Math.abs(c.x) < 9.5 && c.z > -16 && c.z < 52) continue;
-    // Avoid reflection basin & central plaza
+    // Avoid reflection basin, candle terrace & central plaza
     if (Math.hypot(c.x - CENTRAL_MEMORIAL.x, c.z - CENTRAL_MEMORIAL.z) < 10.5) continue;
     if (Math.hypot(c.x - REFLECTION_BASIN.x, c.z - REFLECTION_BASIN.z) < 8.5) continue;
+    if (Math.hypot(c.x - CANDLE_TERRACE_ANCHOR.x, c.z - CANDLE_TERRACE_ANCHOR.z) < 10.2) continue;
     if (Math.hypot(c.x - GARDENING_STATION.x, c.z - GARDENING_STATION.z) < 5.0) continue;
     // Avoid paths
     if (pathSignedDistance(c.x, c.z) < 2.2) continue;
@@ -641,6 +717,31 @@ export const PARK_COLLIDERS: ParkCollider[] = [
   { kind: 'box', x: GARDENING_STATION.x, z: GARDENING_STATION.z, halfW: 1.6, halfD: 0.9, rotationY: GARDENING_STATION.rotationY, label: 'Gardening station' },
   // Quiet Sanctuary reflection basin
   { kind: 'circle', x: REFLECTION_BASIN.x, z: REFLECTION_BASIN.z, radius: REFLECTION_BASIN.outerRadius + 0.1, label: 'Reflection basin' },
+  // Candle Remembrance Terrace windbreak wall arc (prevents walking through sheltering stone wall)
+  ...Array.from({ length: 9 }, (_, i) => {
+    const a = -1.16 + (i / 8) * 2.32;
+    const p = terraceWorldPoint(
+      Math.sin(a) * CANDLE_TERRACE_ANCHOR.wallRadius,
+      -Math.cos(a) * CANDLE_TERRACE_ANCHOR.wallRadius,
+    );
+    return { kind: 'circle' as const, x: p.x, z: p.z, radius: 0.36, label: `Candle wall ${i + 1}` };
+  }),
+  // Candle Remembrance Terrace tiered granite ledge arc (visitors approach flush without clipping through)
+  ...Array.from({ length: 9 }, (_, i) => {
+    const a = -1.0 + (i / 8) * 2.0;
+    const p = terraceWorldPoint(Math.sin(a) * 3.42, -Math.cos(a) * 3.42);
+    return { kind: 'circle' as const, x: p.x, z: p.z, radius: 0.62, label: `Candle ledge ${i + 1}` };
+  }),
+  // Flanking natural stone benches on the Candle Terrace
+  ...CANDLE_TERRACE_BENCHES.map((b) => ({
+    kind: 'box' as const,
+    x: b.x,
+    z: b.z,
+    halfW: 0.88,
+    halfD: 0.36,
+    rotationY: b.rotationY,
+    label: b.id,
+  })),
   // All park benches
   ...PARK_BENCHES.map((b) => ({
     kind: 'box' as const,
@@ -813,4 +914,9 @@ export function getBedApproachCamera(
     pos: { x: cx, y: cy, z: cz },
     target: { x: bed.centerX, y: ty, z: bed.centerZ },
   };
+}
+
+/** True when a walking visitor is inside the Candle Remembrance Terrace approach radius. */
+export function isNearCandleTerrace(x: number, z: number, maxDist = CANDLE_TERRACE_ANCHOR.approachRadius): boolean {
+  return Math.hypot(x - CANDLE_TERRACE_ANCHOR.x, z - CANDLE_TERRACE_ANCHOR.z) <= maxDist;
 }

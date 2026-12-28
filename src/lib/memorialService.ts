@@ -7,6 +7,7 @@ import {
   getDocs,
   limit,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -21,6 +22,12 @@ import {
 } from './defaults';
 import { loadExtendedPublicArchive } from './archiveService';
 import { uploadImageToFirestore } from './freeMediaStore';
+import {
+  fetchContributionConfig,
+  fetchPublicAudioAssets,
+  fetchPublicPageMusicSettings,
+  fetchPublicYoutubeTracks,
+} from './musicService';
 import { encodeLegacyGardenMeta, parseGardenPlant } from './gardenCatalog';
 import {
   auth,
@@ -32,16 +39,32 @@ import {
   sanitizeUrl,
   storage,
 } from './firebase';
+import {
+  CANDLE_MESSAGE_MAX_LEN,
+  CANDLE_NAME_MAX_LEN,
+  CANDLE_TERRACE_AREA_MAIN,
+  CANDLE_TERRACE_WING_EAST,
+  CANDLE_TERRACE_WING_WEST,
+  CANDLE_TITLE_MAX_LEN,
+  DEFAULT_CANDLE_VARIETIES,
+  getCandleHolderById,
+  normalizeCandleVarieties,
+  resolveCandleVariety,
+} from './candleCatalog';
+import { parkGroundHeightAt } from './parkLayout';
 import type {
   AdminUser,
   AudioCategory,
   AudioRecording,
+  CandleHolderLock,
+  CandleVarietyConfig,
   ConsentRecord,
   GardenEvent,
   GardenPlant,
   GardenSpecies,
   LegacyInitiative,
   MemorialArchiveData,
+  MemorialCandle,
   MemoryEntry,
   MemoryFormat,
   MemoryPromptKey,
@@ -245,6 +268,13 @@ export async function loadPublicArchive(): Promise<MemorialArchiveData> {
     legacyInitiatives,
     tableEntries,
     reflectionsRaw,
+    memorialCandles,
+    candleHolderLocks,
+    candleVarieties,
+    contributionConfig,
+    audioAssets,
+    pageMusicSettings,
+    youtubeMusicTracks,
     extended,
   ] = await Promise.all([
     fetchPublicQuery<MuseumRoom>('museumRooms', [where('isPublic', '==', true)], 50),
@@ -269,14 +299,25 @@ export async function loadPublicArchive(): Promise<MemorialArchiveData> {
       [where('status', '==', 'approved'), where('isPrivate', '==', false)],
       120,
     ),
-    fetchPublicQuery<GardenEvent>('gardenEvents', [where('isPublic', '==', true)], 50),
-    fetchPublicQuery<LegacyInitiative>('legacyInitiatives', [where('isPublic', '==', true)], 50),
+    fetchPublicQuery<GardenEvent>('gardenEvents', [where('isPublic', '==', true)], 40),
+    fetchPublicQuery<LegacyInitiative>('legacyInitiatives', [where('isPublic', '==', true)], 40),
     fetchPublicQuery<TableEntry>(
       'tableEntries',
       [where('status', '==', 'approved'), where('isPrivate', '==', false)],
       120,
     ),
     fetchPublicQuery<ReflectionPassage>('reflections', [where('isPublic', '==', true)], 40),
+    fetchPublicQuery<MemorialCandle>(
+      'memorialCandles',
+      [where('status', '==', 'approved'), where('isPrivate', '==', false)],
+      64,
+    ).catch(() => [] as MemorialCandle[]),
+    fetchCandleHolderLocks().catch(() => [] as CandleHolderLock[]),
+    fetchCandleVarieties().catch(() => DEFAULT_CANDLE_VARIETIES),
+    fetchContributionConfig().catch(() => null),
+    fetchPublicAudioAssets().catch(() => []),
+    fetchPublicPageMusicSettings().catch(() => []),
+    fetchPublicYoutubeTracks().catch(() => []),
     loadExtendedPublicArchive(),
   ]);
 
@@ -300,8 +341,51 @@ export async function loadPublicArchive(): Promise<MemorialArchiveData> {
     legacyInitiatives,
     tableEntries,
     reflections,
+    memorialCandles,
+    candleHolderLocks,
+    candleVarieties,
+    curatorDriveEmail: contributionConfig?.curatorDriveEmail || '',
+    contributionConfig: contributionConfig || undefined,
+    audioAssets,
+    pageMusicSettings,
+    youtubeMusicTracks,
     ...extended,
   };
+}
+
+export async function fetchCandleHolderLocks(): Promise<CandleHolderLock[]> {
+  try {
+    const q = query(
+      collection(db, 'candleHolderLocks'),
+      where('areaId', 'in', [
+        CANDLE_TERRACE_AREA_MAIN,
+        CANDLE_TERRACE_WING_WEST,
+        CANDLE_TERRACE_WING_EAST,
+      ]),
+      limit(64),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ ...(d.data() as CandleHolderLock), holderId: d.id }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'candleHolderLocks');
+  }
+}
+
+export async function fetchCandleVarieties(): Promise<CandleVarietyConfig[]> {
+  try {
+    const snap = await getDoc(doc(db, 'candleConfig', 'main'));
+    if (snap.exists()) {
+      const data = snap.data() as { varietiesJson?: string; varieties?: CandleVarietyConfig[] };
+      if (typeof data.varietiesJson === 'string') {
+        const parsed = JSON.parse(data.varietiesJson) as CandleVarietyConfig[];
+        return normalizeCandleVarieties(parsed);
+      }
+      return normalizeCandleVarieties(data.varieties);
+    }
+    return DEFAULT_CANDLE_VARIETIES;
+  } catch {
+    return DEFAULT_CANDLE_VARIETIES;
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -589,6 +673,119 @@ export async function submitGardenPlant(input: {
   return id;
 }
 
+export async function submitMemorialCandle(input: {
+  candleType: string;
+  colorHex?: string;
+  holderId: string;
+  title?: string;
+  message?: string;
+  contributorName?: string;
+  isAnonymous: boolean;
+  isPrivate: boolean;
+  consentGiven: boolean;
+}): Promise<{ id: string; candle: MemorialCandle }> {
+  if (!input.consentGiven) {
+    throw new Error('Explicit consent is required before lighting a candle.');
+  }
+  const holder = getCandleHolderById(input.holderId);
+  if (!holder) {
+    throw new Error('The selected candle holder could not be found.');
+  }
+
+  const id = createDocumentId('candle');
+  const safeCandleType = (input.candleType.trim().replace(/[^a-zA-Z0-9_-]/g, '') || 'ivory_white').slice(0, 60);
+  const rawHex = typeof input.colorHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(input.colorHex)
+    ? input.colorHex
+    : resolveCandleVariety(safeCandleType).waxHex;
+  const safeColorHex = /^#[0-9a-fA-F]{6}$/.test(rawHex) ? rawHex : '#F2EFE6';
+  const safeTitle = (input.title || '').trim().slice(0, CANDLE_TITLE_MAX_LEN);
+  const safeMessage = (input.message || '').trim().slice(0, CANDLE_MESSAGE_MAX_LEN);
+  const safeContributor = input.isAnonymous ? '' : (input.contributorName || '').trim().slice(0, CANDLE_NAME_MAX_LEN);
+  const worldY = Math.round((parkGroundHeightAt(holder.worldX, holder.worldZ) + holder.surfaceOffsetY) * 1000) / 1000;
+  const isoNow = new Date().toISOString();
+
+  const candlePayload = {
+    candleType: safeCandleType,
+    colorHex: safeColorHex,
+    holderId: holder.id,
+    areaId: holder.areaId,
+    worldX: holder.worldX,
+    worldY,
+    worldZ: holder.worldZ,
+    rotation: holder.rotation,
+    dedicationTitle: safeTitle,
+    memoryMessage: safeMessage,
+    contributorName: safeContributor,
+    isAnonymous: Boolean(input.isAnonymous),
+    status: 'pending' as ModerationStatus,
+    isPrivate: Boolean(input.isPrivate),
+    consentGiven: true,
+    createdAt: serverTimestamp(),
+    litAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  const lockPayload = {
+    holderId: holder.id,
+    candleRefId: id,
+    areaId: holder.areaId,
+    createdAt: serverTimestamp(),
+  };
+
+  const candleRef = doc(db, 'memorialCandles', id);
+  const lockRef = doc(db, 'candleHolderLocks', holder.id);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const existingLock = await tx.get(lockRef);
+      if (existingLock.exists()) {
+        const err = new Error('This candle holder was just lit by another visitor. Please choose an open holder.');
+        (err as { code?: string }).code = 'holder-taken';
+        throw err;
+      }
+      tx.set(lockRef, lockPayload);
+      tx.set(candleRef, candlePayload);
+    });
+  } catch (error) {
+    const code = (error as { code?: string })?.code || '';
+    if (code === 'holder-taken') throw error;
+    handleFirestoreError(error, OperationType.CREATE, `memorialCandles/${id}`);
+  }
+
+  // Non-blocking consent audit log (must not undo an already committed candle transaction)
+  writeConsentRecord(
+    'memorial_candle',
+    id,
+    formatContributor(safeContributor, Boolean(input.isAnonymous)),
+    Boolean(input.isPrivate),
+    'Contributor consented to placing this remembrance candle in the garden pending review.',
+  ).catch(() => {});
+
+  const localCandle: MemorialCandle = {
+    id,
+    candleType: safeCandleType,
+    colorHex: safeColorHex,
+    holderId: holder.id,
+    areaId: holder.areaId,
+    worldX: holder.worldX,
+    worldY,
+    worldZ: holder.worldZ,
+    rotation: holder.rotation,
+    dedicationTitle: safeTitle,
+    memoryMessage: safeMessage,
+    contributorName: safeContributor,
+    isAnonymous: Boolean(input.isAnonymous),
+    status: 'pending',
+    isPrivate: Boolean(input.isPrivate),
+    consentGiven: true,
+    createdAt: isoNow,
+    litAt: isoNow,
+    isLocalPending: true,
+  };
+
+  return { id, candle: localCandle };
+}
+
 export async function submitTableEntry(input: {
   category: TableCategory;
   title: string;
@@ -675,6 +872,9 @@ export interface AdminWorkspaceData {
   quiltTiles: QuiltTile[];
   gardenPlants: GardenPlant[];
   gardenEvents: GardenEvent[];
+  memorialCandles: MemorialCandle[];
+  candleHolderLocks: CandleHolderLock[];
+  candleVarieties: CandleVarietyConfig[];
   legacyInitiatives: LegacyInitiative[];
   volunteerSubmissions: VolunteerSubmission[];
   tableEntries: TableEntry[];
@@ -702,6 +902,9 @@ export async function loadAdminWorkspace(): Promise<AdminWorkspaceData> {
     quiltTiles,
     gardenPlants,
     gardenEvents,
+    memorialCandles,
+    candleHolderLocks,
+    candleVarieties,
     legacyInitiatives,
     volunteerSubmissions,
     tableEntries,
@@ -719,6 +922,9 @@ export async function loadAdminWorkspace(): Promise<AdminWorkspaceData> {
     fetchAdminCollection<QuiltTile>('quiltTiles', 160),
     fetchAdminCollection<GardenPlant>('gardenPlants', 160),
     fetchAdminCollection<GardenEvent>('gardenEvents', 80),
+    fetchAdminCollection<MemorialCandle>('memorialCandles', 120).catch(() => [] as MemorialCandle[]),
+    fetchAdminCollection<CandleHolderLock>('candleHolderLocks', 80).catch(() => [] as CandleHolderLock[]),
+    fetchCandleVarieties().catch(() => DEFAULT_CANDLE_VARIETIES),
     fetchAdminCollection<LegacyInitiative>('legacyInitiatives', 80),
     fetchAdminCollection<VolunteerSubmission>('volunteerSubmissions', 160),
     fetchAdminCollection<TableEntry>('tableEntries', 200),
@@ -740,6 +946,9 @@ export async function loadAdminWorkspace(): Promise<AdminWorkspaceData> {
     quiltTiles,
     gardenPlants: gardenPlants.map(parseGardenPlant),
     gardenEvents,
+    memorialCandles,
+    candleHolderLocks,
+    candleVarieties,
     legacyInitiatives,
     volunteerSubmissions,
     tableEntries,
@@ -993,6 +1202,77 @@ export async function removeDocument(collectionName: string, id: string): Promis
   }
 }
 
+export async function moderateMemorialCandle(
+  candle: MemorialCandle,
+  updates: { status?: ModerationStatus; isPrivate?: boolean },
+): Promise<void> {
+  const payload: Record<string, unknown> = {
+    ...updates,
+    updatedAt: serverTimestamp(),
+  };
+  if (updates.status === 'approved') {
+    payload.approvedAt = serverTimestamp();
+    payload.approvedBy = (auth.currentUser?.uid || 'admin').slice(0, 128);
+  }
+  try {
+    await updateDoc(doc(db, 'memorialCandles', candle.id), payload);
+    if (updates.status === 'rejected') {
+      // Reopen the physical candle holder slot when a candle is rejected
+      await deleteDoc(doc(db, 'candleHolderLocks', candle.holderId)).catch(() => {});
+    } else if (updates.status === 'approved') {
+      // Re-ensure lock exists if an admin re-approves a previously rejected candle
+      const lockSnap = await getDoc(doc(db, 'candleHolderLocks', candle.holderId));
+      if (!lockSnap.exists()) {
+        await setDoc(doc(db, 'candleHolderLocks', candle.holderId), {
+          holderId: candle.holderId,
+          candleRefId: candle.id,
+          areaId: candle.areaId || CANDLE_TERRACE_AREA_MAIN,
+          createdAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `memorialCandles/${candle.id}`);
+  }
+}
+
+export async function updateMemorialCandleDetails(
+  candle: MemorialCandle,
+  updates: { title: string; message: string },
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'memorialCandles', candle.id), {
+      dedicationTitle: updates.title.trim().slice(0, CANDLE_TITLE_MAX_LEN),
+      memoryMessage: updates.message.trim().slice(0, CANDLE_MESSAGE_MAX_LEN),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `memorialCandles/${candle.id}`);
+  }
+}
+
+export async function deleteMemorialCandle(candle: MemorialCandle): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'memorialCandles', candle.id));
+    await deleteDoc(doc(db, 'candleHolderLocks', candle.holderId)).catch(() => {});
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `memorialCandles/${candle.id}`);
+  }
+}
+
+export async function saveCandleVarietiesConfig(varieties: CandleVarietyConfig[]): Promise<void> {
+  const safeVarieties = normalizeCandleVarieties(varieties).slice(0, 12);
+  try {
+    await setDoc(doc(db, 'candleConfig', 'main'), {
+      varietiesJson: JSON.stringify(safeVarieties),
+      updatedAt: serverTimestamp(),
+      updatedBy: (auth.currentUser?.uid || 'admin').slice(0, 128),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'candleConfig/main');
+  }
+}
+
 export async function saveGardenEvent(
   id: string | null,
   event: {
@@ -1128,6 +1408,184 @@ export async function addCuratorAudio(input: {
     return id;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `audioRecordings/${id}`);
+  }
+}
+
+export async function updateAudioRecordingDetails(
+  id: string,
+  input: {
+    title: string;
+    contributorName: string;
+    isAnonymous: boolean;
+    category: AudioCategory;
+    description: string;
+    durationSeconds: number;
+    audioUrl: string;
+    relatedPhotoUrl: string;
+    transcript: string;
+    status: ModerationStatus;
+    isPrivate: boolean;
+  },
+): Promise<void> {
+  const safeTitle = input.title.trim().slice(0, 160);
+  if (!safeTitle) {
+    throw new Error('Please enter a title for this audio recording.');
+  }
+  const rawAudio = input.audioUrl.trim();
+  const safeAudioUrl = sanitizeUrl(rawAudio);
+  if (rawAudio && !safeAudioUrl) {
+    throw new Error('Please enter a valid https:// audio URL or upload a file.');
+  }
+  const rawPhoto = input.relatedPhotoUrl.trim();
+  const safePhotoUrl = sanitizeUrl(rawPhoto);
+  if (rawPhoto && !safePhotoUrl) {
+    throw new Error('Please enter a valid https:// photo URL or upload a photo.');
+  }
+  try {
+    await updateDoc(doc(db, 'audioRecordings', id), {
+      title: safeTitle,
+      contributorName: input.isAnonymous ? '' : input.contributorName.trim().slice(0, 100),
+      isAnonymous: Boolean(input.isAnonymous),
+      category: input.category,
+      description: input.description.trim().slice(0, 1200),
+      durationSeconds: Math.max(0, Math.min(7200, Math.round(Number(input.durationSeconds) || 0))),
+      audioUrl: safeAudioUrl,
+      relatedPhotoUrl: safePhotoUrl,
+      transcript: input.transcript.trim().slice(0, 4000),
+      status: input.status,
+      isPrivate: Boolean(input.isPrivate),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `audioRecordings/${id}`);
+  }
+}
+
+export async function updateMemoryDetails(
+  id: string,
+  input: {
+    promptKey: MemoryPromptKey;
+    format: MemoryFormat;
+    title: string;
+    body: string;
+    contributorName: string;
+    isAnonymous: boolean;
+    category: string;
+    mediaUrl: string;
+    dateLabel: string;
+    status: ModerationStatus;
+    isPrivate: boolean;
+  },
+): Promise<void> {
+  const safeTitle = input.title.trim().slice(0, 160);
+  const safeBody = input.body.trim().slice(0, 4000);
+  if (!safeTitle) {
+    throw new Error('Please enter a memory title.');
+  }
+  if (!safeBody) {
+    throw new Error('Memory text cannot be empty.');
+  }
+  const rawMedia = input.mediaUrl.trim();
+  const safeMediaUrl = sanitizeUrl(rawMedia);
+  if (rawMedia && !safeMediaUrl) {
+    throw new Error('Please enter a valid https:// media URL or upload a file.');
+  }
+  try {
+    await updateDoc(doc(db, 'memories', id), {
+      promptKey: input.promptKey,
+      format: input.format,
+      title: safeTitle,
+      body: safeBody,
+      contributorName: input.isAnonymous ? '' : input.contributorName.trim().slice(0, 100),
+      isAnonymous: Boolean(input.isAnonymous),
+      category: input.category.trim().slice(0, 60),
+      mediaUrl: safeMediaUrl,
+      dateLabel: input.dateLabel.trim().slice(0, 60),
+      status: input.status,
+      isPrivate: Boolean(input.isPrivate),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `memories/${id}`);
+  }
+}
+
+export async function updateTableEntryDetails(
+  id: string,
+  input: {
+    category: TableCategory;
+    title: string;
+    body: string;
+    contributorName: string;
+    isAnonymous: boolean;
+    status: ModerationStatus;
+    isPrivate: boolean;
+  },
+): Promise<void> {
+  const safeTitle = input.title.trim().slice(0, 160);
+  const safeBody = input.body.trim().slice(0, 3000);
+  if (!safeTitle) {
+    throw new Error('Please enter a story title.');
+  }
+  if (!safeBody) {
+    throw new Error('Story text cannot be empty.');
+  }
+  try {
+    await updateDoc(doc(db, 'tableEntries', id), {
+      category: input.category,
+      title: safeTitle,
+      body: safeBody,
+      contributorName: input.isAnonymous ? '' : input.contributorName.trim().slice(0, 100),
+      isAnonymous: Boolean(input.isAnonymous),
+      status: input.status,
+      isPrivate: Boolean(input.isPrivate),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `tableEntries/${id}`);
+  }
+}
+
+export async function updateQuiltTileDetails(
+  id: string,
+  input: {
+    slotIndex: number;
+    tileType: QuiltTileType;
+    title: string;
+    memoryText: string;
+    meaningfulWord: string;
+    contributorName: string;
+    isAnonymous: boolean;
+    mediaUrl: string;
+    textureTheme: QuiltTextureTheme;
+    illustrationKey: QuiltIllustrationKey;
+    status: ModerationStatus;
+    isPrivate: boolean;
+  },
+): Promise<void> {
+  const rawMedia = input.mediaUrl.trim();
+  const safeMediaUrl = sanitizeUrl(rawMedia);
+  if (rawMedia && !safeMediaUrl) {
+    throw new Error('Please enter a valid https:// media URL or upload a photo.');
+  }
+  try {
+    await updateDoc(doc(db, 'quiltTiles', id), {
+      slotIndex: Math.max(0, Math.min(143, Math.round(Number(input.slotIndex) || 0))),
+      tileType: input.tileType,
+      title: input.title.trim().slice(0, 100),
+      memoryText: input.memoryText.trim().slice(0, 800),
+      meaningfulWord: input.meaningfulWord.trim().slice(0, 40),
+      contributorName: input.isAnonymous ? '' : input.contributorName.trim().slice(0, 100),
+      isAnonymous: Boolean(input.isAnonymous),
+      mediaUrl: safeMediaUrl,
+      textureTheme: input.textureTheme,
+      illustrationKey: input.illustrationKey,
+      status: input.status,
+      isPrivate: Boolean(input.isPrivate),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `quiltTiles/${id}`);
   }
 }
 

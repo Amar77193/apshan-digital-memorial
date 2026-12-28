@@ -234,6 +234,17 @@ export function MemoryArchiveWall({
           <div className="flex flex-wrap items-center justify-center md:justify-end gap-1.5 sm:gap-2.5 shrink-0">
             <button
               type="button"
+              onClick={() => onNavigate('contribute')}
+              className={`inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-1 sm:py-2 min-h-[26px] sm:min-h-[40px] text-[9.5px] sm:text-xs border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                darkMode
+                  ? 'border-[#3A3730] bg-[#1D1C19] text-[#F5F2EC] hover:border-[#F5F2EC]'
+                  : 'border-[#B8B3AA] bg-[#FAF7F2] text-[#232323] hover:border-[#445648] hover:bg-[#E8EFE9]'
+              }`}
+            >
+              Contribute to the Archive
+            </button>
+            <button
+              type="button"
               onClick={discoverMemory}
               disabled={allItems.length === 0}
               className={`inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-1 sm:py-2 min-h-[26px] sm:min-h-[40px] text-[9.5px] sm:text-xs font-medium transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap shrink-0 ${

@@ -5,6 +5,7 @@ import {
   ChevronUp,
   Compass,
   Eye,
+  Flame,
   Footprints,
   Map as MapIcon,
   RotateCcw,
@@ -16,12 +17,30 @@ import {
 import { ArchiveImage } from './ArchiveImage';
 import { FlowerPreviewCanvas } from './garden/FlowerPreviewCanvas';
 import {
+  CandleDedicateModal,
+  CandleInspectCard,
+  CandleSelectModal,
+  CandleTerraceFallback2D,
+} from './garden/CandleOverlays';
+import {
   MemorialGarden3D,
+  type ActiveCandleIgnition,
   type ActivePlantingAnimation,
   type ParkViewMode,
   type WalkPerspective,
 } from './garden/MemorialGarden3D';
 import { ARCHIVE_IMAGES } from '../lib/assets';
+import {
+  DEFAULT_CANDLE_VARIETIES,
+  getCandleCooldownRemainingMs,
+  getCandleHolderById,
+  getVisibleCandleHolders,
+  loadLocalPendingCandles,
+  markCandleSubmittedNow,
+  reconcileLocalPendingCandles,
+  resolveCandleVariety,
+  saveLocalPendingCandle,
+} from '../lib/candleCatalog';
 import {
   FLOWER_CATALOG,
   FLOWER_SPECIES_LIST,
@@ -37,17 +56,33 @@ import {
   type PlacementCheckResult,
 } from '../lib/gardenCatalog';
 import { PARK_ZONES, type ParkZoneId } from '../lib/parkLayout';
-import { formatContributor, submitGardenPlant } from '../lib/memorialService';
-import type { FlowerSpecies, GardenEvent, GardenPlant } from '../types/memorial';
+import {
+  fetchCandleHolderLocks,
+  formatContributor,
+  submitGardenPlant,
+  submitMemorialCandle,
+} from '../lib/memorialService';
+import type {
+  CandleHolderLock,
+  CandleVarietyConfig,
+  FlowerSpecies,
+  GardenEvent,
+  GardenPlant,
+  MemorialCandle,
+} from '../types/memorial';
 
 interface GardenSectionProps {
   plants: GardenPlant[];
   events: GardenEvent[];
+  candles?: MemorialCandle[];
+  candleHolderLocks?: CandleHolderLock[];
+  candleVarieties?: CandleVarietyConfig[];
   autoOpenForm?: boolean;
   onConsumeAutoOpen?: () => void;
 }
 
 type PlantFlowStep = 'idle' | 'select' | 'place' | 'dedicate' | 'animating';
+type CandleFlowStep = 'idle' | 'select_candle' | 'select_holder' | 'dedicate' | 'igniting';
 
 /** Lightweight touch virtual thumb joystick for smooth mobile walking (zero re-renders per drag frame). */
 function MobileWalkJoystick({
@@ -118,6 +153,9 @@ function MobileWalkJoystick({
 export function GardenSection({
   plants,
   events,
+  candles = [],
+  candleHolderLocks = [],
+  candleVarieties = DEFAULT_CANDLE_VARIETIES,
   autoOpenForm = false,
   onConsumeAutoOpen,
 }: GardenSectionProps) {
@@ -178,6 +216,31 @@ export function GardenSection({
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
 
+  // Candle Remembrance Terrace state (independent & mutually exclusive with flower planting)
+  const [candleStep, setCandleStep] = useState<CandleFlowStep>('idle');
+  const [nearCandleTerrace, setNearCandleTerrace] = useState(false);
+  const [selectedCandleType, setSelectedCandleType] = useState<string>(
+    candleVarieties.find((v) => v.enabled !== false)?.id || 'ivory_white',
+  );
+  const [selectedHolderId, setSelectedHolderId] = useState<string | null>(null);
+  const [candleTitle, setCandleTitle] = useState('');
+  const [candleMessage, setCandleMessage] = useState('');
+  const [candleName, setCandleName] = useState('');
+  const [candleAnonymous, setCandleAnonymous] = useState(false);
+  const [candlePrivate, setCandlePrivate] = useState(false);
+  const [candleConsent, setCandleConsent] = useState(true);
+  const [candleSubmitting, setCandleSubmitting] = useState(false);
+  const [candleError, setCandleError] = useState('');
+  const candleSubmitLockRef = useRef(false);
+  const [localLocksExtra, setLocalLocksExtra] = useState<CandleHolderLock[]>([]);
+  const [localPendingCandles, setLocalPendingCandles] = useState<MemorialCandle[]>(() =>
+    loadLocalPendingCandles(),
+  );
+  const [selectedCandle, setSelectedCandle] = useState<MemorialCandle | null>(null);
+  const [activeCandleIgnition, setActiveCandleIgnition] = useState<ActiveCandleIgnition | null>(null);
+  const [focusCandleTerraceSignal, setFocusCandleTerraceSignal] = useState(0);
+  const [fallbackCandleView, setFallbackCandleView] = useState<'garden' | 'candles'>('garden');
+
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -201,6 +264,53 @@ export function GardenSection({
     return [...plants, ...extras];
   }, [plants, sessionPlants]);
 
+  const effectiveVarieties = useMemo(
+    () => (candleVarieties && candleVarieties.length > 0 ? candleVarieties : DEFAULT_CANDLE_VARIETIES),
+    [candleVarieties],
+  );
+
+  const lockedHolderIds = useMemo(() => {
+    const s = new Set<string>();
+    for (const l of candleHolderLocks) s.add(l.holderId);
+    for (const l of localLocksExtra) s.add(l.holderId);
+    for (const c of candles) s.add(c.holderId);
+    for (const c of localPendingCandles) s.add(c.holderId);
+    return s;
+  }, [candleHolderLocks, localLocksExtra, candles, localPendingCandles]);
+
+  // Reconcile locally saved pending candles once approved or if curator frees the holder lock
+  useEffect(() => {
+    const loadedLockSet = new Set<string>([
+      ...candleHolderLocks.map((l) => l.holderId),
+      ...localLocksExtra.map((l) => l.holderId),
+    ]);
+    const hasLoadedLocks = candleHolderLocks.length > 0 || localLocksExtra.length > 0;
+    const reconciled = reconcileLocalPendingCandles(
+      localPendingCandles,
+      candles,
+      loadedLockSet,
+      hasLoadedLocks,
+    );
+    if (reconciled.length !== localPendingCandles.length) {
+      setLocalPendingCandles(reconciled);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [candles, candleHolderLocks]);
+
+  const allCandles = useMemo(() => {
+    const approvedIds = new Set(candles.map((c) => c.id));
+    const approvedHolders = new Set(candles.map((c) => c.holderId));
+    const extras = localPendingCandles.filter(
+      (c) => !approvedIds.has(c.id) && !approvedHolders.has(c.holderId),
+    );
+    return [...candles, ...extras];
+  }, [candles, localPendingCandles]);
+
+  const currentCandleVariety = useMemo(
+    () => resolveCandleVariety(selectedCandleType, effectiveVarieties),
+    [selectedCandleType, effectiveVarieties],
+  );
+
   const currentSpeciesMeta = FLOWER_CATALOG[species];
   const currentVariety = resolveVariety(species, varietyId);
 
@@ -210,6 +320,8 @@ export function GardenSection({
   };
 
   const handleOpenSelector = (targetBedId?: string | null) => {
+    setCandleStep('idle');
+    setSelectedCandle(null);
     setSelectedPlant(null);
     setErrorMsg('');
     setConfirmationToast(null);
@@ -223,6 +335,140 @@ export function GardenSection({
     }
     setStep('select');
   };
+
+  const handleOpenCandleFlow = useCallback(() => {
+    setStep('idle');
+    setSelectedPlant(null);
+    setSelectedCandle(null);
+    setCandleError('');
+    setConfirmationToast(null);
+    setSelectedHolderId(null);
+    if (webglUnavailable) setFallbackCandleView('candles');
+    setFocusCandleTerraceSignal((n) => n + 1);
+    setCandleStep('select_candle');
+  }, [webglUnavailable]);
+
+  const handleProceedToHolderSelect = () => {
+    setCandleError('');
+    // Pre-select the first open holder so visitors can inspect or pick another cleanly
+    if (!selectedHolderId || lockedHolderIds.has(selectedHolderId)) {
+      const visible = getVisibleCandleHolders(lockedHolderIds);
+      const firstOpen = visible.find((h) => !lockedHolderIds.has(h.id));
+      setSelectedHolderId(firstOpen ? firstOpen.id : null);
+    }
+    if (webglUnavailable) setFallbackCandleView('candles');
+    setFocusCandleTerraceSignal((n) => n + 1);
+    setCandleStep('select_holder');
+  };
+
+  const handleCancelCandleFlow = () => {
+    setCandleStep('idle');
+    setCandleError('');
+    setSelectedHolderId(null);
+    setCandleSubmitting(false);
+    candleSubmitLockRef.current = false;
+  };
+
+  const handleSubmitCandle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (candleSubmitLockRef.current || candleSubmitting) return;
+    setCandleError('');
+
+    if (!selectedHolderId) {
+      setCandleError('Please choose an open candle holder on the stone ledge.');
+      setCandleStep('select_holder');
+      return;
+    }
+
+    const cooldown = getCandleCooldownRemainingMs();
+    if (cooldown > 0) {
+      setCandleError(`Please wait ${Math.ceil(cooldown / 1000)}s before lighting another candle.`);
+      return;
+    }
+
+    if (!candleConsent) {
+      setCandleError('Please confirm consent before lighting this candle.');
+      return;
+    }
+
+    candleSubmitLockRef.current = true;
+    setCandleSubmitting(true);
+
+    try {
+      const { id, candle } = await submitMemorialCandle({
+        candleType: currentCandleVariety.id,
+        colorHex: currentCandleVariety.waxHex,
+        holderId: selectedHolderId,
+        title: candleTitle,
+        message: candleMessage,
+        contributorName: candleName,
+        isAnonymous: candleAnonymous,
+        isPrivate: candlePrivate,
+        consentGiven: true,
+      });
+
+      markCandleSubmittedNow();
+      saveLocalPendingCandle(candle);
+      setLocalPendingCandles((prev) => [
+        ...prev.filter((c) => c.id !== candle.id && c.holderId !== candle.holderId),
+        candle,
+      ]);
+      setLocalLocksExtra((prev) => [
+        ...prev,
+        { holderId: candle.holderId, candleRefId: id, areaId: candle.areaId },
+      ]);
+
+      setCandleTitle('');
+      setCandleMessage('');
+      setCandleName('');
+      setCandleAnonymous(false);
+      setCandlePrivate(false);
+
+      if (webglUnavailable || reducedMotion) {
+        setCandleStep('idle');
+        setSelectedHolderId(null);
+        setConfirmationToast('Your candle has been lit in remembrance.');
+        setConfirmationSubtext(
+          'Visible to you right away and awaiting review before appearing to all visitors.',
+        );
+      } else {
+        setCandleStep('igniting');
+        setActiveCandleIgnition({
+          id,
+          candleType: currentCandleVariety.id,
+          holderId: candle.holderId,
+        });
+      }
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'holder-taken') {
+        setCandleError('That holder was just lit by another visitor. Please choose an open holder.');
+        try {
+          const freshLocks = await fetchCandleHolderLocks();
+          setLocalLocksExtra(freshLocks);
+        } catch {
+          // Non-fatal
+        }
+        setSelectedHolderId(null);
+        setCandleStep('select_holder');
+      } else {
+        setCandleError(err instanceof Error ? err.message : 'Could not light this candle right now.');
+      }
+    } finally {
+      setCandleSubmitting(false);
+      candleSubmitLockRef.current = false;
+    }
+  };
+
+  const handleCandleIgnitionComplete = useCallback(() => {
+    setActiveCandleIgnition(null);
+    setCandleStep('idle');
+    setSelectedHolderId(null);
+    setConfirmationToast('Your candle has been lit in remembrance.');
+    setConfirmationSubtext(
+      'Visible to you right away and awaiting review before appearing to all visitors.',
+    );
+  }, []);
 
   const handleProceedToPlace = () => {
     setSelectedPlant(null);
@@ -465,14 +711,24 @@ export function GardenSection({
               Dedicated plantings and outdoor stewardship kept in his name.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => handleOpenSelector(null)}
-            className="inline-flex items-center justify-center gap-2 px-5 min-h-[42px] py-2.5 bg-[#445648] text-[#F5F1E9] text-sm font-medium hover:bg-[#354539] transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Sprout className="w-4 h-4" strokeWidth={1.6} />
-            <span>Plant a Flower</span>
-          </button>
+          <div className="flex flex-wrap items-center justify-center lg:justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={handleOpenCandleFlow}
+              className="inline-flex items-center justify-center gap-2 px-4 min-h-[42px] py-2.5 bg-[#5E4A36] text-[#F5F1E9] text-sm font-medium hover:bg-[#4B3A2A] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Flame className="w-4 h-4" strokeWidth={1.6} />
+              <span>Light a Candle</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOpenSelector(null)}
+              className="inline-flex items-center justify-center gap-2 px-5 min-h-[42px] py-2.5 bg-[#445648] text-[#F5F1E9] text-sm font-medium hover:bg-[#354539] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Sprout className="w-4 h-4" strokeWidth={1.6} />
+              <span>Plant a Flower</span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -482,12 +738,16 @@ export function GardenSection({
           <span>
             {step === 'place'
               ? 'Click a soil bed or drag the flower to set its exact spot, then click Plant Here.'
-              : viewMode === 'overview'
-                ? 'Drag to orbit the memorial park · Click any soil bed to approach and plant.'
-                : 'Use W, A, S, D or arrow keys to walk · Drag to look around · Walk near or click a flower bed to plant.'}
+              : candleStep === 'select_holder'
+                ? 'Choose an open holder on the curved dark granite ledge, then continue to light your candle.'
+                : viewMode === 'overview'
+                  ? 'Drag to orbit the memorial park · Click any soil bed to plant or the Candle Terrace to light a candle.'
+                  : 'Use W, A, S, D or arrow keys to walk · Drag to look around · Visit the beds or the northwest Candle Terrace.'}
           </span>
           <span className="tabular-nums text-[#6E5B4A]">
-            {allPlants.length === 1 ? '1 flower planted' : `${allPlants.length} flowers planted`}
+            {allPlants.length === 1 ? '1 flower' : `${allPlants.length} flowers`}
+            {' · '}
+            {allCandles.length === 1 ? '1 candle lit' : `${allCandles.length} candles lit`}
           </span>
         </div>
 
@@ -512,13 +772,60 @@ export function GardenSection({
               approachBedSignal={approachBedSignal}
               reducedMotion={reducedMotion}
               onSelectPlant={(p) => {
-                if (step === 'idle') setSelectedPlant(p);
+                if (step === 'idle' && candleStep === 'idle') {
+                  setSelectedCandle(null);
+                  setSelectedPlant(p);
+                }
               }}
               onNearbyBedChange={setNearbyBed}
               onBedClickedInWalk={handleBedClickedInWalk}
               onPlacementChange={handlePlacementChange}
               onPlantAnimationComplete={handlePlantAnimationComplete}
               onWebGLUnavailable={() => setWebglUnavailable(true)}
+              candles={allCandles}
+              candleVarieties={effectiveVarieties}
+              lockedHolderIds={lockedHolderIds}
+              selectedCandleId={selectedCandle?.id || null}
+              candleSelectHolderMode={candleStep === 'select_holder'}
+              selectedCandleHolderId={selectedHolderId}
+              previewCandleType={currentCandleVariety.id}
+              activeCandleIgnition={activeCandleIgnition}
+              focusCandleTerraceSignal={focusCandleTerraceSignal}
+              controlsPaused={
+                step === 'select' ||
+                step === 'dedicate' ||
+                candleStep === 'select_candle' ||
+                candleStep === 'dedicate'
+              }
+              onNearbyCandleTerraceChange={setNearCandleTerrace}
+              onSelectCandle={(c) => {
+                if (step === 'idle' && candleStep === 'idle') {
+                  setSelectedPlant(null);
+                  setSelectedCandle(c);
+                }
+              }}
+              onSelectCandleHolder={(hid) => {
+                setSelectedHolderId(hid);
+                setCandleError('');
+              }}
+              onCandleIgnitionComplete={handleCandleIgnitionComplete}
+              onCandleTerraceClickedInWalk={handleOpenCandleFlow}
+            />
+          ) : fallbackCandleView === 'candles' ? (
+            <CandleTerraceFallback2D
+              candles={allCandles}
+              lockedHolderIds={lockedHolderIds}
+              varieties={effectiveVarieties}
+              selectHolderMode={candleStep === 'select_holder'}
+              selectedHolderId={selectedHolderId}
+              onSelectHolder={(hid) => {
+                setSelectedHolderId(hid);
+                setCandleError('');
+              }}
+              onInspectCandle={(c) => {
+                setSelectedPlant(null);
+                setSelectedCandle(c);
+              }}
             />
           ) : (
             <div
@@ -569,28 +876,90 @@ export function GardenSection({
             </div>
           )}
 
+          {/* Subtle toggle between Garden and Candle Terrace in 2D fallback mode */}
+          {webglUnavailable && candleStep === 'idle' && step === 'idle' && (
+            <div className="absolute top-3 right-3 z-20 flex bg-[#FAF7F2] border border-[#D8D1C6] text-[11px]">
+              <button
+                type="button"
+                onClick={() => setFallbackCandleView('garden')}
+                className={`px-2.5 py-1.5 cursor-pointer ${
+                  fallbackCandleView === 'garden' ? 'bg-[#445648] text-[#F5F1E9]' : 'text-[#4A4640]'
+                }`}
+              >
+                Garden
+              </button>
+              <button
+                type="button"
+                onClick={() => setFallbackCandleView('candles')}
+                className={`px-2.5 py-1.5 cursor-pointer ${
+                  fallbackCandleView === 'candles' ? 'bg-[#5E4A36] text-[#F5F1E9]' : 'text-[#4A4640]'
+                }`}
+              >
+                Candles
+              </button>
+            </div>
+          )}
+
+          {/* Subtle approach prompt when walking close to the Candle Remembrance Terrace */}
+          <AnimatePresence>
+            {step === 'idle' &&
+              candleStep === 'idle' &&
+              viewMode === 'walk' &&
+              nearCandleTerrace &&
+              !selectedPlant &&
+              !selectedCandle &&
+              !confirmationToast && (
+                <motion.div
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 bg-[#FAF7F2]/95 border border-[#6E5B4A]/45 px-4 py-2 shadow-sm max-w-[calc(100%-1.5rem)]"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-[#232323] truncate">Place of Remembrance</p>
+                    <p className="text-[11px] text-[#5E584F] truncate">Light a candle in memory of Apshan.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleOpenCandleFlow}
+                    className="px-3 py-1.5 bg-[#5E4A36] text-[#F5F1E9] text-[11px] font-medium hover:bg-[#4B3A2A] cursor-pointer shrink-0 inline-flex items-center gap-1.5"
+                  >
+                    <Flame className="w-3 h-3" />
+                    <span>Light a Candle</span>
+                  </button>
+                </motion.div>
+              )}
+          </AnimatePresence>
+
           {/* Subtle approach prompt when walking close to a flower bed */}
           <AnimatePresence>
-            {step === 'idle' && viewMode === 'walk' && nearbyBed && !selectedPlant && !confirmationToast && (
-              <motion.div
-                initial={{ opacity: 0, y: -6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 bg-[#FAF7F2]/95 border border-[#445648]/40 px-4 py-2 shadow-sm max-w-[calc(100%-1.5rem)]"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-[#232323] truncate">{nearbyBed.name}</p>
-                  <p className="text-[11px] text-[#5E584F] truncate">You can plant a flower here.</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleOpenSelector(nearbyBed.id)}
-                  className="px-3 py-1.5 bg-[#445648] text-[#F5F1E9] text-[11px] font-medium hover:bg-[#354539] cursor-pointer shrink-0"
+            {step === 'idle' &&
+              candleStep === 'idle' &&
+              viewMode === 'walk' &&
+              nearbyBed &&
+              !nearCandleTerrace &&
+              !selectedPlant &&
+              !selectedCandle &&
+              !confirmationToast && (
+                <motion.div
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 bg-[#FAF7F2]/95 border border-[#445648]/40 px-4 py-2 shadow-sm max-w-[calc(100%-1.5rem)]"
                 >
-                  Plant here
-                </button>
-              </motion.div>
-            )}
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-[#232323] truncate">{nearbyBed.name}</p>
+                    <p className="text-[11px] text-[#5E584F] truncate">You can plant a flower here.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenSelector(nearbyBed.id)}
+                    className="px-3 py-1.5 bg-[#445648] text-[#F5F1E9] text-[11px] font-medium hover:bg-[#354539] cursor-pointer shrink-0"
+                  >
+                    Plant here
+                  </button>
+                </motion.div>
+              )}
           </AnimatePresence>
 
           {/* Non-blocking confirmation toast */}
@@ -610,6 +979,75 @@ export function GardenSection({
               </motion.div>
             )}
           </AnimatePresence>
+
+          {/* Candle ignition progress bar + Skip */}
+          {candleStep === 'igniting' && (
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 bg-[#FAF7F2] border border-[#D8D1C6] px-4 py-2 text-xs text-[#3C3832] shadow-sm">
+              <Flame className="w-3.5 h-3.5 text-[#B47A38]" />
+              <span>Lighting your {currentCandleVariety.label.toLowerCase()} candle...</span>
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveCandleIgnition((prev) => (prev ? { ...prev, skipRequested: true } : null))
+                }
+                className="text-[#5E4A36] font-medium underline underline-offset-2 cursor-pointer"
+              >
+                Skip
+              </button>
+            </div>
+          )}
+
+          {/* Step 2 of 3 candle holder picker bottom bar */}
+          {candleStep === 'select_holder' && (
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.5rem)] max-w-2xl bg-[#FAF7F2] border border-[#D8D1C6] px-3.5 py-2.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className="w-3.5 h-5 shrink-0 border border-[#6E5B4A]/40"
+                  style={{ backgroundColor: currentCandleVariety.waxHex }}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[#232323] truncate">
+                    {currentCandleVariety.label} candle
+                  </p>
+                  <p className="text-[11px] text-[#5E584F] truncate">
+                    {candleError
+                      ? candleError
+                      : selectedHolderId
+                        ? `Holder ${getCandleHolderById(selectedHolderId)?.slotNumber ?? ''} selected — tap another open ring to move`
+                        : 'Tap any highlighted open holder on the curved granite ledge'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setCandleStep('select_candle')}
+                  className="px-2.5 py-1.5 text-xs text-[#5E584F] border border-[#D8D1C6] bg-[#F5F1E9] hover:bg-[#EAE3D7] cursor-pointer"
+                >
+                  Change candle
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancelCandleFlow}
+                  className="px-2.5 py-1.5 text-xs text-[#5E584F] hover:text-[#232323] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!selectedHolderId}
+                  onClick={() => {
+                    setCandleError('');
+                    setCandleStep('dedicate');
+                  }}
+                  className="px-3.5 py-1.5 text-xs font-medium bg-[#5E4A36] text-[#F5F1E9] hover:bg-[#4B3A2A] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  Continue
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Step 5 close-up planting animation status + Skip */}
           {step === 'animating' && (
@@ -742,13 +1180,20 @@ export function GardenSection({
             )}
           </AnimatePresence>
 
+          {/* Selected Candle Inspection Card */}
+          <CandleInspectCard
+            candle={step === 'idle' && candleStep === 'idle' ? selectedCandle : null}
+            varieties={effectiveVarieties}
+            onClose={() => setSelectedCandle(null)}
+          />
+
           {/* Mobile virtual walk joystick */}
-          {step === 'idle' && viewMode === 'walk' && !webglUnavailable && (
+          {step === 'idle' && candleStep === 'idle' && viewMode === 'walk' && !webglUnavailable && (
             <MobileWalkJoystick moveInputRef={moveInputRef} />
           )}
 
           {/* Compact Collapsible Bottom Park Areas & Controls Dock (bottom-left, clear of corner widget) */}
-          {step === 'idle' && !webglUnavailable && (
+          {step === 'idle' && candleStep === 'idle' && !webglUnavailable && (
             <div className="absolute bottom-3 left-3 z-10 flex flex-col items-start gap-1.5">
               {dockOpen && (
                 <div className="bg-[#FAF7F2] border border-[#D8D1C6] p-2 shadow-sm flex flex-col gap-1.5 max-w-[calc(100vw-2.5rem)] sm:max-w-none">
@@ -1173,6 +1618,38 @@ export function GardenSection({
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Candle Remembrance Modals */}
+      <CandleSelectModal
+        open={candleStep === 'select_candle'}
+        varieties={effectiveVarieties}
+        selectedType={selectedCandleType}
+        onSelectType={setSelectedCandleType}
+        onClose={handleCancelCandleFlow}
+        onContinue={handleProceedToHolderSelect}
+      />
+
+      <CandleDedicateModal
+        open={candleStep === 'dedicate'}
+        variety={currentCandleVariety}
+        holderId={selectedHolderId}
+        title={candleTitle}
+        message={candleMessage}
+        contributorName={candleName}
+        isAnonymous={candleAnonymous}
+        isPrivate={candlePrivate}
+        consentGiven={candleConsent}
+        submitting={candleSubmitting}
+        errorMsg={candleError}
+        onChangeTitle={setCandleTitle}
+        onChangeMessage={setCandleMessage}
+        onChangeName={setCandleName}
+        onChangeAnonymous={setCandleAnonymous}
+        onChangePrivate={setCandlePrivate}
+        onChangeConsent={setCandleConsent}
+        onBack={() => setCandleStep('select_holder')}
+        onSubmit={handleSubmitCandle}
+      />
     </div>
   );
 }

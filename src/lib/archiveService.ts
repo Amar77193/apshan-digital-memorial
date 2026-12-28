@@ -261,6 +261,116 @@ export async function importParsedConversation(
   }
 }
 
+export async function updateConversationMeta(
+  id: string,
+  input: {
+    platform: ChatPlatform;
+    title: string;
+    groupType: ArchivedConversation['groupType'];
+    participants: string[];
+    sourceLabel: string;
+    dateStart: string;
+    dateEnd: string;
+    description: string;
+    isPrivate: boolean;
+    status: ModerationStatus;
+  },
+) {
+  const safeTitle = input.title.trim().slice(0, 160);
+  if (!safeTitle) {
+    throw new Error('Please enter a conversation title.');
+  }
+  const safeParticipants = input.participants
+    .map((p) => p.trim().slice(0, 120))
+    .filter(Boolean)
+    .slice(0, 20);
+  try {
+    await updateDoc(doc(db, 'conversations', id), {
+      platform: input.platform,
+      title: safeTitle,
+      groupType: input.groupType,
+      participants: safeParticipants,
+      sourceLabel: input.sourceLabel.trim().slice(0, 160),
+      dateStart: input.dateStart.trim().slice(0, 60),
+      dateEnd: input.dateEnd.trim().slice(0, 60),
+      description: input.description.trim().slice(0, 1200),
+      status: input.status,
+      isPrivate: Boolean(input.isPrivate),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `conversations/${id}`);
+  }
+}
+
+export async function updateConversationMessage(
+  convId: string,
+  msgId: string,
+  input: {
+    senderName: string;
+    text: string;
+    timestampLabel: string;
+    reactionLabel: string;
+  },
+) {
+  const safeSender = input.senderName.trim().slice(0, 120);
+  if (!safeSender) {
+    throw new Error('Sender name cannot be empty.');
+  }
+  try {
+    await updateDoc(doc(db, `conversations/${convId}/messages`, msgId), {
+      senderName: safeSender,
+      text: input.text.slice(0, 4000),
+      timestampLabel: input.timestampLabel.trim().slice(0, 80),
+      reactionLabel: input.reactionLabel.trim().slice(0, 120),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `conversations/${convId}/messages/${msgId}`);
+  }
+}
+
+function buildSocialPostPayload(input: {
+  platform: SocialPlatform;
+  title: string;
+  originalUrl: string;
+  publicationDate: string;
+  datePrecision: DatePrecision;
+  caption: string;
+  mediaUrl: string;
+  commentsContext: string;
+  sourceLabel: string;
+  isPrivate: boolean;
+  status: ModerationStatus;
+}) {
+  const safeTitle = input.title.trim().slice(0, 160);
+  if (!safeTitle) {
+    throw new Error('Please enter a title for this social post.');
+  }
+  const rawOriginal = input.originalUrl.trim();
+  const safeOriginalUrl = sanitizeUrl(rawOriginal);
+  if (rawOriginal && !safeOriginalUrl) {
+    throw new Error('Please enter a valid https:// original URL.');
+  }
+  const rawMedia = input.mediaUrl.trim();
+  const safeMediaUrl = sanitizeUrl(rawMedia);
+  if (rawMedia && !safeMediaUrl) {
+    throw new Error('Please enter a valid https:// media URL or upload a file.');
+  }
+  return {
+    platform: input.platform,
+    title: safeTitle,
+    originalUrl: safeOriginalUrl,
+    publicationDate: input.publicationDate.trim().slice(0, 60),
+    datePrecision: input.datePrecision,
+    caption: input.caption.trim().slice(0, 3000),
+    mediaUrl: safeMediaUrl,
+    commentsContext: input.commentsContext.trim().slice(0, 2000),
+    sourceLabel: input.sourceLabel.trim().slice(0, 160),
+    status: input.status,
+    isPrivate: Boolean(input.isPrivate),
+  };
+}
+
 export async function saveSocialPost(input: {
   platform: SocialPlatform;
   title: string;
@@ -274,20 +384,11 @@ export async function saveSocialPost(input: {
   isPrivate: boolean;
   status: ModerationStatus;
 }) {
+  const payload = buildSocialPostPayload(input);
   const id = createDocumentId('soc');
   try {
     await setDoc(doc(db, 'socialPosts', id), {
-      platform: input.platform,
-      title: input.title.trim().slice(0, 160),
-      originalUrl: sanitizeUrl(input.originalUrl),
-      publicationDate: input.publicationDate.trim().slice(0, 60),
-      datePrecision: input.datePrecision,
-      caption: input.caption.trim().slice(0, 3000),
-      mediaUrl: sanitizeUrl(input.mediaUrl),
-      commentsContext: input.commentsContext.trim().slice(0, 2000),
-      sourceLabel: input.sourceLabel.trim().slice(0, 160),
-      status: input.status,
-      isPrivate: input.isPrivate,
+      ...payload,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -297,7 +398,34 @@ export async function saveSocialPost(input: {
   }
 }
 
-export async function saveSharedLink(input: {
+export async function updateSocialPost(
+  id: string,
+  input: {
+    platform: SocialPlatform;
+    title: string;
+    originalUrl: string;
+    publicationDate: string;
+    datePrecision: DatePrecision;
+    caption: string;
+    mediaUrl: string;
+    commentsContext: string;
+    sourceLabel: string;
+    isPrivate: boolean;
+    status: ModerationStatus;
+  },
+) {
+  const payload = buildSocialPostPayload(input);
+  try {
+    await updateDoc(doc(db, 'socialPosts', id), {
+      ...payload,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `socialPosts/${id}`);
+  }
+}
+
+function buildSharedLinkPayload(input: {
   url: string;
   platform: string;
   title: string;
@@ -315,27 +443,84 @@ export async function saveSharedLink(input: {
   if (!safeUrl || !safeUrl.startsWith('https://')) {
     throw new Error('Please enter a valid https:// URL.');
   }
+  const safeTitle = input.title.trim().slice(0, 180);
+  if (!safeTitle) {
+    throw new Error('Please enter a title for this shared link.');
+  }
+  const rawPreview = input.previewUrl.trim();
+  const safePreviewUrl = sanitizeUrl(rawPreview);
+  if (rawPreview && !safePreviewUrl) {
+    throw new Error('Please enter a valid https:// preview URL.');
+  }
+  return {
+    url: safeUrl,
+    platform: input.platform.trim().slice(0, 80),
+    title: safeTitle,
+    previewUrl: safePreviewUrl,
+    sharedDate: input.sharedDate.trim().slice(0, 60),
+    datePrecision: input.datePrecision,
+    sharedBy: input.sharedBy.trim().slice(0, 100),
+    conversationRef: input.conversationRef.trim().slice(0, 160),
+    description: input.description.trim().slice(0, 1600),
+    availability: input.availability,
+    status: input.status,
+    isPrivate: Boolean(input.isPrivate),
+  };
+}
+
+export async function saveSharedLink(input: {
+  url: string;
+  platform: string;
+  title: string;
+  previewUrl: string;
+  sharedDate: string;
+  datePrecision: DatePrecision;
+  sharedBy: string;
+  conversationRef: string;
+  description: string;
+  availability: LinkAvailability;
+  isPrivate: boolean;
+  status: ModerationStatus;
+}) {
+  const payload = buildSharedLinkPayload(input);
   const id = createDocumentId('lnk');
   try {
     await setDoc(doc(db, 'sharedLinks', id), {
-      url: safeUrl,
-      platform: input.platform.trim().slice(0, 80),
-      title: input.title.trim().slice(0, 180),
-      previewUrl: sanitizeUrl(input.previewUrl),
-      sharedDate: input.sharedDate.trim().slice(0, 60),
-      datePrecision: input.datePrecision,
-      sharedBy: input.sharedBy.trim().slice(0, 100),
-      conversationRef: input.conversationRef.trim().slice(0, 160),
-      description: input.description.trim().slice(0, 1600),
-      availability: input.availability,
-      status: input.status,
-      isPrivate: input.isPrivate,
+      ...payload,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
     return id;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `sharedLinks/${id}`);
+  }
+}
+
+export async function updateSharedLink(
+  id: string,
+  input: {
+    url: string;
+    platform: string;
+    title: string;
+    previewUrl: string;
+    sharedDate: string;
+    datePrecision: DatePrecision;
+    sharedBy: string;
+    conversationRef: string;
+    description: string;
+    availability: LinkAvailability;
+    isPrivate: boolean;
+    status: ModerationStatus;
+  },
+) {
+  const payload = buildSharedLinkPayload(input);
+  try {
+    await updateDoc(doc(db, 'sharedLinks', id), {
+      ...payload,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `sharedLinks/${id}`);
   }
 }
 
@@ -668,6 +853,53 @@ export async function batchDeleteFavorites(ids: string[]): Promise<number> {
   return ids.length;
 }
 
+function buildPlaceMemoryPayload(input: {
+  name: string;
+  lat: number;
+  lng: number;
+  visitDate: string;
+  datePrecision: DatePrecision;
+  description: string;
+  memoryNotes: string;
+  photoUrl: string;
+  mapsUrl: string;
+  relatedPeople: string[];
+  isPrivate: boolean;
+  status: ModerationStatus;
+}) {
+  const safeName = input.name.trim().slice(0, 160);
+  if (!safeName) {
+    throw new Error('Please enter a place name.');
+  }
+  const rawPhoto = input.photoUrl.trim();
+  const safePhotoUrl = sanitizeUrl(rawPhoto);
+  if (rawPhoto && !safePhotoUrl) {
+    throw new Error('Please enter a valid https:// photo URL or upload a photo.');
+  }
+  const rawMaps = input.mapsUrl.trim();
+  const safeMapsUrl = sanitizeUrl(rawMaps);
+  if (rawMaps && !safeMapsUrl) {
+    throw new Error('Please enter a valid https:// Maps URL.');
+  }
+  return {
+    name: safeName,
+    lat: Math.max(-90, Math.min(90, Number(input.lat) || 0)),
+    lng: Math.max(-180, Math.min(180, Number(input.lng) || 0)),
+    visitDate: input.visitDate.trim().slice(0, 60),
+    datePrecision: input.datePrecision,
+    description: input.description.trim().slice(0, 1600),
+    memoryNotes: input.memoryNotes.trim().slice(0, 1600),
+    photoUrl: safePhotoUrl,
+    mapsUrl: safeMapsUrl,
+    relatedPeople: input.relatedPeople
+      .map((p) => p.trim().slice(0, 120))
+      .filter(Boolean)
+      .slice(0, 12),
+    status: input.status,
+    isPrivate: Boolean(input.isPrivate),
+  };
+}
+
 export async function savePlaceMemory(input: {
   name: string;
   lat: number;
@@ -682,21 +914,11 @@ export async function savePlaceMemory(input: {
   isPrivate: boolean;
   status: ModerationStatus;
 }) {
+  const payload = buildPlaceMemoryPayload(input);
   const id = createDocumentId('plc');
   try {
     await setDoc(doc(db, 'places', id), {
-      name: input.name.trim().slice(0, 160),
-      lat: Math.max(-90, Math.min(90, Number(input.lat) || 0)),
-      lng: Math.max(-180, Math.min(180, Number(input.lng) || 0)),
-      visitDate: input.visitDate.trim().slice(0, 60),
-      datePrecision: input.datePrecision,
-      description: input.description.trim().slice(0, 1600),
-      memoryNotes: input.memoryNotes.trim().slice(0, 1600),
-      photoUrl: sanitizeUrl(input.photoUrl),
-      mapsUrl: sanitizeUrl(input.mapsUrl),
-      relatedPeople: input.relatedPeople.map((p) => p.trim().slice(0, 120)).filter(Boolean).slice(0, 12),
-      status: input.status,
-      isPrivate: input.isPrivate,
+      ...payload,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -704,6 +926,67 @@ export async function savePlaceMemory(input: {
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `places/${id}`);
   }
+}
+
+export async function updatePlaceMemory(
+  id: string,
+  input: {
+    name: string;
+    lat: number;
+    lng: number;
+    visitDate: string;
+    datePrecision: DatePrecision;
+    description: string;
+    memoryNotes: string;
+    photoUrl: string;
+    mapsUrl: string;
+    relatedPeople: string[];
+    isPrivate: boolean;
+    status: ModerationStatus;
+  },
+) {
+  const payload = buildPlaceMemoryPayload(input);
+  try {
+    await updateDoc(doc(db, 'places', id), {
+      ...payload,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `places/${id}`);
+  }
+}
+
+function buildPersonalDocumentPayload(input: {
+  collectionType: DocumentCollectionType;
+  title: string;
+  description: string;
+  originalDate: string;
+  datePrecision: DatePrecision;
+  mediaUrl: string;
+  relatedNote: string;
+  isPrivate: boolean;
+  status: ModerationStatus;
+}) {
+  const safeTitle = input.title.trim().slice(0, 160);
+  if (!safeTitle) {
+    throw new Error('Please enter a document title.');
+  }
+  const rawMedia = input.mediaUrl.trim();
+  const safeMediaUrl = sanitizeUrl(rawMedia);
+  if (rawMedia && !safeMediaUrl) {
+    throw new Error('Please enter a valid https:// scan URL or upload a photo.');
+  }
+  return {
+    collectionType: input.collectionType,
+    title: safeTitle,
+    description: input.description.trim().slice(0, 2400),
+    originalDate: input.originalDate.trim().slice(0, 60),
+    datePrecision: input.datePrecision,
+    mediaUrl: safeMediaUrl,
+    relatedNote: input.relatedNote.trim().slice(0, 1200),
+    status: input.status,
+    isPrivate: Boolean(input.isPrivate),
+  };
 }
 
 export async function savePersonalDocument(input: {
@@ -717,18 +1000,11 @@ export async function savePersonalDocument(input: {
   isPrivate: boolean;
   status: ModerationStatus;
 }) {
+  const payload = buildPersonalDocumentPayload(input);
   const id = createDocumentId('doc');
   try {
     await setDoc(doc(db, 'documents', id), {
-      collectionType: input.collectionType,
-      title: input.title.trim().slice(0, 160),
-      description: input.description.trim().slice(0, 2400),
-      originalDate: input.originalDate.trim().slice(0, 60),
-      datePrecision: input.datePrecision,
-      mediaUrl: sanitizeUrl(input.mediaUrl),
-      relatedNote: input.relatedNote.trim().slice(0, 1200),
-      status: input.status,
-      isPrivate: input.isPrivate,
+      ...payload,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -736,6 +1012,64 @@ export async function savePersonalDocument(input: {
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `documents/${id}`);
   }
+}
+
+export async function updatePersonalDocument(
+  id: string,
+  input: {
+    collectionType: DocumentCollectionType;
+    title: string;
+    description: string;
+    originalDate: string;
+    datePrecision: DatePrecision;
+    mediaUrl: string;
+    relatedNote: string;
+    isPrivate: boolean;
+    status: ModerationStatus;
+  },
+) {
+  const payload = buildPersonalDocumentPayload(input);
+  try {
+    await updateDoc(doc(db, 'documents', id), {
+      ...payload,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `documents/${id}`);
+  }
+}
+
+function buildPersonProfilePayload(input: {
+  displayName: string;
+  relationship: string;
+  category: PersonCategory;
+  description: string;
+  photoUrl: string;
+  sharedMemoriesNote: string;
+  consentRecorded: boolean;
+  isPrivate: boolean;
+  status: ModerationStatus;
+}) {
+  const safeName = input.displayName.trim().slice(0, 120);
+  if (!safeName) {
+    throw new Error('Please enter a display name.');
+  }
+  const rawPhoto = input.photoUrl.trim();
+  const safePhotoUrl = sanitizeUrl(rawPhoto);
+  if (rawPhoto && !safePhotoUrl) {
+    throw new Error('Please enter a valid https:// portrait URL or upload a photo.');
+  }
+  return {
+    displayName: safeName,
+    relationship: input.relationship.trim().slice(0, 120),
+    category: input.category,
+    description: input.description.trim().slice(0, 1600),
+    photoUrl: safePhotoUrl,
+    sharedMemoriesNote: input.sharedMemoriesNote.trim().slice(0, 1600),
+    consentRecorded: Boolean(input.consentRecorded),
+    status: input.status,
+    isPrivate: Boolean(input.isPrivate),
+  };
 }
 
 export async function savePersonProfile(input: {
@@ -749,24 +1083,42 @@ export async function savePersonProfile(input: {
   isPrivate: boolean;
   status: ModerationStatus;
 }) {
+  const payload = buildPersonProfilePayload(input);
   const id = createDocumentId('per');
   try {
     await setDoc(doc(db, 'people', id), {
-      displayName: input.displayName.trim().slice(0, 120),
-      relationship: input.relationship.trim().slice(0, 120),
-      category: input.category,
-      description: input.description.trim().slice(0, 1600),
-      photoUrl: sanitizeUrl(input.photoUrl),
-      sharedMemoriesNote: input.sharedMemoriesNote.trim().slice(0, 1600),
-      consentRecorded: input.consentRecorded,
-      status: input.status,
-      isPrivate: input.isPrivate,
+      ...payload,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
     return id;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `people/${id}`);
+  }
+}
+
+export async function updatePersonProfile(
+  id: string,
+  input: {
+    displayName: string;
+    relationship: string;
+    category: PersonCategory;
+    description: string;
+    photoUrl: string;
+    sharedMemoriesNote: string;
+    consentRecorded: boolean;
+    isPrivate: boolean;
+    status: ModerationStatus;
+  },
+) {
+  const payload = buildPersonProfilePayload(input);
+  try {
+    await updateDoc(doc(db, 'people', id), {
+      ...payload,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `people/${id}`);
   }
 }
 

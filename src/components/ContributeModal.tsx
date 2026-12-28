@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { BookOpen, Grid2X2, Mic, Sprout, UtensilsCrossed, X } from 'lucide-react';
+import { BookOpen, Grid2X2, Link2, Mic, Sprout, UtensilsCrossed, X } from 'lucide-react';
 import type { ContributionTarget } from '../types/memorial';
 
 interface ContributeModalProps {
@@ -14,6 +14,12 @@ const CHOICES: {
   description: string;
   icon: typeof BookOpen;
 }[] = [
+  {
+    id: 'drive',
+    title: 'Upload Your Memory',
+    description: 'Select photographs, videos, audio, or documents directly from your phone or computer for admin review.',
+    icon: Link2,
+  },
   {
     id: 'memory',
     title: 'Write a memory',

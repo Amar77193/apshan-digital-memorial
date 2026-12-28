@@ -781,6 +781,220 @@
         "activeSection",
         "createdAt"
       ]
+    },
+    "MemorialCandle": {
+      "title": "MemorialCandle",
+      "description": "Persistent remembrance candle placed on a designated stone holder at the Candle Remembrance Terrace.",
+      "type": "object",
+      "properties": {
+        "candleType": { "type": "string", "maxLength": 60, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "colorHex": { "type": "string", "maxLength": 7, "pattern": "^#[0-9a-fA-F]{6}$" },
+        "holderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "areaId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "worldX": { "type": "number" },
+        "worldY": { "type": "number" },
+        "worldZ": { "type": "number" },
+        "rotation": { "type": "number" },
+        "dedicationTitle": { "type": "string", "maxLength": 160 },
+        "memoryMessage": { "type": "string", "maxLength": 1200 },
+        "contributorName": { "type": "string", "maxLength": 100 },
+        "isAnonymous": { "type": "boolean" },
+        "isPrivate": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "consentGiven": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "litAt": { "type": "string", "format": "date-time" },
+        "approvedAt": { "type": "string", "format": "date-time" },
+        "approvedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": [
+        "candleType",
+        "colorHex",
+        "holderId",
+        "areaId",
+        "worldX",
+        "worldY",
+        "worldZ",
+        "rotation",
+        "dedicationTitle",
+        "memoryMessage",
+        "contributorName",
+        "isAnonymous",
+        "isPrivate",
+        "status",
+        "consentGiven",
+        "createdAt",
+        "updatedAt",
+        "litAt"
+      ]
+    },
+    "CandleHolderLock": {
+      "title": "CandleHolderLock",
+      "description": "Zero-PII atomic reservation lock bound to a physical holder on the Candle Remembrance Terrace.",
+      "type": "object",
+      "properties": {
+        "holderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "candleRefId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "areaId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "enum": ["candle-terrace-main", "candle-terrace-wing-w", "candle-terrace-wing-e"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["holderId", "candleRefId", "areaId", "createdAt"]
+    },
+    "CandleConfig": {
+      "title": "CandleConfig",
+      "description": "Admin-managed candle varieties available at the Candle Remembrance Terrace.",
+      "type": "object",
+      "properties": {
+        "varietiesJson": { "type": "string", "maxLength": 12000 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["varietiesJson", "updatedBy", "updatedAt"]
+    },
+    "ContentSubmission": {
+      "title": "ContentSubmission",
+      "description": "Private visitor contribution submission (Google Form direct upload or Google Drive link) awaiting administrator review before publication.",
+      "type": "object",
+      "properties": {
+        "submissionId": { "type": "string", "maxLength": 24, "pattern": "^CON-[A-Z0-9]{6,16}$" },
+        "sourceType": { "type": "string", "enum": ["drive_link", "google_form"] },
+        "googleFormResponseId": { "type": "string", "maxLength": 160 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "driveUrl": { "type": "string", "minLength": 12, "maxLength": 1200, "pattern": "^https://(drive|docs)\\.google\\.com/" },
+        "driveFileId": { "type": "string", "maxLength": 160, "pattern": "^[a-zA-Z0-9_-]*$" },
+        "driveFileIds": { "type": "array" },
+        "driveFileNames": { "type": "array" },
+        "driveFileUrls": { "type": "array" },
+        "contentType": { "type": "string", "enum": ["photograph", "video", "audio_recording", "voice_message", "conversation", "document", "personal_record", "other"] },
+        "description": { "type": "string", "minLength": 1, "maxLength": 2500 },
+        "approximateDate": { "type": "string", "maxLength": 80 },
+        "contributorName": { "type": "string", "maxLength": 120 },
+        "relationship": { "type": "string", "enum": ["friend", "family", "acquaintance", "other", "prefer_not_to_say"] },
+        "contactEmail": { "type": "string", "maxLength": 160 },
+        "displayPreference": { "type": "string", "enum": ["show_name", "anonymous"] },
+        "consent": { "type": "object" },
+        "status": { "type": "string", "enum": ["pending_review", "awaiting_access", "needs_info", "approved", "published", "unpublished", "rejected"] },
+        "publicationMethod": { "type": "string", "enum": ["website_storage", "google_drive", "link_only", ""] },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "adminNotes": { "type": "string", "maxLength": 2000 },
+        "publishedArchiveCollection": { "type": "string", "maxLength": 60 },
+        "publishedArchiveId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["submissionId", "title", "driveUrl", "driveFileId", "contentType", "description", "approximateDate", "contributorName", "relationship", "contactEmail", "displayPreference", "consent", "status", "submittedAt", "updatedAt"]
+    },
+    "ContributionConfig": {
+      "title": "ContributionConfig",
+      "description": "Public Google Form contribution settings and optional curator sharing email (doc ID 'main'). Never stores private Drive folder IDs or spreadsheet IDs.",
+      "type": "object",
+      "properties": {
+        "curatorDriveEmail": { "type": "string", "maxLength": 160 },
+        "googleFormUrl": { "type": "string", "maxLength": 1200 },
+        "googleFormEmbedUrl": { "type": "string", "maxLength": 1200 },
+        "uploadInstructions": { "type": "string", "maxLength": 2500 },
+        "acceptedCategories": { "type": "array" },
+        "maxFiles": { "type": "number" },
+        "maxFileSizeMb": { "type": "number" },
+        "contactInfo": { "type": "string", "maxLength": 400 },
+        "isFormEnabled": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["curatorDriveEmail", "updatedBy", "updatedAt"]
+    },
+    "ContributionAdminSettings": {
+      "title": "ContributionAdminSettings",
+      "description": "Strictly admin-only Google Form response spreadsheet and private Drive upload folder sync settings (doc ID 'main').",
+      "type": "object",
+      "properties": {
+        "spreadsheetUrl": { "type": "string", "maxLength": 1200 },
+        "spreadsheetId": { "type": "string", "maxLength": 160, "pattern": "^[a-zA-Z0-9_-]*$" },
+        "sheetTabName": { "type": "string", "maxLength": 120 },
+        "driveFolderUrl": { "type": "string", "maxLength": 1200 },
+        "driveFolderId": { "type": "string", "maxLength": 160, "pattern": "^[a-zA-Z0-9_-]*$" },
+        "connectionStatus": { "type": "string", "enum": ["not_configured", "configuration_required", "connected", "connection_error"] },
+        "lastSyncAt": { "type": "string", "format": "date-time" },
+        "lastSyncSummary": { "type": "string", "maxLength": 500 },
+        "lastErrorMessage": { "type": "string", "maxLength": 1000 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["spreadsheetUrl", "spreadsheetId", "sheetTabName", "driveFolderUrl", "driveFolderId", "connectionStatus", "lastSyncSummary", "lastErrorMessage", "updatedBy", "updatedAt"]
+    },
+    "AudioAsset": {
+      "title": "AudioAsset",
+      "description": "Admin-uploaded background audio file metadata stored separately from the Firebase Storage binary.",
+      "type": "object",
+      "properties": {
+        "audioAssetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "storageUrl": { "type": "string", "minLength": 8, "maxLength": 1600 },
+        "storagePath": { "type": "string", "maxLength": 320 },
+        "fileName": { "type": "string", "maxLength": 220 },
+        "fileSize": { "type": "number" },
+        "duration": { "type": "number" },
+        "mimeType": { "type": "string", "maxLength": 80 },
+        "uploadedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "uploadedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "status": { "type": "string", "enum": ["enabled", "disabled"] },
+        "rightsInformation": { "type": "string", "maxLength": 400 },
+        "defaultStartTime": { "type": "number" },
+        "defaultEndTime": { "type": "number" }
+      },
+      "required": ["audioAssetId", "title", "storageUrl", "storagePath", "fileName", "fileSize", "duration", "mimeType", "uploadedAt", "updatedAt", "uploadedBy", "status", "rightsInformation", "defaultStartTime", "defaultEndTime"]
+    },
+    "PageMusicSettings": {
+      "title": "PageMusicSettings",
+      "description": "Independent page-specific music playback configuration (trim, loop, fades, volume, visitor selection).",
+      "type": "object",
+      "properties": {
+        "pageKey": { "type": "string", "maxLength": 40, "pattern": "^[a-z0-9_-]+$" },
+        "enabled": { "type": "boolean" },
+        "isPublic": { "type": "boolean" },
+        "playbackMode": { "type": "string", "enum": ["none", "uploaded", "youtube", "both"] },
+        "defaultTrackId": { "type": "string", "maxLength": 128 },
+        "availableTracksJson": { "type": "string", "maxLength": 12000 },
+        "visitorSelectionEnabled": { "type": "boolean" },
+        "volume": { "type": "number" },
+        "loopEnabled": { "type": "boolean" },
+        "startTime": { "type": "number" },
+        "endTime": { "type": "number" },
+        "fadeInDuration": { "type": "number" },
+        "fadeOutDuration": { "type": "number" },
+        "youtubeTrackId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" }
+      },
+      "required": ["pageKey", "enabled", "isPublic", "playbackMode", "defaultTrackId", "availableTracksJson", "visitorSelectionEnabled", "volume", "loopEnabled", "startTime", "endTime", "fadeInDuration", "fadeOutDuration", "youtubeTrackId", "updatedAt", "updatedBy"]
+    },
+    "YoutubeMusicTrack": {
+      "title": "YoutubeMusicTrack",
+      "description": "Separate official visible YouTube Music player entries (no extracted audio).",
+      "type": "object",
+      "properties": {
+        "trackId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "youtubeVideoId": { "type": "string", "minLength": 6, "maxLength": 20, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "youtubeUrl": { "type": "string", "minLength": 12, "maxLength": 500 },
+        "thumbnailUrl": { "type": "string", "maxLength": 500 },
+        "channelName": { "type": "string", "maxLength": 160 },
+        "startTime": { "type": "number" },
+        "endTime": { "type": "number" },
+        "pageAssignmentsJson": { "type": "string", "maxLength": 4000 },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["trackId", "title", "youtubeVideoId", "youtubeUrl", "thumbnailUrl", "channelName", "startTime", "endTime", "pageAssignmentsJson", "enabled", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -911,6 +1125,42 @@
     "/visitorLogs/{logId}": {
       "schema": { "$ref": "#/entities/VisitorLog" },
       "description": "Immutable visitor arrival and admin login records with IP, country, timestamp, and optional GPS coordinates (admin-only read/delete)."
+    },
+    "/memorialCandles/{candleId}": {
+      "schema": { "$ref": "#/entities/MemorialCandle" },
+      "description": "Persistent remembrance candles placed on the Candle Remembrance Terrace (public reads strictly approved and non-private)."
+    },
+    "/candleHolderLocks/{holderId}": {
+      "schema": { "$ref": "#/entities/CandleHolderLock" },
+      "description": "Zero-PII atomic reservation locks preventing simultaneous placement in the same physical candle holder."
+    },
+    "/candleConfig/{configId}": {
+      "schema": { "$ref": "#/entities/CandleConfig" },
+      "description": "Admin-managed candle varieties available at the Candle Remembrance Terrace (uses document ID 'main')."
+    },
+    "/contentSubmissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/ContentSubmission" },
+      "description": "Private visitor Google Drive link submission queue (public create only; admin-only read/review/delete)."
+    },
+    "/contributionConfig/{configId}": {
+      "schema": { "$ref": "#/entities/ContributionConfig" },
+      "description": "Public Google Form upload URL, instructions, limits, and optional curator sharing email (doc ID 'main')."
+    },
+    "/contributionAdminSettings/{configId}": {
+      "schema": { "$ref": "#/entities/ContributionAdminSettings" },
+      "description": "Strictly admin-only Google Form response spreadsheet and private Drive upload folder sync settings (doc ID 'main')."
+    },
+    "/audioAssets/{audioAssetId}": {
+      "schema": { "$ref": "#/entities/AudioAsset" },
+      "description": "Admin-uploaded background audio asset metadata (public read for enabled tracks; admin-only writes)."
+    },
+    "/pageMusicSettings/{pageKey}": {
+      "schema": { "$ref": "#/entities/PageMusicSettings" },
+      "description": "Independent page-specific music playback settings."
+    },
+    "/youtubeMusicTracks/{trackId}": {
+      "schema": { "$ref": "#/entities/YoutubeMusicTrack" },
+      "description": "Separate official visible YouTube Music player track records."
     }
   }
 }

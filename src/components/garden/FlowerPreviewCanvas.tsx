@@ -198,12 +198,20 @@ export function FlowerPreviewCanvas({ species, varietyId, className = '' }: Flow
       renderer.setSize(w, h);
       renderFrame();
     };
-    const ro = new ResizeObserver(onResize);
+    let resizeRafId: number | null = null;
+    const ro = new ResizeObserver(() => {
+      if (resizeRafId !== null) return;
+      resizeRafId = requestAnimationFrame(() => {
+        resizeRafId = null;
+        onResize();
+      });
+    });
     ro.observe(mount);
 
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
+      if (resizeRafId !== null) cancelAnimationFrame(resizeRafId);
       ro.disconnect();
       controls.removeEventListener('start', onStart);
       controls.removeEventListener('end', onEnd);

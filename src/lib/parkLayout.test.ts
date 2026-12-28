@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  CANDLE_TERRACE_ANCHOR,
   CENTRAL_MEMORIAL,
   PARK_BOUNDS,
   PARK_ENTRANCE_GATE,
@@ -10,6 +11,7 @@ import {
   PARK_ZONES,
   REFLECTION_BASIN,
   findNearbyPlantableBed,
+  isNearCandleTerrace,
   parkGroundHeightAt,
   resolveWalkCollision,
 } from './parkLayout';
@@ -17,10 +19,12 @@ import { GARDEN_BEDS, encodeLegacyGardenMeta, parseGardenPlant } from './gardenC
 import type { GardenPlant } from '../types/memorial';
 
 describe('parkLayout', () => {
-  it('defines a substantial ~180m memorial park with 7 connected zones and a closed outer loop', () => {
+  it('defines a substantial ~180m memorial park with 7 original zones plus the Candle Terrace and a closed outer loop', () => {
     assert.ok(PARK_BOUNDS.maxX - PARK_BOUNDS.minX >= 160);
     assert.ok(PARK_BOUNDS.maxZ - PARK_BOUNDS.minZ >= 160);
-    assert.equal(PARK_ZONES.length, 7);
+    assert.equal(PARK_ZONES.length, 8);
+    assert.ok(PARK_ZONES.some((z) => z.id === 'candles'));
+    assert.ok(PARK_PATHS.some((p) => p.id === 'candle-walk'));
 
     const outer = PARK_PATHS.find((p) => p.id === 'outer-loop');
     assert.ok(outer);
@@ -62,11 +66,22 @@ describe('parkLayout', () => {
     assert.equal(far, null);
   });
 
-  it('keeps distant hills gently elevated above the flat central entrance and populates trees', () => {
+  it('keeps distant hills gently elevated above the flat central entrance and populates trees clear of the candle terrace', () => {
     const entryY = parkGroundHeightAt(0, 48);
     const farHillY = parkGroundHeightAt(98, -98);
     assert.ok(farHillY > entryY + 1.5);
     assert.ok(PARK_TREES.length >= 60);
+
+    // No tree trunk inside the Candle Remembrance Terrace clearing
+    for (const t of PARK_TREES) {
+      assert.ok(
+        Math.hypot(t.x - CANDLE_TERRACE_ANCHOR.x, t.z - CANDLE_TERRACE_ANCHOR.z) >= 9.5,
+        `Tree ${t.id} intrudes on Candle Terrace clearing`,
+      );
+    }
+
+    assert.equal(isNearCandleTerrace(CANDLE_TERRACE_ANCHOR.x, CANDLE_TERRACE_ANCHOR.z + 4.5), true);
+    assert.equal(isNearCandleTerrace(0, 48), false);
   });
 
   it('round-trips distant park flower coordinates cleanly through the legacy metadata codec', () => {

@@ -10,7 +10,9 @@ import {
   SharedLinksSection,
   SocialArchiveSection,
 } from './components/ArchiveCollectionsSection';
+import { ContributeArchiveSection } from './components/ContributeArchiveSection';
 import { ContributeModal } from './components/ContributeModal';
+import { MusicControllerBar } from './components/music/MusicControllerBar';
 import { ConversationsSection } from './components/ConversationsSection';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GardenSection } from './components/GardenSection';
@@ -134,7 +136,8 @@ function MemorialShell() {
   const handleChooseContribution = (target: ContributionTarget) => {
     setContributeOpen(false);
     setAutoOpenTarget(target);
-    if (target === 'memory') navigateTo('memories');
+    if (target === 'drive') navigateTo('contribute');
+    else if (target === 'memory') navigateTo('memories');
     else if (target === 'voice') navigateTo('voices');
     else if (target === 'quilt') navigateTo('quilt');
     else if (target === 'garden') navigateTo('garden');
@@ -280,6 +283,9 @@ function MemorialShell() {
                   <GardenSection
                     plants={archive.gardenPlants}
                     events={archive.gardenEvents}
+                    candles={archive.memorialCandles}
+                    candleHolderLocks={archive.candleHolderLocks}
+                    candleVarieties={archive.candleVarieties}
                     autoOpenForm={autoOpenTarget === 'garden'}
                     onConsumeAutoOpen={() => setAutoOpenTarget(null)}
                   />
@@ -302,6 +308,14 @@ function MemorialShell() {
                 )}
                 {activeSection === 'about' && (
                   <AboutSection data={archive} onNavigate={navigateTo} />
+                )}
+                {activeSection === 'contribute' && (
+                  <ContributeArchiveSection
+                    curatorDriveEmail={archive.curatorDriveEmail}
+                    contributionConfig={archive.contributionConfig}
+                    isAdmin={isAdmin}
+                    onNavigate={navigateTo}
+                  />
                 )}
                 {activeSection === 'admin' && (
                   <AdminDashboard
@@ -352,6 +366,9 @@ function MemorialShell() {
               <button type="button" onClick={() => navigateTo('remembered')} className="py-1.5 hover:underline cursor-pointer">
                 A Life Remembered
               </button>
+              <button type="button" onClick={() => navigateTo('contribute')} className="py-1.5 hover:underline cursor-pointer">
+                Contribute
+              </button>
               <button type="button" onClick={() => navigateTo('about')} className="py-1.5 hover:underline cursor-pointer">
                 About & Privacy
               </button>
@@ -369,6 +386,13 @@ function MemorialShell() {
         />
 
         <VisitorLocationPrompt activeSection={activeSection} />
+
+        <MusicControllerBar
+          activeSection={activeSection}
+          pageSettings={archive.pageMusicSettings || []}
+          audioAssets={archive.audioAssets || []}
+          youtubeTracks={archive.youtubeMusicTracks || []}
+        />
 
         <MemoryCompanion
           personName={archive.config.personFullName}
