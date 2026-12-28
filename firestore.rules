@@ -1888,7 +1888,112 @@ service cloud.firestore {
         ]);
       allow delete: if isValidId(trackId) && isAdmin();
     }
+
+    // -------------------------------------------------------------------------
+    // Content Visibility, Public Demo Mode & Development Control System
+    // -------------------------------------------------------------------------
+    function isValidContentVisibilityConfig(data) {
+      return data.keys().hasAll([
+          'configId', 'siteMode', 'configJson', 'publicReadable', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'configId', 'siteMode', 'configJson', 'publicReadable', 'updatedBy', 'updatedAt'
+        ])
+        && isValidId(data.configId)
+        && data.siteMode in ['development_private', 'public_demo', 'full_public', 'original']
+        && data.configJson is string && data.configJson.size() >= 2 && data.configJson.size() <= 180000
+        && data.publicReadable is bool
+        && data.updatedBy is string && data.updatedBy.size() > 0 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVisibilityAdminState(data) {
+      return data.keys().hasAll(['stateId', 'stateJson', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['stateId', 'stateJson', 'updatedBy', 'updatedAt'])
+        && isValidId(data.stateId)
+        && data.stateJson is string && data.stateJson.size() >= 2 && data.stateJson.size() <= 180000
+        && data.updatedBy is string && data.updatedBy.size() > 0 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVisibilityAuditEntry(data) {
+      return data.keys().hasAll([
+          'logId', 'action', 'targetType', 'targetKey',
+          'previousValue', 'newValue', 'summary', 'actorUid', 'actorEmail', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'logId', 'action', 'targetType', 'targetKey',
+          'previousValue', 'newValue', 'summary', 'actorUid', 'actorEmail', 'createdAt'
+        ])
+        && isValidId(data.logId)
+        && data.action is string && data.action.size() > 0 && data.action.size() <= 80
+        && data.targetType in ['site_mode', 'page', 'section', 'menu', 'record', 'batch', 'notice', 'policy']
+        && data.targetKey is string && data.targetKey.size() > 0 && data.targetKey.size() <= 160
+        && data.previousValue is string && data.previousValue.size() <= 240
+        && data.newValue is string && data.newValue.size() <= 240
+        && data.summary is string && data.summary.size() > 0 && data.summary.size() <= 500
+        && data.actorUid is string && data.actorUid.size() > 0 && data.actorUid.size() <= 128
+        && data.actorEmail is string && data.actorEmail.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    match /contentVisibility/{configId} {
+      // Only main_config with publicReadable == true is publicly fetchable (contains zero admin notes or hidden IDs).
+      allow get: if isValidId(configId) && (
+        (configId == 'main_config' && resource.data.publicReadable == true) || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(configId)
+        && isAdmin()
+        && isValidContentVisibilityConfig(incoming())
+        && incoming().configId == configId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId)
+        && isAdmin()
+        && isValidContentVisibilityConfig(incoming())
+        && incoming().configId == existing().configId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'siteMode', 'configJson', 'publicReadable', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    match /visibilityAdminState/{stateId} {
+      allow get, list: if isValidId(stateId) && isAdmin();
+      allow create: if isValidId(stateId)
+        && isAdmin()
+        && isValidVisibilityAdminState(incoming())
+        && incoming().stateId == stateId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(stateId)
+        && isAdmin()
+        && isValidVisibilityAdminState(incoming())
+        && incoming().stateId == existing().stateId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'stateJson', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(stateId) && isAdmin();
+    }
+
+    match /visibilityAuditLog/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isAdmin()
+        && isValidVisibilityAuditEntry(incoming())
+        && incoming().logId == logId
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
   }
 }
+
 
 

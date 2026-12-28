@@ -3,12 +3,26 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Menu, X } from 'lucide-react';
 import type { SectionId } from '../types/memorial';
 
+import type { MenuGroupKey, ResolvedMenuItem } from '../types/visibility';
+
 interface NavigationProps {
   activeSection: SectionId;
   onNavigate: (section: SectionId) => void;
   onOpenContribute: () => void;
   darkHeader?: boolean;
+  menuItems?: ResolvedMenuItem[];
+  showContributeButton?: boolean;
 }
+
+const MENU_GROUP_TO_DRAWER: Record<
+  MenuGroupKey,
+  'Essential Views' | 'Saved Records' | 'Memorial Spaces' | 'Reflections & Care'
+> = {
+  essential: 'Essential Views',
+  saved_records: 'Saved Records',
+  memorial_spaces: 'Memorial Spaces',
+  reflections_care: 'Reflections & Care',
+};
 
 const PRIMARY_NAV: { id: SectionId; label: string }[] = [
   { id: 'wall', label: 'Memory Wall' },
@@ -76,10 +90,47 @@ export function Navigation({
   onNavigate,
   onOpenContribute,
   darkHeader = false,
+  menuItems,
+  showContributeButton = true,
 }: NavigationProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerFilter, setDrawerFilter] = useState('');
   const [scrolled, setScrolled] = useState(false);
+
+  const primaryItems = menuItems
+    ? menuItems
+        .filter((m) => m.showDesktop && m.showInPrimaryBar && m.id !== 'home' && m.effectiveAction !== 'hide')
+        .map((m) => ({ id: m.id, label: m.shortLabel || m.label, badge: m.effectiveBadge }))
+    : PRIMARY_NAV.map((m) => ({ ...m, badge: undefined as string | undefined }));
+
+  const mobileQuickItems = menuItems
+    ? menuItems
+        .filter((m) => m.showMobile && (m.showInMobileQuickNav || m.showInPrimaryBar) && m.id !== 'home' && m.effectiveAction !== 'hide')
+        .map((m) => ({ id: m.id, label: m.shortLabel || m.label, badge: m.effectiveBadge }))
+    : MOBILE_QUICK_NAV.map((m) => ({ ...m, badge: undefined as string | undefined }));
+
+  const drawerSections = menuItems
+    ? [
+        ...menuItems
+          .filter((m) => m.effectiveAction !== 'hide')
+          .map((m, idx) => ({
+            id: m.id,
+            index: String(idx).padStart(2, '0'),
+            label: m.label,
+            subtitle: m.description,
+            group: MENU_GROUP_TO_DRAWER[m.group],
+            badge: m.effectiveBadge,
+          })),
+        {
+          id: 'admin' as SectionId,
+          index: String(menuItems.filter((m) => m.effectiveAction !== 'hide').length).padStart(2, '0'),
+          label: 'Administrator',
+          subtitle: 'Content control, imports, moderation, and private layer',
+          group: 'Reflections & Care' as const,
+          badge: undefined as string | undefined,
+        },
+      ]
+    : ALL_SECTIONS.map((s) => ({ ...s, badge: undefined as string | undefined }));
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -131,7 +182,7 @@ export function Navigation({
   const normalizedFilter = drawerFilter.trim().toLowerCase();
   const filteredGroups = DRAWER_GROUPS.map((group) => ({
     group,
-    items: ALL_SECTIONS.filter(
+    items: drawerSections.filter(
       (sec) =>
         sec.group === group &&
         (!normalizedFilter ||
@@ -174,7 +225,7 @@ export function Navigation({
 
           {/* Zone 2: Most-used destinations directly in main desktop navigation */}
           <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-3.5 xl:gap-5 text-[12.5px] xl:text-sm min-w-0">
-            {PRIMARY_NAV.map((item) => {
+            {primaryItems.map((item) => {
               const active = activeSection === item.id;
               return (
                 <button
@@ -192,6 +243,9 @@ export function Navigation({
                   }`}
                 >
                   {item.label}
+                  {item.badge === 'In Progress' && (
+                    <span className="ml-1 text-[9px] uppercase tracking-[0.08em] text-[#8B7460]">Soon</span>
+                  )}
                   {active && (
                     <motion.span
                       layoutId="header-active-rail"
@@ -208,17 +262,19 @@ export function Navigation({
 
           {/* Zone 3: Primary action + Full Archive Index trigger */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenContribute}
-              className={`px-2.5 sm:px-4 min-h-[22px] sm:min-h-[40px] py-1 sm:py-2 text-[9px] sm:text-xs md:text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                darkHeader
-                  ? 'bg-[#F5F1E9] text-[#181816] hover:bg-[#E9E1D5]'
-                  : 'bg-[#232323] text-[#F5F1E9] hover:bg-[#445648]'
-              }`}
-            >
-              Contribute
-            </button>
+            {showContributeButton && (
+              <button
+                type="button"
+                onClick={onOpenContribute}
+                className={`px-2.5 sm:px-4 min-h-[22px] sm:min-h-[40px] py-1 sm:py-2 text-[9px] sm:text-xs md:text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  darkHeader
+                    ? 'bg-[#F5F1E9] text-[#181816] hover:bg-[#E9E1D5]'
+                    : 'bg-[#232323] text-[#F5F1E9] hover:bg-[#445648]'
+                }`}
+              >
+                Contribute
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -243,7 +299,7 @@ export function Navigation({
           }`}
         >
           <div className="flex items-center gap-3.5 sm:gap-5 px-3 sm:px-5 w-max mx-auto">
-            {MOBILE_QUICK_NAV.map((item) => {
+            {mobileQuickItems.map((item) => {
               const active = activeSection === item.id;
               return (
                 <button
@@ -261,6 +317,9 @@ export function Navigation({
                   }`}
                 >
                   {item.label}
+                  {item.badge === 'In Progress' && (
+                    <span className="ml-1 text-[8px] uppercase tracking-[0.06em] text-[#8B7460]">Soon</span>
+                  )}
                 </button>
               );
             })}
@@ -271,7 +330,7 @@ export function Navigation({
                 darkHeader ? 'text-[#D8C5AE]' : 'text-[#685545] hover:text-[#232323]'
               }`}
             >
-              All Sections ({ALL_SECTIONS.length})
+              All Sections ({drawerSections.length})
             </button>
           </div>
         </nav>
@@ -352,6 +411,11 @@ export function Navigation({
                                   }`}
                                 >
                                   {sec.label}
+                                  {sec.badge === 'In Progress' && (
+                                    <span className="ml-1.5 text-[9px] font-sans not-italic uppercase tracking-[0.08em] text-[#8B7460]">
+                                      Soon
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="text-[8.5px] sm:text-xs text-[#6B645A] mt-0.5 leading-snug sm:leading-relaxed">
                                   {sec.subtitle}

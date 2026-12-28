@@ -6,6 +6,7 @@ import { ArchiveImage } from './ArchiveImage';
 import { CompanionAdminTab } from './CompanionAdminTab';
 import { ContributionReviewTab } from './admin/ContributionReviewTab';
 import { ContributionSettingsTab } from './admin/ContributionSettingsTab';
+import { ContentControlDashboard } from './admin/ContentControlDashboard';
 import { MusicManagerTab } from './admin/MusicManagerTab';
 import { CandlesAdminPanel } from './garden/CandlesAdminPanel';
 import { MediaInput } from './MediaInput';
@@ -62,9 +63,12 @@ interface AdminDashboardProps {
   user: User | null;
   onArchiveUpdated: () => Promise<void>;
   onNavigate?: (section: SectionId) => void;
+  onVisibilityUpdated?: () => Promise<void> | void;
+  onPreviewAsVisitor?: (section?: SectionId) => void;
 }
 
 type AdminTab =
+  | 'visibility'
   | 'profile'
   | 'archive'
   | 'contributions'
@@ -82,6 +86,7 @@ type AdminTab =
   | 'privacy';
 
 const TABS: { id: AdminTab; label: string }[] = [
+  { id: 'visibility', label: 'Content & Visibility' },
   { id: 'profile', label: 'Profile & Writing' },
   { id: 'archive', label: 'Archive & Importers' },
   { id: 'contributions', label: 'Contribution Review' },
@@ -99,12 +104,18 @@ const TABS: { id: AdminTab; label: string }[] = [
   { id: 'privacy', label: 'Privacy & Admins' },
 ];
 
-export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDashboardProps) {
+export function AdminDashboard({
+  user,
+  onArchiveUpdated,
+  onNavigate,
+  onVisibilityUpdated,
+  onPreviewAsVisitor,
+}: AdminDashboardProps) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [checkingRole, setCheckingRole] = useState(false);
   const [workspace, setWorkspace] = useState<AdminWorkspaceData | null>(null);
   const [loadingData, setLoadingData] = useState(false);
-  const [activeTab, setActiveTab] = useState<AdminTab>('profile');
+  const [activeTab, setActiveTab] = useState<AdminTab>('visibility');
   const [notice, setNotice] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -577,6 +588,18 @@ export function AdminDashboard({ user, onArchiveUpdated, onNavigate }: AdminDash
         {notice && <div className="border border-[#617565] bg-[#E8EFE9] px-4 py-3 text-xs text-[#2F4533]">{notice}</div>}
         {errorMsg && <div className="border border-[#A44835] bg-[#F7E8E4] px-4 py-3 text-xs text-[#7D2614]">{errorMsg}</div>}
         {loadingData && <p className="text-xs text-[#5E584F]">Refreshing archive records...</p>}
+
+        {/* 0. Content Visibility, Public Demo Mode & Development Control */}
+        {activeTab === 'visibility' && (
+          <ContentControlDashboard
+            onFlash={flash}
+            onVisibilityUpdated={() => {
+              if (onVisibilityUpdated) onVisibilityUpdated();
+            }}
+            onOpenAdminTab={(tabId) => setActiveTab(tabId as AdminTab)}
+            onPreviewAsVisitor={onPreviewAsVisitor}
+          />
+        )}
 
         {/* A. Profile & Writing */}
         {activeTab === 'profile' && profileDraft && (

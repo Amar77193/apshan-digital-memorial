@@ -31,6 +31,7 @@ interface MemoryCompanionProps {
   onDismissContext: () => void;
   onOpenMemoryKey: (key: string, fallbackSection: SectionId) => void;
   onNavigate: (section: SectionId) => void;
+  enabled?: boolean;
 }
 
 function renderInlineBold(text: string): React.ReactNode[] {
@@ -234,6 +235,7 @@ export function MemoryCompanion({
   onDismissContext,
   onOpenMemoryKey,
   onNavigate,
+  enabled = true,
 }: MemoryCompanionProps) {
   const [open, setOpen] = useState(false);
   const [fullScreen, setFullScreen] = useState(false);
@@ -470,6 +472,8 @@ export function MemoryCompanion({
   const contextLabel = contextItem
     ? `${contextItem.typeLabel} · ${contextItem.title}`
     : SECTION_LABELS[activeSection];
+
+  if (!enabled) return null;
 
   return (
     <>

@@ -32,7 +32,17 @@ import { TableSection } from './components/TableSection';
 import { LifeInTimeSection } from './components/LifeInTimeSection';
 import { SearchAndDiscoverySection } from './components/TimelineAndDiscovery';
 import { VoiceArchiveSection } from './components/VoiceArchiveSection';
+import { UnderDevelopmentNotice } from './components/UnderDevelopmentNotice';
 import { VisitorLocationPrompt } from './components/VisitorLocationPrompt';
+import {
+  createDefaultPublicVisibilityConfig,
+  evaluatePageAccess,
+  isFeatureVisible,
+  resolveFooterLinks,
+  resolveNavigationMenu,
+  resolvePublicArchiveView,
+  WEBSITE_MODE_META,
+} from './lib/contentVisibility';
 import {
   DEFAULT_MUSEUM_ROOMS,
   DEFAULT_REFLECTIONS,
@@ -41,7 +51,9 @@ import {
 import { auth, testConnection } from './lib/firebase';
 import { buildWallItems, type WallMemoryItem } from './lib/memoryWall';
 import { checkIsUserAdmin, loadPublicArchive } from './lib/memorialService';
+import { loadPublicVisibilityConfig } from './lib/visibilityService';
 import type { ContributionTarget, MemorialArchiveData, SectionId } from './types/memorial';
+import type { PublicContentVisibilityConfig } from './types/visibility';
 
 const EMPTY_ARCHIVE: MemorialArchiveData = {
   config: DEFAULT_SITE_CONFIG,
@@ -68,7 +80,12 @@ const EMPTY_ARCHIVE: MemorialArchiveData = {
 
 function MemorialShell() {
   const [activeSection, setActiveSection] = useState<SectionId>('home');
+  const [previousSection, setPreviousSection] = useState<SectionId | null>(null);
   const [archive, setArchive] = useState<MemorialArchiveData>(EMPTY_ARCHIVE);
+  const [visibilityConfig, setVisibilityConfig] = useState<PublicContentVisibilityConfig>(
+    createDefaultPublicVisibilityConfig,
+  );
+  const [previewAsVisitor, setPreviewAsVisitor] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [contributeOpen, setContributeOpen] = useState(false);
@@ -79,13 +96,71 @@ function MemorialShell() {
   const [companionContextItem, setCompanionContextItem] = useState<WallMemoryItem | null>(null);
   const [companionOpenedItem, setCompanionOpenedItem] = useState<WallMemoryItem | null>(null);
 
-  const wallItems = useMemo(() => buildWallItems(archive), [archive]);
+  const visibleArchive = useMemo(
+    () =>
+      resolvePublicArchiveView(archive, visibilityConfig, {
+        isAdmin,
+        previewAsVisitor,
+      }),
+    [archive, visibilityConfig, isAdmin, previewAsVisitor],
+  );
+
+  const wallItems = useMemo(() => buildWallItems(visibleArchive), [visibleArchive]);
+
+  const resolvedMenu = useMemo(
+    () =>
+      resolveNavigationMenu(visibleArchive, visibilityConfig, null, {
+        isAdmin,
+        previewAsVisitor,
+      }),
+    [visibleArchive, visibilityConfig, isAdmin, previewAsVisitor],
+  );
+
+  const footerLinks = useMemo(() => resolveFooterLinks(resolvedMenu), [resolvedMenu]);
+
+  const visibleSections = useMemo(
+    () => new Set<SectionId>(resolvedMenu.filter((m) => m.effectiveAction === 'open').map((m) => m.id)),
+    [resolvedMenu],
+  );
+
+  const pageAccess = useMemo(
+    () =>
+      evaluatePageAccess(activeSection, visibleArchive, visibilityConfig, {
+        isAdmin,
+        previewAsVisitor,
+      }),
+    [activeSection, visibleArchive, visibilityConfig, isAdmin, previewAsVisitor],
+  );
+
+  const isOriginalMode = visibilityConfig.siteMode === 'original';
+
+  const companionAllowed = useMemo(
+    () =>
+      isOriginalMode ||
+      (isFeatureVisible('companion', visibilityConfig, { isAdmin, previewAsVisitor }) &&
+        (isAdmin && !previewAsVisitor ? true : wallItems.length > 0)),
+    [isOriginalMode, visibilityConfig, isAdmin, previewAsVisitor, wallItems.length],
+  );
+
+  const musicAllowed = useMemo(
+    () => isFeatureVisible('music_system', visibilityConfig, { isAdmin, previewAsVisitor }),
+    [visibilityConfig, isAdmin, previewAsVisitor],
+  );
+
+  const refreshVisibility = useCallback(async () => {
+    const cfg = await loadPublicVisibilityConfig();
+    setVisibilityConfig(cfg);
+  }, []);
 
   const refreshArchive = useCallback(async () => {
     setLoadError('');
     try {
-      const data = await loadPublicArchive();
+      const [data, cfg] = await Promise.all([
+        loadPublicArchive(),
+        loadPublicVisibilityConfig(),
+      ]);
       setArchive(data);
+      setVisibilityConfig(cfg);
     } catch (err) {
       setLoadError(
         err instanceof Error
@@ -103,6 +178,7 @@ function MemorialShell() {
       setUser(nextUser);
       if (!nextUser) {
         setIsAdmin(false);
+        setPreviewAsVisitor(false);
       } else {
         checkIsUserAdmin(nextUser.uid, nextUser.email, nextUser.emailVerified)
           .then((ok) => setIsAdmin(ok))
@@ -120,10 +196,16 @@ function MemorialShell() {
     };
   }, [refreshArchive]);
 
-  const navigateTo = useCallback((section: SectionId) => {
-    setActiveSection(section);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  const navigateTo = useCallback(
+    (section: SectionId) => {
+      setActiveSection((prev) => {
+        if (prev !== section) setPreviousSection(prev);
+        return section;
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [],
+  );
 
   const handleSearchPerson = useCallback(
     (name: string) => {
@@ -149,11 +231,31 @@ function MemorialShell() {
   return (
     <MotionConfig reducedMotion="user">
       <div className={`min-h-dvh flex flex-col overflow-x-clip ${darkHeader ? 'bg-[#181816]' : 'bg-[#F5F1E9]'}`}>
+        {isAdmin && previewAsVisitor && (
+          <div className="bg-[#2F4533] text-[#F5F1E9] px-4 py-2 flex flex-wrap items-center justify-center gap-3 text-xs">
+            <span>
+              Viewing as Visitor ({WEBSITE_MODE_META[visibilityConfig.siteMode].shortLabel}) — private and hidden content is masked.
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setPreviewAsVisitor(false);
+                navigateTo('admin');
+              }}
+              className="px-2.5 py-0.5 border border-[#F5F1E9]/50 hover:bg-[#F5F1E9]/15 cursor-pointer"
+            >
+              Return to Admin
+            </button>
+          </div>
+        )}
+
         <Navigation
           activeSection={activeSection}
           onNavigate={navigateTo}
           onOpenContribute={() => setContributeOpen(true)}
           darkHeader={darkHeader}
+          menuItems={isOriginalMode ? undefined : resolvedMenu}
+          showContributeButton={isOriginalMode || visibleSections.has('contribute') || (isAdmin && !previewAsVisitor)}
         />
 
         {loadError && (
@@ -186,18 +288,42 @@ function MemorialShell() {
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.24 }}
               >
+                {pageAccess.access !== 'allow' && activeSection !== 'admin' ? (
+                  <UnderDevelopmentNotice
+                    notice={pageAccess.notice}
+                    availableSections={resolvedMenu}
+                    canGoBack={Boolean(previousSection && previousSection !== activeSection)}
+                    isAdminPreview={pageAccess.isPreview}
+                    onReturnHome={() => navigateTo('home')}
+                    onReturnPrevious={() => {
+                      if (previousSection) navigateTo(previousSection);
+                      else navigateTo('home');
+                    }}
+                    onNavigate={navigateTo}
+                    onExitPreview={() => {
+                      setPreviewAsVisitor(false);
+                      navigateTo('admin');
+                    }}
+                  />
+                ) : (
+                  <>
                 {activeSection === 'home' && (
                   <HomeSection
-                    data={archive}
+                    data={visibleArchive}
                     onNavigate={navigateTo}
                     onOpenContribute={() => setContributeOpen(true)}
+                    visibilityConfig={isOriginalMode ? undefined : visibilityConfig}
+                    visibleSections={isOriginalMode ? undefined : visibleSections}
+                    isAdmin={isAdmin}
+                    previewAsVisitor={previewAsVisitor}
+                    showOriginalLayout={isOriginalMode}
                   />
                 )}
                 {activeSection === 'wall' && (
                   <MemoryArchiveWall
-                    data={archive}
+                    data={visibleArchive}
                     initialQuery={searchQuerySeed}
-                    isAdmin={isAdmin}
+                    isAdmin={isAdmin && !previewAsVisitor}
                     onConsumeInitialQuery={() => setSearchQuerySeed('')}
                     onNavigate={navigateTo}
                     onRefreshArchive={refreshArchive}
@@ -206,114 +332,114 @@ function MemorialShell() {
                 )}
                 {activeSection === 'conversations' && (
                   <ConversationsSection
-                    conversations={archive.conversations}
+                    conversations={visibleArchive.conversations}
                     onNavigate={navigateTo}
                   />
                 )}
                 {activeSection === 'media' && (
                   <MediaLibrarySection
-                    items={archive.mediaItems}
+                    items={visibleArchive.mediaItems}
                     onNavigate={navigateTo}
                     onSearchPerson={handleSearchPerson}
                   />
                 )}
                 {activeSection === 'social' && (
-                  <SocialArchiveSection posts={archive.socialPosts} onNavigate={navigateTo} />
+                  <SocialArchiveSection posts={visibleArchive.socialPosts} onNavigate={navigateTo} />
                 )}
                 {activeSection === 'links' && (
-                  <SharedLinksSection links={archive.sharedLinks} onNavigate={navigateTo} />
+                  <SharedLinksSection links={visibleArchive.sharedLinks} onNavigate={navigateTo} />
                 )}
                 {activeSection === 'favorites' && (
-                  <FavoritesSection items={archive.favorites} onNavigate={navigateTo} />
+                  <FavoritesSection items={visibleArchive.favorites} onNavigate={navigateTo} />
                 )}
                 {activeSection === 'places' && (
                   <PlacesSection
-                    places={archive.places}
+                    places={visibleArchive.places}
                     onNavigate={navigateTo}
                     onSearchPerson={handleSearchPerson}
                   />
                 )}
                 {activeSection === 'documents' && (
-                  <DocumentsSection documents={archive.documents} onNavigate={navigateTo} />
+                  <DocumentsSection documents={visibleArchive.documents} onNavigate={navigateTo} />
                 )}
                 {activeSection === 'people' && (
                   <PeopleSection
-                    people={archive.people}
+                    people={visibleArchive.people}
                     onNavigate={navigateTo}
                     onSearchPerson={handleSearchPerson}
                   />
                 )}
                 {activeSection === 'timeline' && (
                   <LifeInTimeSection
-                    isAdmin={isAdmin}
+                    isAdmin={isAdmin && !previewAsVisitor}
                     userUid={user?.uid || ''}
-                    personName={archive.config.personFullName}
-                    lifeDatesLabel={archive.config.lifeDatesLabel}
+                    personName={visibleArchive.config.personFullName}
+                    lifeDatesLabel={visibleArchive.config.lifeDatesLabel}
                     onNavigate={navigateTo}
                     onSearchArchive={handleSearchPerson}
                   />
                 )}
                 {activeSection === 'search' && (
                   <SearchAndDiscoverySection
-                    data={archive}
+                    data={visibleArchive}
                     initialQuery={searchQuerySeed}
                     onConsumeInitialQuery={() => setSearchQuerySeed('')}
                     onNavigate={navigateTo}
                   />
                 )}
                 {activeSection === 'museum' && (
-                  <MuseumSection data={archive} onNavigate={navigateTo} />
+                  <MuseumSection data={visibleArchive} onNavigate={navigateTo} />
                 )}
                 {activeSection === 'voices' && (
                   <VoiceArchiveSection
-                    recordings={archive.audioRecordings}
+                    recordings={visibleArchive.audioRecordings}
                     autoOpenRecorder={autoOpenTarget === 'voice'}
                     onConsumeAutoOpen={() => setAutoOpenTarget(null)}
                   />
                 )}
                 {activeSection === 'memories' && (
                   <MemoryCollectionSection
-                    memories={archive.memories}
+                    memories={visibleArchive.memories}
                     autoOpenForm={autoOpenTarget === 'memory'}
                     onConsumeAutoOpen={() => setAutoOpenTarget(null)}
                   />
                 )}
-                {activeSection === 'quilt' && <QuiltSection tiles={archive.quiltTiles} />}
+                {activeSection === 'quilt' && <QuiltSection tiles={visibleArchive.quiltTiles} />}
                 {activeSection === 'garden' && (
                   <GardenSection
-                    plants={archive.gardenPlants}
-                    events={archive.gardenEvents}
-                    candles={archive.memorialCandles}
-                    candleHolderLocks={archive.candleHolderLocks}
-                    candleVarieties={archive.candleVarieties}
+                    plants={visibleArchive.gardenPlants}
+                    events={visibleArchive.gardenEvents}
+                    candles={visibleArchive.memorialCandles}
+                    candleHolderLocks={visibleArchive.candleHolderLocks}
+                    candleVarieties={visibleArchive.candleVarieties}
                     autoOpenForm={autoOpenTarget === 'garden'}
                     onConsumeAutoOpen={() => setAutoOpenTarget(null)}
                   />
                 )}
                 {activeSection === 'legacy' && (
-                  <LegacySection initiatives={archive.legacyInitiatives} />
+                  <LegacySection initiatives={visibleArchive.legacyInitiatives} />
                 )}
                 {activeSection === 'table' && (
                   <TableSection
-                    entries={archive.tableEntries}
+                    entries={visibleArchive.tableEntries}
                     autoOpen={autoOpenTarget === 'table'}
                     onConsumeAutoOpen={() => setAutoOpenTarget(null)}
                   />
                 )}
                 {activeSection === 'reflection' && (
-                  <ReflectionSection passages={archive.reflections} onNavigate={navigateTo} />
+                  <ReflectionSection passages={visibleArchive.reflections} onNavigate={navigateTo} />
                 )}
                 {activeSection === 'remembered' && (
-                  <LifeRememberedSection data={archive} onNavigate={navigateTo} />
+                  <LifeRememberedSection data={visibleArchive} onNavigate={navigateTo} />
                 )}
                 {activeSection === 'about' && (
-                  <AboutSection data={archive} onNavigate={navigateTo} />
+                  <AboutSection data={visibleArchive} onNavigate={navigateTo} />
                 )}
                 {activeSection === 'contribute' && (
                   <ContributeArchiveSection
-                    curatorDriveEmail={archive.curatorDriveEmail}
-                    contributionConfig={archive.contributionConfig}
-                    isAdmin={isAdmin}
+                    curatorDriveEmail={visibleArchive.curatorDriveEmail}
+                    contributionConfig={visibleArchive.contributionConfig}
+                    isAdmin={isAdmin && !previewAsVisitor}
                     onNavigate={navigateTo}
                   />
                 )}
@@ -322,7 +448,14 @@ function MemorialShell() {
                     user={user}
                     onArchiveUpdated={refreshArchive}
                     onNavigate={navigateTo}
+                    onVisibilityUpdated={refreshVisibility}
+                    onPreviewAsVisitor={(target) => {
+                      setPreviewAsVisitor(true);
+                      navigateTo(target || 'home');
+                    }}
                   />
+                )}
+                  </>
                 )}
               </motion.div>
             </AnimatePresence>
@@ -345,33 +478,16 @@ function MemorialShell() {
               <p className="font-serif italic text-sm">{archive.config.siteTagline}</p>
             </div>
             <div className="flex flex-wrap items-center justify-center md:justify-end gap-x-5 gap-y-1 text-xs">
-              <button type="button" onClick={() => navigateTo('wall')} className="py-1.5 hover:underline cursor-pointer">
-                Memory Wall
-              </button>
-              <button type="button" onClick={() => navigateTo('timeline')} className="py-1.5 hover:underline cursor-pointer">
-                Life Timeline
-              </button>
-              <button type="button" onClick={() => navigateTo('search')} className="py-1.5 hover:underline cursor-pointer">
-                Search Archive
-              </button>
-              <button type="button" onClick={() => navigateTo('legacy')} className="py-1.5 hover:underline cursor-pointer">
-                Legacy Project
-              </button>
-              <button type="button" onClick={() => navigateTo('table')} className="py-1.5 hover:underline cursor-pointer">
-                Table of Memories
-              </button>
-              <button type="button" onClick={() => navigateTo('reflection')} className="py-1.5 hover:underline cursor-pointer">
-                Reflections
-              </button>
-              <button type="button" onClick={() => navigateTo('remembered')} className="py-1.5 hover:underline cursor-pointer">
-                A Life Remembered
-              </button>
-              <button type="button" onClick={() => navigateTo('contribute')} className="py-1.5 hover:underline cursor-pointer">
-                Contribute
-              </button>
-              <button type="button" onClick={() => navigateTo('about')} className="py-1.5 hover:underline cursor-pointer">
-                About & Privacy
-              </button>
+              {footerLinks.map((item) => (
+                <button
+                  key={`footer-${item.id}`}
+                  type="button"
+                  onClick={() => navigateTo(item.id)}
+                  className="py-1.5 hover:underline cursor-pointer"
+                >
+                  {item.label}
+                </button>
+              ))}
               <button type="button" onClick={() => navigateTo('admin')} className="py-1.5 hover:underline cursor-pointer">
                 Administrator
               </button>
@@ -387,15 +503,18 @@ function MemorialShell() {
 
         <VisitorLocationPrompt activeSection={activeSection} />
 
-        <MusicControllerBar
-          activeSection={activeSection}
-          pageSettings={archive.pageMusicSettings || []}
-          audioAssets={archive.audioAssets || []}
-          youtubeTracks={archive.youtubeMusicTracks || []}
-        />
+        {musicAllowed && (
+          <MusicControllerBar
+            activeSection={activeSection}
+            pageSettings={visibleArchive.pageMusicSettings || []}
+            audioAssets={visibleArchive.audioAssets || []}
+            youtubeTracks={visibleArchive.youtubeMusicTracks || []}
+          />
+        )}
 
         <MemoryCompanion
-          personName={archive.config.personFullName}
+          enabled={companionAllowed}
+          personName={visibleArchive.config.personFullName}
           activeSection={activeSection}
           allWallItems={wallItems}
           contextItem={companionContextItem}
@@ -414,8 +533,8 @@ function MemorialShell() {
         <MemoryDetailViewer
           item={companionOpenedItem}
           allItems={wallItems}
-          manualLinks={archive.memoryLinks || []}
-          isAdmin={isAdmin}
+          manualLinks={visibleArchive.memoryLinks || []}
+          isAdmin={isAdmin && !previewAsVisitor}
           onClose={() => setCompanionOpenedItem(null)}
           onSelectItem={(next) => setCompanionOpenedItem(next)}
           onNavigateSection={(sec) => {

@@ -995,6 +995,50 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["trackId", "title", "youtubeVideoId", "youtubeUrl", "thumbnailUrl", "channelName", "startTime", "endTime", "pageAssignmentsJson", "enabled", "createdAt", "updatedAt"]
+    },
+    "ContentVisibilityConfig": {
+      "title": "ContentVisibilityConfig",
+      "description": "Public-safe site visibility mode, page/section rules, dynamic menu items, and demo-approved public record allowlist (no admin notes or hidden IDs).",
+      "type": "object",
+      "properties": {
+        "configId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteMode": { "type": "string", "enum": ["development_private", "public_demo", "full_public", "original"] },
+        "configJson": { "type": "string", "maxLength": 180000 },
+        "publicReadable": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["configId", "siteMode", "configJson", "publicReadable", "updatedBy", "updatedAt"]
+    },
+    "VisibilityAdminState": {
+      "title": "VisibilityAdminState",
+      "description": "Strictly admin-only per-record status overrides, internal admin notes, and review timestamps.",
+      "type": "object",
+      "properties": {
+        "stateId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stateJson": { "type": "string", "maxLength": 180000 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["stateId", "stateJson", "updatedBy", "updatedAt"]
+    },
+    "VisibilityAuditEntry": {
+      "title": "VisibilityAuditEntry",
+      "description": "Immutable admin-only audit trail recording website mode, page, menu, and batch visibility changes.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "maxLength": 80 },
+        "targetType": { "type": "string", "enum": ["site_mode", "page", "section", "menu", "record", "batch", "notice", "policy"] },
+        "targetKey": { "type": "string", "maxLength": 160 },
+        "previousValue": { "type": "string", "maxLength": 240 },
+        "newValue": { "type": "string", "maxLength": 240 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "action", "targetType", "targetKey", "previousValue", "newValue", "summary", "actorUid", "actorEmail", "createdAt"]
     }
   },
   "firestore": {
@@ -1161,6 +1205,18 @@
     "/youtubeMusicTracks/{trackId}": {
       "schema": { "$ref": "#/entities/YoutubeMusicTrack" },
       "description": "Separate official visible YouTube Music player track records."
+    },
+    "/contentVisibility/{configId}": {
+      "schema": { "$ref": "#/entities/ContentVisibilityConfig" },
+      "description": "Public-safe visibility mode, page/menu rules, and demo-approved public allowlists (doc ID 'main_config'). Admin-only write."
+    },
+    "/visibilityAdminState/{stateId}": {
+      "schema": { "$ref": "#/entities/VisibilityAdminState" },
+      "description": "Strictly admin-only internal visibility notes and draft/hidden overrides (doc ID 'main')."
+    },
+    "/visibilityAuditLog/{logId}": {
+      "schema": { "$ref": "#/entities/VisibilityAuditEntry" },
+      "description": "Immutable admin-only audit log of visibility and publication control changes."
     }
   }
 }

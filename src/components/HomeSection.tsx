@@ -12,15 +12,31 @@ import {
 } from 'lucide-react';
 import { ArchiveImage } from './ArchiveImage';
 import { ARCHIVE_IMAGES } from '../lib/assets';
+import { isFeatureVisible } from '../lib/contentVisibility';
 import type { MemorialArchiveData, SectionId } from '../types/memorial';
+import type { PublicContentVisibilityConfig } from '../types/visibility';
 
 interface HomeSectionProps {
   data: MemorialArchiveData;
   onNavigate: (section: SectionId) => void;
   onOpenContribute: () => void;
+  visibilityConfig?: PublicContentVisibilityConfig;
+  visibleSections?: Set<SectionId>;
+  isAdmin?: boolean;
+  previewAsVisitor?: boolean;
+  showOriginalLayout?: boolean;
 }
 
-export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionProps) {
+export function HomeSection({
+  data,
+  onNavigate,
+  onOpenContribute,
+  visibilityConfig,
+  visibleSections,
+  isAdmin = false,
+  previewAsVisitor = false,
+  showOriginalLayout = false,
+}: HomeSectionProps) {
   const {
     config,
     conversations,
@@ -58,13 +74,15 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
       deck.push({ ...item, url: clean });
     };
 
-    add({
-      key: 'portrait',
-      url: heroPhoto,
-      title: config.personFullName || 'Archival Frontispiece',
-      dateLabel: config.lifeDatesLabel || 'Memorial portrait',
-      target: 'wall',
-    });
+    if (config.portraitUrl?.trim()) {
+      add({
+        key: 'portrait',
+        url: heroPhoto,
+        title: config.personFullName || 'Archival Frontispiece',
+        dateLabel: config.lifeDatesLabel || 'Memorial portrait',
+        target: 'wall',
+      });
+    }
 
     const publicPhotos = mediaItems
       .filter((m) => m.mediaType === 'photo' && Boolean(m.mediaUrl?.trim()))
@@ -80,30 +98,9 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
       });
     }
 
-    const fallbacks: { key: string; url: string; title: string; dateLabel: string; target: SectionId }[] = [
-      {
-        key: 'fallback:gallery',
-        url: ARCHIVE_IMAGES.galleryRoad,
-        title: 'Photographs & Moments',
-        dateLabel: 'Media library',
-        target: 'media',
-      },
-      {
-        key: 'fallback:museum',
-        url: ARCHIVE_IMAGES.museumObjects,
-        title: 'Objects & Keepsakes',
-        dateLabel: 'The museum',
-        target: 'museum',
-      },
-    ];
-
-    for (const fb of fallbacks) {
-      if (deck.length >= 3) break;
-      add(fb);
-    }
-
+    // Only include verified portrait or real approved photos; never inject fake placeholder cards when empty.
     return deck;
-  }, [mediaItems, heroPhoto, config.personFullName, config.lifeDatesLabel]);
+  }, [mediaItems, heroPhoto, config.portraitUrl, config.personFullName, config.lifeDatesLabel]);
 
   const [headIndex, setHeadIndex] = useState(0);
   const [queueOrder, setQueueOrder] = useState<'fifo' | 'lifo'>('fifo');
@@ -209,7 +206,7 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
   }[] = useMemo(
     () => [
       {
-        id: 'conversations',
+        id: 'conversations' as SectionId,
         index: '01',
         shortLabel: 'Conversations',
         title: 'Conversations & Messages',
@@ -355,7 +352,31 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
           .filter(Boolean)
           .slice(0, 2),
       },
-    ],
+    ].filter((cat) => {
+      const catId = cat.id as SectionId;
+      if (showOriginalLayout) return true;
+      if (visibleSections && !visibleSections.has(catId)) return false;
+      if (catId === 'conversations') return conversations.length > 0;
+      if (catId === 'media') return mediaItems.length > 0;
+      if (catId === 'voices') return audioRecordings.length > 0;
+      if (catId === 'social') return socialPosts.length > 0;
+      if (catId === 'links') return sharedLinks.length > 0;
+      if (catId === 'favorites') return favorites.length > 0;
+      if (catId === 'places') return places.length > 0;
+      if (catId === 'documents') return documents.length > 0;
+      if (catId === 'people') return people.length > 0;
+      if (catId === 'memories') return memories.length > 0;
+      return true;
+    }) as {
+      id: SectionId;
+      index: string;
+      shortLabel: string;
+      title: string;
+      description: string;
+      countLabel: string;
+      image?: string;
+      previews: string[];
+    }[],
     [
       conversations,
       mediaItems,
@@ -368,6 +389,8 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
       people,
       memories,
       config.lifeDatesLabel,
+      visibleSections,
+      showOriginalLayout,
     ],
   );
 
@@ -516,70 +539,104 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
 
             <div className="space-y-6 w-full">
               <div className="flex flex-col sm:flex-row sm:flex-wrap items-center justify-center lg:justify-start gap-2.5 sm:gap-3">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('wall')}
-                  className="inline-flex items-center justify-center gap-2.5 px-6 min-h-[28px] sm:min-h-[46px] py-3.5 bg-[#232323] text-[#F5F1E9] text-sm font-medium hover:bg-[#445648] transition-colors whitespace-nowrap shrink-0 cursor-pointer w-full max-w-[260px] sm:w-auto sm:max-w-none"
-                >
-                  <Compass className="w-4 h-4" strokeWidth={1.5} />
-                  <span>Explore Memory Wall</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenContribute}
-                  className="px-5 min-h-[28px] sm:min-h-[46px] py-3.5 border border-[#B8B3AA] bg-[#FAF7F2]/60 text-[#232323] text-sm hover:border-[#232323] hover:bg-[#EDE6D9] transition-colors whitespace-nowrap shrink-0 cursor-pointer w-full max-w-[260px] sm:w-auto sm:max-w-none"
-                >
-                  Share a memory
-                </button>
+                {(!visibleSections || visibleSections.has('wall')) ? (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('wall')}
+                    className="inline-flex items-center justify-center gap-2.5 px-6 min-h-[28px] sm:min-h-[46px] py-3.5 bg-[#232323] text-[#F5F1E9] text-sm font-medium hover:bg-[#445648] transition-colors whitespace-nowrap shrink-0 cursor-pointer w-full max-w-[260px] sm:w-auto sm:max-w-none"
+                  >
+                    <Compass className="w-4 h-4" strokeWidth={1.5} />
+                    <span>Explore Memory Wall</span>
+                  </button>
+                ) : (!visibleSections || visibleSections.has('garden')) ? (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('garden')}
+                    className="inline-flex items-center justify-center gap-2.5 px-6 min-h-[28px] sm:min-h-[46px] py-3.5 bg-[#232323] text-[#F5F1E9] text-sm font-medium hover:bg-[#445648] transition-colors whitespace-nowrap shrink-0 cursor-pointer w-full max-w-[260px] sm:w-auto sm:max-w-none"
+                  >
+                    <Compass className="w-4 h-4" strokeWidth={1.5} />
+                    <span>Visit Remembrance Garden</span>
+                  </button>
+                ) : null}
+                {(!visibleSections || visibleSections.has('contribute')) && (
+                  <button
+                    type="button"
+                    onClick={onOpenContribute}
+                    className="px-5 min-h-[28px] sm:min-h-[46px] py-3.5 border border-[#B8B3AA] bg-[#FAF7F2]/60 text-[#232323] text-sm hover:border-[#232323] hover:bg-[#EDE6D9] transition-colors whitespace-nowrap shrink-0 cursor-pointer w-full max-w-[260px] sm:w-auto sm:max-w-none"
+                  >
+                    Share a memory
+                  </button>
+                )}
               </div>
 
               <div className="space-y-3 border-t border-[#D8D1C6] pt-5">
                 <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 text-xs text-[#5E584F]">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('contribute')}
-                    className="font-medium text-[#445648] hover:text-[#232323] underline underline-offset-4 decoration-[#445648]/50 hover:decoration-[#232323] cursor-pointer"
-                  >
-                    Contribute to the Archive
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('search')}
-                    className="inline-flex items-center gap-1.5 hover:text-[#232323] underline underline-offset-4 decoration-[#C8C1B5] hover:decoration-[#445648] cursor-pointer"
-                  >
-                    <Search className="w-3 h-3" /> Search archive
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('wall')}
-                    className="inline-flex items-center gap-1.5 hover:text-[#232323] underline underline-offset-4 decoration-[#C8C1B5] hover:decoration-[#445648] cursor-pointer"
-                  >
-                    <Shuffle className="w-3 h-3" /> Discover a memory
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('timeline')}
-                    className="hover:text-[#232323] underline underline-offset-4 decoration-[#C8C1B5] hover:decoration-[#445648] cursor-pointer"
-                  >
-                    Life Timeline
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('museum')}
-                    className="hover:text-[#232323] underline underline-offset-4 decoration-[#C8C1B5] hover:decoration-[#445648] cursor-pointer"
-                  >
-                    The Museum
-                  </button>
+                  {(!visibleSections || visibleSections.has('contribute')) && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('contribute')}
+                      className="font-medium text-[#445648] hover:text-[#232323] underline underline-offset-4 decoration-[#445648]/50 hover:decoration-[#232323] cursor-pointer"
+                    >
+                      Contribute to the Archive
+                    </button>
+                  )}
+                  {(!visibleSections || visibleSections.has('search')) && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('search')}
+                      className="inline-flex items-center gap-1.5 hover:text-[#232323] underline underline-offset-4 decoration-[#C8C1B5] hover:decoration-[#445648] cursor-pointer"
+                    >
+                      <Search className="w-3 h-3" /> Search archive
+                    </button>
+                  )}
+                  {(!visibleSections || visibleSections.has('wall')) && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('wall')}
+                      className="inline-flex items-center gap-1.5 hover:text-[#232323] underline underline-offset-4 decoration-[#C8C1B5] hover:decoration-[#445648] cursor-pointer"
+                    >
+                      <Shuffle className="w-3 h-3" /> Discover a memory
+                    </button>
+                  )}
+                  {(!visibleSections || visibleSections.has('timeline')) && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('timeline')}
+                      className="hover:text-[#232323] underline underline-offset-4 decoration-[#C8C1B5] hover:decoration-[#445648] cursor-pointer"
+                    >
+                      Life Timeline
+                    </button>
+                  )}
+                  {(!visibleSections || visibleSections.has('museum')) && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('museum')}
+                      className="hover:text-[#232323] underline underline-offset-4 decoration-[#C8C1B5] hover:decoration-[#445648] cursor-pointer"
+                    >
+                      The Museum
+                    </button>
+                  )}
                 </div>
 
-                <p className="text-[11px] text-[#6E675E] tabular-nums">
-                  {totalPhotosCount} photos · {conversations.length} conversations · {memories.length} shared memories · {favorites.length} saved favorites
-                </p>
+                {totalPhotosCount + conversations.length + memories.length + favorites.length > 0 && (
+                  <p className="text-[11px] text-[#6E675E] tabular-nums">
+                    {[
+                      totalPhotosCount > 0 ? `${totalPhotosCount} photos` : '',
+                      conversations.length > 0 ? `${conversations.length} conversations` : '',
+                      memories.length > 0 ? `${memories.length} shared memories` : '',
+                      favorites.length > 0 ? `${favorites.length} saved favorites` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
               </div>
             </div>
           </motion.div>
 
-          {/* Right Layered Archival Chain — True Sequential FIFO / LIFO Queue */}
+          {/* Right Layered Archival Chain — Hidden cleanly when no real photos exist */}
+          {deckLength > 0 &&
+            (!visibilityConfig || isFeatureVisible('home_hero_collage', visibilityConfig, { isAdmin, previewAsVisitor })) && (
           <div
             className="lg:col-span-7 relative"
             onMouseEnter={() => setCollageHovered(true)}
@@ -780,54 +837,75 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
               </div>
             )}
           </div>
+          )}
         </div>
       </section>
 
       {/* Central Philosophy Band */}
-      <section className="border-y border-[#D8D1C6] bg-[#EDE6DA] py-8 sm:py-12 md:py-20">
-        <div className="max-w-3xl mx-auto px-4 sm:px-5 md:px-10 text-center space-y-4 sm:space-y-5">
-          <p className="font-serif italic text-[11px] sm:text-2xl md:text-[30px] leading-[1.38] text-[#232323]">
-            “{config.centralPhilosophy}”
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs text-[#6E5B4A]">
-            <button
-              type="button"
-              onClick={() => onNavigate('reflection')}
-              className="py-1 underline underline-offset-4 decoration-[#B8B3AA] hover:text-[#232323] transition-colors cursor-pointer"
-            >
-              Read reflections on human life
-            </button>
-            <span aria-hidden="true">·</span>
-            <button
-              type="button"
-              onClick={() => onNavigate('remembered')}
-              className="py-1 underline underline-offset-4 decoration-[#B8B3AA] hover:text-[#232323] transition-colors cursor-pointer"
-            >
-              A life remembered
-            </button>
+      {Boolean(config.centralPhilosophy?.trim()) &&
+        (!visibilityConfig || isFeatureVisible('home_philosophy', visibilityConfig, { isAdmin, previewAsVisitor })) && (
+        <section className="border-y border-[#D8D1C6] bg-[#EDE6DA] py-8 sm:py-12 md:py-20">
+          <div className="max-w-3xl mx-auto px-4 sm:px-5 md:px-10 text-center space-y-4 sm:space-y-5">
+            <p className="font-serif italic text-[11px] sm:text-2xl md:text-[30px] leading-[1.38] text-[#232323]">
+              “{config.centralPhilosophy}”
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs text-[#6E5B4A]">
+              {(!visibleSections || visibleSections.has('reflection')) && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('reflection')}
+                  className="py-1 underline underline-offset-4 decoration-[#B8B3AA] hover:text-[#232323] transition-colors cursor-pointer"
+                >
+                  Read reflections on human life
+                </button>
+              )}
+              {(!visibleSections || (visibleSections.has('reflection') && visibleSections.has('remembered'))) && (
+                <span aria-hidden="true">·</span>
+              )}
+              {(!visibleSections || visibleSections.has('remembered')) && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('remembered')}
+                  className="py-1 underline underline-offset-4 decoration-[#B8B3AA] hover:text-[#232323] transition-colors cursor-pointer"
+                >
+                  A life remembered
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
-      {/* 11 Archive Categories Library — Sequential FIFO / LIFO Chain */}
+      {/* Archive Categories Library — dynamically hidden when empty */}
       <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-9 sm:py-14 md:py-24 overflow-x-clip">
+        {catLength > 0 &&
+          (!visibilityConfig || isFeatureVisible('home_dimensions_chain', visibilityConfig, { isAdmin, previewAsVisitor })) && (
+        <>
         <div className="flex flex-col lg:flex-row items-center lg:items-end justify-between gap-4 sm:gap-5 pb-5 sm:pb-8 border-b border-[#D8D1C6] text-center lg:text-left">
           <div className="space-y-1.5 sm:space-y-2">
             <p className="text-[11px] sm:text-xs text-[#6E5B4A] tracking-[0.12em] uppercase">
               Inside the Archive
             </p>
             <h2 className="font-serif text-[12.5px] sm:text-3xl md:text-4xl text-[#232323] leading-tight">
-              Eleven Ways Into This Life
+              {catLength === 11 ? 'Eleven Ways Into This Life' : `${catLength} Available ${catLength === 1 ? 'Collection' : 'Collections'}`}
             </h2>
           </div>
 
           <div className="flex flex-wrap items-center justify-center lg:justify-end gap-x-5 gap-y-3 text-[11px] text-[#5E584F]">
-            <p className="tabular-nums">
-              {memories.length} memories · {quiltTiles.length} quilt tiles · {gardenPlants.length} garden dedications
-            </p>
+            {(memories.length + quiltTiles.length + gardenPlants.length > 0) && (
+              <p className="tabular-nums">
+                {[
+                  memories.length > 0 ? `${memories.length} memories` : '',
+                  quiltTiles.length > 0 ? `${quiltTiles.length} quilt tiles` : '',
+                  gardenPlants.length > 0 ? `${gardenPlants.length} garden dedications` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            )}
             <div className="flex items-center gap-3">
               <span className="tabular-nums text-[#6E675E] whitespace-nowrap">
-                {String((catHeadIndex % catLength) + 1).padStart(2, '0')} / {String(catLength).padStart(2, '0')}
+                {String((catHeadIndex % Math.max(catLength, 1)) + 1).padStart(2, '0')} / {String(catLength).padStart(2, '0')}
                 {catPaused ? ' · Paused' : catHovered ? ' · Holding' : ''}
               </span>
               <div
@@ -1131,32 +1209,49 @@ export function HomeSection({ data, onNavigate, onOpenContribute }: HomeSectionP
             })}
           </div>
         </div>
+        </>
+        )}
 
-        {/* Interactive Memorial Spaces */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 mt-16 pt-10 border-t border-[#D8D1C6]">
-          {[
+        {/* Interactive Memorial Spaces — filtered by active visibility rules */}
+        {(() => {
+          const spaces = [
             { id: 'museum' as SectionId, title: 'The Museum', note: 'Objects, rooms, and saved details.' },
             { id: 'quilt' as SectionId, title: 'Quilt of Memories', note: 'Short patches written by many hands.' },
-            { id: 'garden' as SectionId, title: 'Garden We Keep', note: 'Real trees and living dedications.' },
+            { id: 'garden' as SectionId, title: 'Garden We Keep', note: 'Living park, trees, and remembrance candles.' },
             { id: 'table' as SectionId, title: 'Table of Memories', note: 'Notes left at a familiar seat.' },
             { id: 'legacy' as SectionId, title: 'Legacy Project', note: 'Good acts carried out in their name.' },
-          ].map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onNavigate(item.id)}
-              className="text-center sm:text-left py-2 border-b border-transparent hover:border-[#617565] transition-colors group cursor-pointer"
-            >
-              <div className="flex items-center justify-center sm:justify-between gap-2">
-                <span className="font-serif text-xl text-[#232323] group-hover:text-[#445648]">
-                  {item.title}
-                </span>
-                <ArrowRight className="w-3.5 h-3.5 text-[#8B7460] transition-transform group-hover:translate-x-0.5" strokeWidth={1.5} />
-              </div>
-              <p className="text-xs text-[#635D54] mt-1.5 leading-relaxed">{item.note}</p>
-            </button>
-          ))}
-        </div>
+          ].filter((item) => !visibleSections || visibleSections.has(item.id));
+          const allowed = !visibilityConfig || isFeatureVisible('home_memorial_spaces', visibilityConfig, { isAdmin, previewAsVisitor });
+          if (!allowed || spaces.length === 0) return null;
+          const colClassMap: Record<number, string> = {
+            1: 'lg:grid-cols-1 max-w-md',
+            2: 'lg:grid-cols-2 max-w-2xl',
+            3: 'lg:grid-cols-3',
+            4: 'lg:grid-cols-4',
+            5: 'lg:grid-cols-5',
+          };
+          const colCls = colClassMap[Math.min(spaces.length, 5)] || 'lg:grid-cols-3';
+          return (
+            <div className={`grid grid-cols-1 sm:grid-cols-2 ${colCls} gap-6 ${catLength > 0 ? 'mt-16 pt-10 border-t border-[#D8D1C6]' : ''}`}>
+              {spaces.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onNavigate(item.id)}
+                  className="text-center sm:text-left py-2 border-b border-transparent hover:border-[#617565] transition-colors group cursor-pointer"
+                >
+                  <div className="flex items-center justify-center sm:justify-between gap-2">
+                    <span className="font-serif text-xl text-[#232323] group-hover:text-[#445648]">
+                      {item.title}
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 text-[#8B7460] transition-transform group-hover:translate-x-0.5" strokeWidth={1.5} />
+                  </div>
+                  <p className="text-xs text-[#635D54] mt-1.5 leading-relaxed">{item.note}</p>
+                </button>
+              ))}
+            </div>
+          );
+        })()}
       </section>
     </div>
   );
