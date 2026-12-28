@@ -248,6 +248,44 @@ export function getDriveViewUrl(driveFileId: string): string {
   return `https://drive.google.com/file/d/${driveFileId}/view`;
 }
 
+export function getDriveThumbnailUrl(driveFileId: string, size = 1600): string {
+  if (!driveFileId || !/^[a-zA-Z0-9_-]{10,160}$/.test(driveFileId)) return '';
+  return `https://drive.google.com/thumbnail?id=${driveFileId}&sz=w${Math.max(200, Math.min(2400, size))}`;
+}
+
+/**
+ * Convert a Google Drive sharing/viewer URL into ordered direct <img> candidates
+ * so published contributor photos render cleanly inside ArchiveImage everywhere.
+ * Returns [rawUrl] untouched for non-Drive URLs or folders.
+ */
+export function extractDriveImageCandidates(rawUrl: string): string[] {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return [];
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return [trimmed];
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host !== 'drive.google.com' && host !== 'docs.google.com') {
+    return [trimmed];
+  }
+  if (/\/drive\/(?:u\/\d+\/)?folders\//.test(parsed.pathname)) {
+    return [];
+  }
+  const fileMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]{10,160})/);
+  const queryId = parsed.searchParams.get('id') || '';
+  const fileId = fileMatch?.[1] || (/^[a-zA-Z0-9_-]{10,160}$/.test(queryId) ? queryId : '');
+  if (!fileId) return [trimmed];
+
+  return [
+    getDriveThumbnailUrl(fileId, 1600),
+    `https://lh3.googleusercontent.com/d/${fileId}=w1600`,
+    `https://drive.google.com/uc?export=view&id=${fileId}`,
+  ];
+}
+
 export const CONNECTION_STATUS_META = {
   not_configured: {
     label: 'Not Configured',

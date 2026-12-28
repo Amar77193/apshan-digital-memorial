@@ -3,13 +3,20 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ChevronDown,
   ChevronUp,
+  Clock,
   Compass,
   Eye,
   Flame,
   Footprints,
   Map as MapIcon,
+  Moon,
+  Navigation,
   RotateCcw,
   Sprout,
+  Sun,
+  Sunrise,
+  Volume2,
+  VolumeX,
   X,
   ZoomIn,
   ZoomOut,
@@ -26,9 +33,12 @@ import {
   MemorialGarden3D,
   type ActiveCandleIgnition,
   type ActivePlantingAnimation,
+  type ParkAtmospherePreset,
+  type ParkQualityPreset,
   type ParkViewMode,
   type WalkPerspective,
 } from './garden/MemorialGarden3D';
+import { ParkMapModal } from './garden/ParkMapModal';
 import { ARCHIVE_IMAGES } from '../lib/assets';
 import {
   DEFAULT_CANDLE_VARIETIES,
@@ -55,7 +65,20 @@ import {
   type GardenBedDef,
   type PlacementCheckResult,
 } from '../lib/gardenCatalog';
-import { PARK_ZONES, type ParkZoneId } from '../lib/parkLayout';
+import {
+  PARK_ZONES,
+  type InteractiveLandmarkDef,
+  type ParkBenchDef,
+  type ParkZoneId,
+} from '../lib/parkLayout';
+import {
+  DEFAULT_PARK_TIME_CONFIG,
+  TIME_OF_DAY_PRESETS,
+  formatHourDecimal,
+  type ParkTimeConfig,
+  type ParkTimeMode,
+  type TimeOfDayPreset,
+} from '../lib/parkTimeSystem';
 import {
   fetchCandleHolderLocks,
   formatContributor,
@@ -87,12 +110,14 @@ type CandleFlowStep = 'idle' | 'select_candle' | 'select_holder' | 'dedicate' | 
 /** Lightweight touch virtual thumb joystick for smooth mobile walking (zero re-renders per drag frame). */
 function MobileWalkJoystick({
   moveInputRef,
+  size = 'compact',
 }: {
   moveInputRef: React.MutableRefObject<{ x: number; y: number }>;
+  size?: 'compact' | 'large';
 }) {
   const knobRef = useRef<HTMLDivElement | null>(null);
   const originRef = useRef<{ x: number; y: number } | null>(null);
-  const maxR = 34;
+  const maxR = size === 'large' ? 42 : 34;
 
   const updateKnob = (dx: number, dy: number) => {
     const len = Math.hypot(dx, dy);
@@ -117,7 +142,9 @@ function MobileWalkJoystick({
 
   return (
     <div
-      className="sm:hidden absolute bottom-16 left-3 z-20 w-[74px] h-[74px] rounded-full border border-[#D8D1C6] bg-[#FAF7F2]/80 flex items-center justify-center touch-none select-none shadow-sm"
+      className={`sm:hidden absolute bottom-16 left-3 z-20 ${
+        size === 'large' ? 'w-[92px] h-[92px]' : 'w-[74px] h-[74px]'
+      } rounded-full border border-[#D8D1C6] bg-[#FAF7F2]/80 flex items-center justify-center touch-none select-none shadow-sm`}
       aria-label="Walk joystick"
       onPointerDown={(e) => {
         e.stopPropagation();
@@ -144,7 +171,9 @@ function MobileWalkJoystick({
     >
       <div
         ref={knobRef}
-        className="w-9 h-9 rounded-full bg-[#445648]/90 border border-[#F5F1E9] shadow-sm transition-transform duration-75"
+        className={`${
+          size === 'large' ? 'w-11 h-11' : 'w-9 h-9'
+        } rounded-full bg-[#445648]/90 border border-[#F5F1E9] shadow-sm transition-transform duration-75`}
       />
     </div>
   );
@@ -215,6 +244,99 @@ export function GardenSection({
 
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+
+  // Expanded park exploration state
+  const [mapOpen, setMapOpen] = useState(false);
+  const [dockTab, setDockTab] = useState<'places' | 'time' | 'walk'>('places');
+  const [playerPos, setPlayerPos] = useState<{ x: number; z: number; yaw: number }>({ x: 0, z: 61.5, yaw: 0 });
+  const [atmospherePreset, setAtmospherePreset] = useState<ParkAtmospherePreset>('day');
+  const [qualityPreset, setQualityPreset] = useState<ParkQualityPreset>('high');
+  const [districtBanner, setDistrictBanner] = useState<{ name: string; subtitle: string; seq: number } | null>(null);
+  const [nearbyLandmark, setNearbyLandmark] = useState<InteractiveLandmarkDef | null>(null);
+  const [activeLandmarkCard, setActiveLandmarkCard] = useState<InteractiveLandmarkDef | null>(null);
+  const districtTimerRef = useRef<number | null>(null);
+
+  // Dynamic Park Time-of-Day, Movement, Sound, Bench Sit & Guided Navigation state
+  const [timeConfig, setTimeConfig] = useState<ParkTimeConfig>(DEFAULT_PARK_TIME_CONFIG);
+  const [timePreviewPreset, setTimePreviewPreset] = useState<TimeOfDayPreset | null>(null);
+  const [timeSnapshot, setTimeSnapshot] = useState<{
+    formattedTime: string;
+    phaseId: TimeOfDayPreset;
+    phaseLabel: string;
+    isNight: boolean;
+    moonPhaseName: string;
+    isPreviewActive: boolean;
+  }>({
+    formattedTime: '12:00',
+    phaseId: 'midday',
+    phaseLabel: 'Midday',
+    isNight: false,
+    moonPhaseName: 'Waxing Gibbous',
+    isPreviewActive: false,
+  });
+  const [movementSpeed, setMovementSpeed] = useState<number>(1.6);
+  const [cameraSensitivity, setCameraSensitivity] = useState<number>(1.0);
+  const [joystickSize, setJoystickSize] = useState<'compact' | 'large'>('compact');
+  const [envAudioEnabled, setEnvAudioEnabled] = useState<boolean>(false);
+  const [envAudioVolume, setEnvAudioVolume] = useState<number>(0.45);
+  const [highContrastMarkers, setHighContrastMarkers] = useState<boolean>(false);
+  const [nearbyBench, setNearbyBench] = useState<ParkBenchDef | null>(null);
+  const [sittingBenchId, setSittingBenchId] = useState<string | null>(null);
+  const [sitCommandSeq, setSitCommandSeq] = useState<{ benchId: string | null; seq: number }>({
+    benchId: null,
+    seq: 0,
+  });
+  const [guidedNavTargetZone, setGuidedNavTargetZone] = useState<ParkZoneId | null>(null);
+  const [guidedNavActive, setGuidedNavActive] = useState<boolean>(false);
+  const [guidedNavRecalcSeq, setGuidedNavRecalcSeq] = useState<number>(0);
+  const [guidedNavRemainingM, setGuidedNavRemainingM] = useState<number>(0);
+  const [guidedNavWaypoints, setGuidedNavWaypoints] = useState<{ x: number; z: number }[]>([]);
+
+  const handleGuidedNavUpdate = useCallback(
+    (info: {
+      active: boolean;
+      targetZone: ParkZoneId | null;
+      remainingM: number;
+      arrived: boolean;
+      waypoints: { x: number; z: number }[];
+    }) => {
+      setGuidedNavActive(info.active);
+      setGuidedNavRemainingM(info.remainingM);
+      setGuidedNavWaypoints(info.waypoints);
+      if (info.arrived && info.targetZone) {
+        const dest = PARK_ZONES.find((z) => z.id === info.targetZone);
+        setGuidedNavTargetZone(null);
+        setConfirmationToast(`Arrived at ${dest?.label || 'your destination'}.`);
+        setConfirmationSubtext('');
+      } else if (!info.active) {
+        setGuidedNavTargetZone(null);
+      }
+    },
+    [],
+  );
+
+  const handleStartGuidedWalk = useCallback((zoneId: ParkZoneId) => {
+    setViewMode('walk');
+    setSelectedPlant(null);
+    setGuidedNavTargetZone(zoneId);
+    setGuidedNavActive(true);
+    setGuidedNavRecalcSeq((n) => n + 1);
+  }, []);
+
+  const handleDistrictChange = useCallback((zoneId: string, name: string, subtitle: string) => {
+    setActiveZone(zoneId as ParkZoneId);
+    setDistrictBanner((prev) => ({ name, subtitle, seq: (prev?.seq || 0) + 1 }));
+    if (districtTimerRef.current) window.clearTimeout(districtTimerRef.current);
+    districtTimerRef.current = window.setTimeout(() => {
+      setDistrictBanner(null);
+    }, 3400);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (districtTimerRef.current) window.clearTimeout(districtTimerRef.current);
+    };
+  }, []);
 
   // Candle Remembrance Terrace state (independent & mutually exclusive with flower planting)
   const [candleStep, setCandleStep] = useState<CandleFlowStep>('idle');
@@ -792,6 +914,8 @@ export function GardenSection({
               activeCandleIgnition={activeCandleIgnition}
               focusCandleTerraceSignal={focusCandleTerraceSignal}
               controlsPaused={
+                mapOpen ||
+                Boolean(activeLandmarkCard) ||
                 step === 'select' ||
                 step === 'dedicate' ||
                 candleStep === 'select_candle' ||
@@ -810,6 +934,25 @@ export function GardenSection({
               }}
               onCandleIgnitionComplete={handleCandleIgnitionComplete}
               onCandleTerraceClickedInWalk={handleOpenCandleFlow}
+              atmospherePreset={atmospherePreset}
+              qualityPreset={qualityPreset}
+              onPlayerPositionChange={setPlayerPos}
+              onDistrictChange={handleDistrictChange}
+              onNearbyLandmarkChange={setNearbyLandmark}
+              timeConfig={timeConfig}
+              timePreviewPreset={timePreviewPreset}
+              movementSpeed={movementSpeed}
+              cameraSensitivity={cameraSensitivity}
+              envAudioEnabled={envAudioEnabled}
+              envAudioVolume={envAudioVolume}
+              guidedNavTargetZone={guidedNavTargetZone}
+              guidedNavActive={guidedNavActive}
+              guidedNavRecalcSeq={guidedNavRecalcSeq}
+              onGuidedNavUpdate={handleGuidedNavUpdate}
+              onNearbyBenchChange={setNearbyBench}
+              sitCommandSeq={sitCommandSeq}
+              onSittingChange={setSittingBenchId}
+              onTimeSnapshot={setTimeSnapshot}
             />
           ) : fallbackCandleView === 'candles' ? (
             <CandleTerraceFallback2D
@@ -1187,103 +1330,515 @@ export function GardenSection({
             onClose={() => setSelectedCandle(null)}
           />
 
+          {/* Subtle Top-Center District Discovery Notification */}
+          <AnimatePresence>
+            {districtBanner && step === 'idle' && candleStep === 'idle' && !mapOpen && (
+              <motion.div
+                key={districtBanner.seq}
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.35 }}
+                className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-10 rounded border border-[#D4CCC0] bg-[#FAF7F2]/92 px-4 py-1.5 text-center shadow-sm"
+              >
+                <div className="font-serif text-xs sm:text-sm text-[#273128] leading-tight">
+                  {districtBanner.name}
+                </div>
+                <div className="text-[10px] text-[#5F665D] leading-tight mt-0.5">
+                  {districtBanner.subtitle}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Subtle Contextual Interactive Landmark Prompt */}
+          {nearbyLandmark && !activeLandmarkCard && !nearbyBed && !nearCandleTerrace && step === 'idle' && candleStep === 'idle' && !mapOpen && (
+            <div className="absolute bottom-14 right-3 z-10">
+              <button
+                type="button"
+                onClick={() => {
+                  if (nearbyLandmark.kind === 'map') setMapOpen(true);
+                  else setActiveLandmarkCard(nearbyLandmark);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#C9C1B3] bg-[#FAF7F2]/95 hover:bg-[#EFEAE0] text-[11px] font-medium text-[#2F3B31] shadow-sm cursor-pointer"
+              >
+                <MapIcon className="w-3.5 h-3.5 text-[#445648]" />
+                <span>{nearbyLandmark.promptLabel}</span>
+              </button>
+            </div>
+          )}
+
+          {/* Landmark Info Detail Card */}
+          {activeLandmarkCard && (
+            <div className="absolute bottom-14 right-3 z-20 w-[265px] rounded border border-[#CFC7B9] bg-[#FAF7F2] p-3.5 shadow-md">
+              <div className="flex items-start justify-between gap-2">
+                <h4 className="font-serif text-sm text-[#263027]">{activeLandmarkCard.title}</h4>
+                <button
+                  type="button"
+                  onClick={() => setActiveLandmarkCard(null)}
+                  className="text-[#696E65] hover:text-[#2B332C]"
+                  aria-label="Close landmark info"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <p className="text-[11px] text-[#555B52] mt-1.5 leading-relaxed">
+                {activeLandmarkCard.description}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveLandmarkCard(null);
+                  setMapOpen(true);
+                }}
+                className="mt-2.5 text-[11px] font-medium text-[#3C4F40] underline"
+              >
+                Open Full Park Map
+              </button>
+            </div>
+          )}
+
+          {/* Contextual Bench Sit / Rest & Stand Up Prompt */}
+          {step === 'idle' &&
+            candleStep === 'idle' &&
+            viewMode === 'walk' &&
+            !mapOpen &&
+            (sittingBenchId || nearbyBench) && (
+              <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-10">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSitCommandSeq((prev) => ({
+                      benchId: sittingBenchId ? null : nearbyBench?.id || null,
+                      seq: prev.seq + 1,
+                    }))
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#FAF7F2]/95 border border-[#445648]/45 hover:bg-[#EFEAE0] text-[11px] font-medium text-[#2F3B31] shadow-sm cursor-pointer"
+                >
+                  <span>{sittingBenchId ? 'Stand up' : 'Sit / Rest'}</span>
+                </button>
+              </div>
+            )}
+
+          {/* Active Guided Navigation Bar */}
+          {guidedNavActive && guidedNavTargetZone && step === 'idle' && candleStep === 'idle' && (
+            <div className="absolute top-3 right-3 z-20 flex items-center gap-2 bg-[#FAF7F2]/95 border border-[#445648]/45 px-3 py-1.5 shadow-sm text-[11px] text-[#2B352C]">
+              <Navigation className="w-3.5 h-3.5 text-[#366143] shrink-0" />
+              <span className="font-medium truncate max-w-[140px]">
+                {PARK_ZONES.find((z) => z.id === guidedNavTargetZone)?.shortLabel || 'Destination'}
+              </span>
+              <span className="tabular-nums text-[#5D665B]">{guidedNavRemainingM} m</span>
+              <button
+                type="button"
+                onClick={() => setGuidedNavRecalcSeq((n) => n + 1)}
+                className="text-[#445648] underline cursor-pointer"
+              >
+                Recalc
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setGuidedNavActive(false);
+                  setGuidedNavTargetZone(null);
+                  setGuidedNavWaypoints([]);
+                }}
+                aria-label="Cancel guided walk"
+                className="text-[#6E5B4A] hover:text-[#232323] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Mobile virtual walk joystick */}
           {step === 'idle' && candleStep === 'idle' && viewMode === 'walk' && !webglUnavailable && (
-            <MobileWalkJoystick moveInputRef={moveInputRef} />
+            <MobileWalkJoystick moveInputRef={moveInputRef} size={joystickSize} />
           )}
 
           {/* Compact Collapsible Bottom Park Areas & Controls Dock (bottom-left, clear of corner widget) */}
           {step === 'idle' && candleStep === 'idle' && !webglUnavailable && (
             <div className="absolute bottom-3 left-3 z-10 flex flex-col items-start gap-1.5">
               {dockOpen && (
-                <div className="bg-[#FAF7F2] border border-[#D8D1C6] p-2 shadow-sm flex flex-col gap-1.5 max-w-[calc(100vw-2.5rem)] sm:max-w-none">
-                  <div className="flex flex-wrap sm:flex-nowrap gap-1">
-                    {PARK_ZONES.map((z) => (
+                <div className="bg-[#FAF7F2] border border-[#D8D1C6] p-2.5 shadow-sm flex flex-col gap-2 w-[calc(100vw-2rem)] sm:w-[440px] max-h-[56vh] overflow-y-auto">
+                  {/* Tab Switcher */}
+                  <div className="flex items-center gap-1 border-b border-[#E4DDD1] pb-1.5">
+                    {(
+                      [
+                        { id: 'places', label: 'Places' },
+                        { id: 'time', label: 'Time & Sky' },
+                        { id: 'walk', label: 'Walk & Sound' },
+                      ] as const
+                    ).map((t) => (
                       <button
-                        key={z.id}
+                        key={t.id}
                         type="button"
-                        onClick={() => handleZoneFocus(z.id)}
-                        className={`px-2.5 py-1 text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
-                          activeZone === z.id
+                        onClick={() => setDockTab(t.id)}
+                        className={`px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                          dockTab === t.id
                             ? 'bg-[#445648] text-[#F5F1E9]'
                             : 'bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3]'
                         }`}
                       >
-                        {z.shortLabel}
+                        {t.label}
                       </button>
                     ))}
                   </div>
-                  <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-[#E4DDD1]">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode((m) => (m === 'walk' ? 'overview' : 'walk'))}
-                      className="px-2 py-1 text-[11px] bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3] inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      {viewMode === 'walk' ? (
-                        <>
-                          <MapIcon className="w-3 h-3" />
-                          <span>Aerial map</span>
-                        </>
-                      ) : (
-                        <>
-                          <Footprints className="w-3 h-3" />
-                          <span>Walk park</span>
-                        </>
-                      )}
-                    </button>
-                    {viewMode === 'walk' && (
-                      <button
-                        type="button"
-                        onClick={() => setWalkPerspective((p) => (p === 'first' ? 'third' : 'first'))}
-                        className="px-2 py-1 text-[11px] bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3] inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Eye className="w-3 h-3" />
-                        <span>{walkPerspective === 'first' ? '1st person' : '3rd person'}</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setZoomSignal((prev) => ({ dir: 1, seq: prev.seq + 1 }))}
-                      aria-label="Zoom in"
-                      className="px-2 py-1 text-[11px] bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3] inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <ZoomIn className="w-3 h-3" />
-                      <span className="sr-only sm:not-sr-only">In</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setZoomSignal((prev) => ({ dir: -1, seq: prev.seq + 1 }))}
-                      aria-label="Zoom out"
-                      className="px-2 py-1 text-[11px] bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3] inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <ZoomOut className="w-3 h-3" />
-                      <span className="sr-only sm:not-sr-only">Out</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleResetView}
-                      aria-label="Return to entrance"
-                      className="px-2 py-1 text-[11px] bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3] inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>Entrance</span>
-                    </button>
-                  </div>
+
+                  {dockTab === 'places' && (
+                    <>
+                      <div className="text-[10px] uppercase tracking-wider text-[#70746B]">
+                        Original Core
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {PARK_ZONES.slice(0, 8).map((z) => (
+                          <button
+                            key={z.id}
+                            type="button"
+                            onClick={() => handleZoneFocus(z.id)}
+                            className={`px-2 py-1 text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
+                              activeZone === z.id
+                                ? 'bg-[#445648] text-[#F5F1E9]'
+                                : 'bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3]'
+                            }`}
+                          >
+                            {z.shortLabel}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="text-[10px] uppercase tracking-wider text-[#70746B] pt-1 border-t border-[#E4DDD1]">
+                        Expanded Park Districts
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {PARK_ZONES.slice(8).map((z) => (
+                          <button
+                            key={z.id}
+                            type="button"
+                            onClick={() => handleZoneFocus(z.id)}
+                            className={`px-2 py-1 text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
+                              activeZone === z.id
+                                ? 'bg-[#7A5B36] text-[#FAF6EE]'
+                                : 'bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3]'
+                            }`}
+                          >
+                            {z.shortLabel}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1 pt-1.5 border-t border-[#E4DDD1]">
+                        <button
+                          type="button"
+                          onClick={() => setViewMode((m) => (m === 'walk' ? 'overview' : 'walk'))}
+                          className="px-2 py-1 text-[11px] bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          {viewMode === 'walk' ? (
+                            <>
+                              <MapIcon className="w-3 h-3" />
+                              <span>Aerial map</span>
+                            </>
+                          ) : (
+                            <>
+                              <Footprints className="w-3 h-3" />
+                              <span>Walk park</span>
+                            </>
+                          )}
+                        </button>
+                        {viewMode === 'walk' && (
+                          <button
+                            type="button"
+                            onClick={() => setWalkPerspective((p) => (p === 'first' ? 'third' : 'first'))}
+                            className="px-2 py-1 text-[11px] bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>{walkPerspective === 'first' ? '1st person' : '3rd person'}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setZoomSignal((prev) => ({ dir: 1, seq: prev.seq + 1 }))}
+                          aria-label="Zoom in"
+                          className="px-2 py-1 text-[11px] bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <ZoomIn className="w-3 h-3" />
+                          <span className="sr-only sm:not-sr-only">In</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setZoomSignal((prev) => ({ dir: -1, seq: prev.seq + 1 }))}
+                          aria-label="Zoom out"
+                          className="px-2 py-1 text-[11px] bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <ZoomOut className="w-3 h-3" />
+                          <span className="sr-only sm:not-sr-only">Out</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleResetView}
+                          aria-label="Return to entrance"
+                          className="px-2 py-1 text-[11px] bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Entrance</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
+
+                  {dockTab === 'time' && (
+                    <div className="space-y-2.5 text-[11px]">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1">
+                          {(
+                            [
+                              { id: 'realtime', label: 'Live' },
+                              { id: 'accelerated', label: '24m Cycle' },
+                              { id: 'manual', label: 'Manual' },
+                            ] as { id: ParkTimeMode; label: string }[]
+                          ).map((m) => (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => {
+                                setTimePreviewPreset(null);
+                                setTimeConfig((prev) => ({ ...prev, mode: m.id }));
+                                if (m.id === 'manual') setAtmospherePreset('day');
+                              }}
+                              className={`px-2 py-1 cursor-pointer ${
+                                !timePreviewPreset && timeConfig.mode === m.id
+                                  ? 'bg-[#445648] text-[#FAF7F2]'
+                                  : 'bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3]'
+                              }`}
+                            >
+                              {m.label}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTimePreviewPreset(null);
+                            setTimeConfig(DEFAULT_PARK_TIME_CONFIG);
+                          }}
+                          className="text-[10px] text-[#445648] underline cursor-pointer"
+                        >
+                          Reset to live
+                        </button>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px] text-[#686E65]">
+                          <span>Hour ({formatHourDecimal(timeConfig.manualHour)})</span>
+                          <span>Moon: {timeSnapshot.moonPhaseName}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={23.95}
+                          step={0.1}
+                          value={timeConfig.manualHour}
+                          onChange={(e) => {
+                            const h = Number(e.target.value);
+                            setTimePreviewPreset(null);
+                            setTimeConfig((prev) => ({ ...prev, mode: 'manual', manualHour: h }));
+                          }}
+                          className="w-full accent-[#445648] cursor-pointer"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="text-[10px] uppercase tracking-wider text-[#70746B]">
+                          Preview Lighting
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {TIME_OF_DAY_PRESETS.map((p) => {
+                            const active = timePreviewPreset === p.id;
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => setTimePreviewPreset(active ? null : p.id)}
+                                className={`px-2 py-0.5 text-[10px] cursor-pointer ${
+                                  active
+                                    ? 'bg-[#5E4A36] text-[#FAF7F2]'
+                                    : 'bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3]'
+                                }`}
+                              >
+                                {p.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {dockTab === 'walk' && (
+                    <div className="space-y-2.5 text-[11px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[#5E584F]">Walking pace</span>
+                        <div className="flex items-center gap-1">
+                          {(
+                            [
+                              { v: 1.6, label: 'Calm 1.6' },
+                              { v: 2.8, label: 'Brisk 2.8' },
+                              { v: 4.0, label: 'Fast 4.0' },
+                            ] as const
+                          ).map((sp) => (
+                            <button
+                              key={sp.v}
+                              type="button"
+                              onClick={() => setMovementSpeed(sp.v)}
+                              className={`px-2 py-0.5 text-[10px] cursor-pointer ${
+                                Math.abs(movementSpeed - sp.v) < 0.1
+                                  ? 'bg-[#445648] text-[#FAF7F2]'
+                                  : 'bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3]'
+                              }`}
+                            >
+                              {sp.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px] text-[#686E65]">
+                          <span>Look sensitivity</span>
+                          <span className="tabular-nums">{cameraSensitivity.toFixed(1)}×</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.6}
+                          max={1.8}
+                          step={0.1}
+                          value={cameraSensitivity}
+                          onChange={(e) => setCameraSensitivity(Number(e.target.value))}
+                          className="w-full accent-[#445648] cursor-pointer"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#E4DDD1]">
+                        <button
+                          type="button"
+                          onClick={() => setEnvAudioEnabled((v) => !v)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] cursor-pointer ${
+                            envAudioEnabled
+                              ? 'bg-[#445648] text-[#FAF7F2]'
+                              : 'bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3]'
+                          }`}
+                        >
+                          {envAudioEnabled ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
+                          <span>Park sounds: {envAudioEnabled ? 'On' : 'Off'}</span>
+                        </button>
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          value={envAudioVolume}
+                          disabled={!envAudioEnabled}
+                          onChange={(e) => setEnvAudioVolume(Number(e.target.value))}
+                          className="w-28 accent-[#445648] disabled:opacity-40 cursor-pointer"
+                          aria-label="Park ambient sound volume"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#E4DDD1] text-[10px]">
+                        <div className="flex items-center gap-1">
+                          <span className="text-[#70746B]">Quality:</span>
+                          {(['high', 'medium', 'low'] as ParkQualityPreset[]).map((q) => (
+                            <button
+                              key={q}
+                              type="button"
+                              onClick={() => setQualityPreset(q)}
+                              className={`px-2 py-0.5 cursor-pointer capitalize ${
+                                qualityPreset === q
+                                  ? 'bg-[#445648] text-[#FAF7F2]'
+                                  : 'bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3]'
+                              }`}
+                            >
+                              {q}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setJoystickSize((s) => (s === 'compact' ? 'large' : 'compact'))}
+                            className="sm:hidden px-2 py-0.5 bg-[#F5F1E9] text-[#4A4640] cursor-pointer"
+                          >
+                            Pad: {joystickSize}
+                          </button>
+                          <label className="inline-flex items-center gap-1 text-[#555B52] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={highContrastMarkers}
+                              onChange={(e) => setHighContrastMarkers(e.target.checked)}
+                              className="accent-[#445648]"
+                            />
+                            <span>Bold map pins</span>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
-              <button
-                type="button"
-                onClick={() => setDockOpen((v) => !v)}
-                aria-expanded={dockOpen}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FAF7F2] border border-[#D8D1C6] text-[11px] text-[#3C3832] hover:bg-[#EFEAE0] shadow-sm cursor-pointer"
-              >
-                <Compass className="w-3.5 h-3.5 text-[#445648]" />
-                <span>Park areas</span>
-                {dockOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
-              </button>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setDockOpen((v) => !v)}
+                  aria-expanded={dockOpen}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FAF7F2] border border-[#D8D1C6] text-[11px] text-[#3C3832] hover:bg-[#EFEAE0] shadow-sm cursor-pointer"
+                >
+                  <Compass className="w-3.5 h-3.5 text-[#445648]" />
+                  <span>Park areas</span>
+                  {dockOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMapOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FAF7F2] border border-[#D8D1C6] text-[11px] text-[#3C3832] hover:bg-[#EFEAE0] shadow-sm cursor-pointer"
+                >
+                  <MapIcon className="w-3.5 h-3.5 text-[#445648]" />
+                  <span>Full Park Map</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDockTab('time');
+                    setDockOpen(true);
+                  }}
+                  title="Park time & sky settings"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#FAF7F2]/95 border border-[#D8D1C6] text-[11px] text-[#3C3832] hover:bg-[#EFEAE0] shadow-sm cursor-pointer"
+                >
+                  {timeSnapshot.isNight ? (
+                    <Moon className="w-3 h-3 text-[#465E82]" />
+                  ) : timeSnapshot.phaseId === 'sunrise' || timeSnapshot.phaseId === 'sunset' || timeSnapshot.phaseId === 'golden_hour' ? (
+                    <Sunrise className="w-3 h-3 text-[#B6733A]" />
+                  ) : (
+                    <Sun className="w-3 h-3 text-[#9B7E3A]" />
+                  )}
+                  <span className="tabular-nums font-medium">{timeSnapshot.formattedTime}</span>
+                  <span className="hidden sm:inline text-[#666C63]">· {timeSnapshot.phaseLabel}</span>
+                  {timeSnapshot.isPreviewActive && (
+                    <Clock className="w-2.5 h-2.5 text-[#8C5B36]" />
+                  )}
+                </button>
+              </div>
             </div>
           )}
         </div>
+
+        <ParkMapModal
+          open={mapOpen}
+          onClose={() => setMapOpen(false)}
+          playerPos={playerPos}
+          activeZone={activeZone}
+          onJumpToZone={(z) => handleZoneFocus(z)}
+          onStartGuidedWalk={handleStartGuidedWalk}
+          activeGuideWaypoints={guidedNavWaypoints}
+          highContrastMarkers={highContrastMarkers}
+        />
 
         <p className="text-[11px] text-[#6B645A]">
           This is a digital memorial park dedicated to Apshan Thapa Magar. No flowers here represent physical plantings; real-world stewardship is documented separately below.

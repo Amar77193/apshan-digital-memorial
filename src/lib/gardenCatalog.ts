@@ -71,6 +71,13 @@ export interface PlacementCheckResult {
 }
 
 export const GARDEN_BOUNDS = PARK_BOUNDS;
+/** Original 168m × 168m bounds retained exclusively for legacy posX/posY percentage decoding/encoding. */
+export const LEGACY_GARDEN_BOUNDS = {
+  minX: -84,
+  maxX: 84,
+  minZ: -84,
+  maxZ: 84,
+} as const;
 
 export const FLOWER_SPECIES_LIST: FlowerSpecies[] = [
   'rose',
@@ -560,8 +567,8 @@ export function findBedAtPoint(x: number, z: number, marginRatio = 0.91): Garden
 
 /** Map world coordinates cleanly into the legacy percentage range expected by Firestore (`4..96`, `12..92`). */
 export function worldToLegacyPercent(x: number, z: number): { posX: number; posY: number } {
-  const nx = (x - GARDEN_BOUNDS.minX) / (GARDEN_BOUNDS.maxX - GARDEN_BOUNDS.minX);
-  const nz = (z - GARDEN_BOUNDS.minZ) / (GARDEN_BOUNDS.maxZ - GARDEN_BOUNDS.minZ);
+  const nx = (x - LEGACY_GARDEN_BOUNDS.minX) / (LEGACY_GARDEN_BOUNDS.maxX - LEGACY_GARDEN_BOUNDS.minX);
+  const nz = (z - LEGACY_GARDEN_BOUNDS.minZ) / (LEGACY_GARDEN_BOUNDS.maxZ - LEGACY_GARDEN_BOUNDS.minZ);
   return {
     posX: Math.max(4, Math.min(96, Math.round(4 + nx * 92))),
     posY: Math.max(12, Math.min(92, Math.round(12 + nz * 80))),
@@ -609,8 +616,8 @@ export function resolvePlantWorldPos(plant: GardenPlant): { x: number; z: number
   // Try direct mapping first; if a legacy point fell on grass/path, settle it gently into the nearest established bed.
   const nx = Math.max(0, Math.min(1, (plant.posX - 4) / 92));
   const nz = Math.max(0, Math.min(1, (plant.posY - 12) / 80));
-  const rawX = GARDEN_BOUNDS.minX + nx * (GARDEN_BOUNDS.maxX - GARDEN_BOUNDS.minX);
-  const rawZ = GARDEN_BOUNDS.minZ + nz * (GARDEN_BOUNDS.maxZ - GARDEN_BOUNDS.minZ);
+  const rawX = LEGACY_GARDEN_BOUNDS.minX + nx * (LEGACY_GARDEN_BOUNDS.maxX - LEGACY_GARDEN_BOUNDS.minX);
+  const rawZ = LEGACY_GARDEN_BOUNDS.minZ + nz * (LEGACY_GARDEN_BOUNDS.maxZ - LEGACY_GARDEN_BOUNDS.minZ);
   const directBed = findBedAtPoint(rawX, rawZ, 0.92);
   if (directBed && !isPointOnPath(rawX, rawZ, 0.35)) {
     return { x: rawX, z: rawZ, bedId: directBed.id };

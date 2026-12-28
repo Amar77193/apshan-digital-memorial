@@ -409,7 +409,17 @@ export function parseSheetRowsToSubmissions(
   }
   const headers = rows[0];
   const idxTimestamp = findColumnIndex(headers, ['timestamp', 'submitted', 'date time']);
-  const idxTitle = findColumnIndex(headers, ['item title', 'title', 'name of item', 'subject']);
+  const idxTitle = findColumnIndex(headers, [
+    'item title',
+    'memory title',
+    'photo title',
+    'title',
+    'item name',
+    'name of item',
+    'heading',
+    'subject',
+    'caption',
+  ]);
   const idxFiles = findColumnIndex(headers, ['file upload', 'upload', 'attach', 'drive link', 'files', 'file', 'photo', 'video', 'recording']);
   const idxCategory = findColumnIndex(headers, ['content category', 'category', 'content type', 'type of', 'type']);
   const idxDesc = findColumnIndex(headers, ['description', 'story', 'about', 'note', 'detail', 'explain']);

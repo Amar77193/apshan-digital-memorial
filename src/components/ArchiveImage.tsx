@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ImageOff } from 'lucide-react';
+import { extractDriveImageCandidates } from '../lib/driveContributions';
 import { useResolvedMediaUrl } from '../lib/freeMediaStore';
 
 interface ArchiveImageProps {
@@ -20,13 +21,19 @@ export function ArchiveImage({
   loading = 'lazy',
 }: ArchiveImageProps) {
   const resolvedSrc = useResolvedMediaUrl(src);
-  const [failed, setFailed] = useState(false);
+  const candidates = useMemo(
+    () => extractDriveImageCandidates(resolvedSrc),
+    [resolvedSrc],
+  );
+  const [candidateIndex, setCandidateIndex] = useState(0);
 
   useEffect(() => {
-    setFailed(false);
+    setCandidateIndex(0);
   }, [resolvedSrc]);
 
-  if (!resolvedSrc || failed) {
+  const activeSrc = candidates[candidateIndex] || '';
+
+  if (!activeSrc) {
     return (
       <div
         className={`flex flex-col items-center justify-center p-6 text-center ${
@@ -47,11 +54,11 @@ export function ArchiveImage({
 
   return (
     <img
-      src={resolvedSrc}
+      src={activeSrc}
       alt={alt}
       loading={loading}
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      onError={() => setCandidateIndex((i) => i + 1)}
       className={className}
     />
   );

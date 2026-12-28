@@ -3,28 +3,45 @@ import assert from 'node:assert/strict';
 import {
   CANDLE_TERRACE_ANCHOR,
   CENTRAL_MEMORIAL,
+  HILLTOP_ANCHOR,
+  LAKE_ANCHOR,
   PARK_BOUNDS,
+  PARK_BRIDGES,
   PARK_ENTRANCE_GATE,
+  PARK_EXPANSION_TREES,
   PARK_INSCRIPTIONS,
   PARK_PATHS,
+  PARK_ROUTES,
   PARK_TREES,
   PARK_ZONES,
   REFLECTION_BASIN,
   findNearbyPlantableBed,
   isNearCandleTerrace,
+  isPointInLake,
   parkGroundHeightAt,
   resolveWalkCollision,
+  walkSurfaceHeightAt,
 } from './parkLayout';
 import { GARDEN_BEDS, encodeLegacyGardenMeta, parseGardenPlant } from './gardenCatalog';
 import type { GardenPlant } from '../types/memorial';
 
 describe('parkLayout', () => {
-  it('defines a substantial ~180m memorial park with 7 original zones plus the Candle Terrace and a closed outer loop', () => {
-    assert.ok(PARK_BOUNDS.maxX - PARK_BOUNDS.minX >= 160);
-    assert.ok(PARK_BOUNDS.maxZ - PARK_BOUNDS.minZ >= 160);
-    assert.equal(PARK_ZONES.length, 8);
+  it('defines the expanded ~376m memorial park with 20 zones (8 core + 12 new districts) and closed walking loops', () => {
+    assert.ok(PARK_BOUNDS.maxX - PARK_BOUNDS.minX >= 376);
+    assert.ok(PARK_BOUNDS.maxZ - PARK_BOUNDS.minZ >= 376);
+    assert.equal(PARK_ZONES.length, 20);
     assert.ok(PARK_ZONES.some((z) => z.id === 'candles'));
+    assert.ok(PARK_ZONES.some((z) => z.id === 'botanical'));
+    assert.ok(PARK_ZONES.some((z) => z.id === 'lake'));
+    assert.ok(PARK_ZONES.some((z) => z.id === 'hilltop'));
+    assert.ok(PARK_ZONES.some((z) => z.id === 'facilities'));
     assert.ok(PARK_PATHS.some((p) => p.id === 'candle-walk'));
+    assert.ok(PARK_PATHS.some((p) => p.id === 'grand-outer-loop'));
+    assert.ok(PARK_BRIDGES.length >= 4);
+    assert.equal(PARK_ROUTES.length, 6);
+    for (const r of PARK_ROUTES) {
+      assert.ok(r.lengthM > 50, `Route ${r.id} should have measured positive distance`);
+    }
 
     const outer = PARK_PATHS.find((p) => p.id === 'outer-loop');
     assert.ok(outer);
@@ -66,11 +83,20 @@ describe('parkLayout', () => {
     assert.equal(far, null);
   });
 
-  it('keeps distant hills gently elevated above the flat central entrance and populates trees clear of the candle terrace', () => {
+  it('elevates hilltop viewpoint and distant hills, carves the lake basin, supports bridge walking, and preserves core trees', () => {
     const entryY = parkGroundHeightAt(0, 48);
-    const farHillY = parkGroundHeightAt(98, -98);
-    assert.ok(farHillY > entryY + 1.5);
+    const hilltopY = parkGroundHeightAt(HILLTOP_ANCHOR.x, HILLTOP_ANCHOR.z);
+    const lakeBedY = parkGroundHeightAt(LAKE_ANCHOR.x, LAKE_ANCHOR.z);
+    assert.ok(hilltopY >= entryY + 15.0, 'Hilltop viewpoint should rise ~16.5m above entrance');
+    assert.ok(lakeBedY < LAKE_ANCHOR.waterLevel, 'Lake basin must sit below water level');
+    assert.ok(isPointInLake(LAKE_ANCHOR.x, LAKE_ANCHOR.z));
     assert.ok(PARK_TREES.length >= 60);
+    assert.ok(PARK_EXPANSION_TREES.length >= 120);
+
+    // Visitors walk smoothly across arched bridges above creek water level
+    const bridge = PARK_BRIDGES[1];
+    const deckY = walkSurfaceHeightAt(bridge.x, bridge.z);
+    assert.ok(deckY > 0.2 && deckY > LAKE_ANCHOR.waterLevel + 1.0);
 
     // No tree trunk inside the Candle Remembrance Terrace clearing
     for (const t of PARK_TREES) {
@@ -79,6 +105,10 @@ describe('parkLayout', () => {
         `Tree ${t.id} intrudes on Candle Terrace clearing`,
       );
     }
+
+    // Lake collision keeps visitors safely out of deep water
+    const pushedLake = resolveWalkCollision(LAKE_ANCHOR.x, LAKE_ANCHOR.z, 0.52, GARDEN_BEDS);
+    assert.ok(!isPointInLake(pushedLake.x, pushedLake.z, -0.6));
 
     assert.equal(isNearCandleTerrace(CANDLE_TERRACE_ANCHOR.x, CANDLE_TERRACE_ANCHOR.z + 4.5), true);
     assert.equal(isNearCandleTerrace(0, 48), false);

@@ -18,22 +18,34 @@ import {
 import {
   CANDLE_TERRACE_ANCHOR,
   CENTRAL_MEMORIAL,
+  EXPANDED_TERRAIN_SIZE,
   PARK_BENCHES,
   PARK_BOUNDS,
+  PARK_INTERACTIVE_LANDMARKS,
   PARK_PATHS,
   PARK_TREES,
   PARK_ZONES,
   REFLECTION_BASIN,
+  detectDistrictAtPoint,
   findNearbyPlantableBed,
   getBedApproachCamera,
   isNearCandleTerrace,
+  isPointInCreek,
+  isPointInLake,
   isPointOnAnyParkPath,
   parkGroundHeightAt,
   pathSignedDistance,
   resolveWalkCollision,
+  walkSurfaceHeightAt,
+  type InteractiveLandmarkDef,
   type ParkPathDef,
   type ParkZoneId,
 } from '../../lib/parkLayout';
+import {
+  buildExpandedParkDistricts,
+  buildExpandedParkForest,
+  type ParkQualityPreset,
+} from '../../lib/parkExpansion3D';
 import {
   buildGardenBench,
   buildGardenShrub,
@@ -50,8 +62,26 @@ import {
   buildParkInfoBoard,
   buildPathBollard,
   buildReflectionBasin,
-  buildVisitorAvatar,
 } from '../../lib/parkStructures';
+import {
+  DEFAULT_PARK_TIME_CONFIG,
+  evaluateParkAtmosphere,
+  type ParkTimeConfig,
+  type TimeOfDayPreset,
+} from '../../lib/parkTimeSystem';
+import { ParkLightingController, SkySunMoonController } from '../../lib/parkLighting3D';
+import {
+  buildArticulatedVisitorAvatar,
+  buildDestinationRoute,
+  detectFootstepSurface,
+  findNearbyBench,
+  getBenchById,
+  updateAvatarAnimation,
+  type ArticulatedAvatarRig,
+  type DestinationRoute,
+} from '../../lib/parkAvatarAndMovement';
+import { EnvironmentAudioController } from '../../lib/parkEnvironmentAudio';
+import type { ParkBenchDef } from '../../lib/parkLayout';
 import {
   DEFAULT_CANDLE_VARIETIES,
   getActiveCandleWingIds,
@@ -74,6 +104,8 @@ import { createGardenTextures, type GardenTextureSet } from '../../lib/gardenTex
 
 export type ParkViewMode = 'walk' | 'overview';
 export type WalkPerspective = 'first' | 'third';
+export type ParkAtmospherePreset = 'day' | 'morning' | 'afternoon';
+export type { ParkQualityPreset };
 
 export interface ActivePlantingAnimation {
   id: string;
@@ -134,10 +166,45 @@ export interface MemorialGarden3DProps {
   onSelectCandleHolder?: (holderId: string) => void;
   onCandleIgnitionComplete?: () => void;
   onCandleTerraceClickedInWalk?: () => void;
+  // Expanded park presets & discovery callbacks
+  atmospherePreset?: ParkAtmospherePreset;
+  qualityPreset?: ParkQualityPreset;
+  onDistrictChange?: (zoneId: string, name: string, subtitle: string) => void;
+  onNearbyLandmarkChange?: (landmark: InteractiveLandmarkDef | null) => void;
+  // Advanced dynamic time-of-day, lighting, movement & audio
+  timeConfig?: ParkTimeConfig;
+  timePreviewPreset?: TimeOfDayPreset | null;
+  movementSpeed?: number;
+  cameraSensitivity?: number;
+  envAudioEnabled?: boolean;
+  envAudioVolume?: number;
+  globalMuted?: boolean;
+  guidedNavTargetZone?: ParkZoneId | null;
+  guidedNavActive?: boolean;
+  guidedNavRecalcSeq?: number;
+  onGuidedNavUpdate?: (info: {
+    active: boolean;
+    targetZone: ParkZoneId | null;
+    remainingM: number;
+    arrived: boolean;
+    waypoints: { x: number; z: number }[];
+  }) => void;
+  onNearbyBenchChange?: (bench: ParkBenchDef | null) => void;
+  sitCommandSeq?: { benchId: string | null; seq: number };
+  onSittingChange?: (benchId: string | null) => void;
+  onTimeSnapshot?: (snapshot: {
+    formattedTime: string;
+    phaseId: TimeOfDayPreset;
+    phaseLabel: string;
+    isNight: boolean;
+    moonPhaseName: string;
+    isPreviewActive: boolean;
+  }) => void;
 }
 
 const EYE_HEIGHT = 1.68;
-const WALK_SPEED = 5.4;
+const DEFAULT_WALK_SPEED = 1.6;
+const BRISK_WALK_SPEED = 2.8;
 const WALK_LOD_DIST = 46;
 const WALK_LOD_DIST_SQ = WALK_LOD_DIST * WALK_LOD_DIST;
 
@@ -152,40 +219,12 @@ function createRng(seed: number): () => number {
   };
 }
 
-/** Gentle natural daylight sky dome blending warm cream horizon into calm pale blue zenith. */
-function buildSkyDome(): THREE.Mesh {
-  const canvas = document.createElement('canvas');
-  canvas.width = 16;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0.0, '#96B8D1');
-  grad.addColorStop(0.32, '#C2D6E4');
-  grad.addColorStop(0.52, '#E2EAE5');
-  grad.addColorStop(0.62, '#D7DFD7');
-  grad.addColorStop(1.0, '#B9C4B8');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 16, 256);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
+// Static sky dome replaced by dynamic GLSL SkySunMoonController in src/lib/parkLighting3D.ts
 
-  const geo = new THREE.SphereGeometry(260, 24, 16);
-  const mat = new THREE.MeshBasicMaterial({
-    map: tex,
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-  });
-  const dome = new THREE.Mesh(geo, mat);
-  dome.name = 'park-sky-dome';
-  return dome;
-}
-
-/** Build the vast 340m × 340m undulating park terrain blending manicured lawns into distant wooded hills. */
+/** Build the vast 760m × 760m undulating park terrain blending manicured lawns, meadows, water beds & distant wooded hills. */
 function buildParkTerrain(textures: GardenTextureSet): THREE.Mesh {
-  const size = 340;
-  const segs = 144;
+  const size = EXPANDED_TERRAIN_SIZE;
+  const segs = 184;
   const geo = new THREE.PlaneGeometry(size, size, segs, segs);
   geo.rotateX(-Math.PI * 0.5);
 
@@ -200,20 +239,29 @@ function buildParkTerrain(textures: GardenTextureSet): THREE.Mesh {
     const y = parkGroundHeightAt(x, z);
     pos.setY(i, y);
 
-    // Tile grass texture crisply across the huge landscape
+    // Tile grass texture crisply across the expanded 760m landscape
     uvs.setXY(i, x * 0.22, z * 0.22);
 
     const r = Math.hypot(x, z);
-    const outer = THREE.MathUtils.clamp((r - 48) / 56, 0, 1);
-    // Subtle darker moss tint inside the West woodland grove
-    const woodland = THREE.MathUtils.clamp(((-x - 24) / 28) * (1 - Math.abs(z) / 58), 0, 1);
-    const patch = Math.sin(x * 0.09 + z * 0.07) * 0.035;
+    const outer = THREE.MathUtils.clamp((r - 92) / 140, 0, 1);
+    // Subtle darker moss tint inside the West woodland grove & Woodland Reserve
+    const woodland = THREE.MathUtils.clamp(((-x - 28) / 48) * (1 - Math.abs(z) / 88), 0, 1);
+    // Warm sunlit Pollinator Meadow tone in SE quadrant
+    const meadowGlow = THREE.MathUtils.clamp(1 - Math.hypot(x - 108, z - 112) / 48, 0, 1);
+    const inLake = isPointInLake(x, z, 2.5);
+    const inCreek = isPointInCreek(x, z, 1.8);
+    const patch = Math.sin(x * 0.06 + z * 0.05) * 0.04;
 
-    col.setRGB(
-      THREE.MathUtils.clamp(0.75 - outer * 0.09 - woodland * 0.08 + patch, 0.45, 0.88),
-      THREE.MathUtils.clamp(0.81 - outer * 0.08 - woodland * 0.06 + patch, 0.5, 0.92),
-      THREE.MathUtils.clamp(0.67 - outer * 0.08 - woodland * 0.06, 0.4, 0.8),
-    );
+    if (inLake || inCreek) {
+      // Natural earthy wet sand/pebble lakebed & streambed color
+      col.setRGB(0.42, 0.43, 0.36);
+    } else {
+      col.setRGB(
+        THREE.MathUtils.clamp(0.75 - outer * 0.1 - woodland * 0.09 + meadowGlow * 0.07 + patch, 0.42, 0.9),
+        THREE.MathUtils.clamp(0.81 - outer * 0.09 - woodland * 0.07 + meadowGlow * 0.04 + patch, 0.48, 0.93),
+        THREE.MathUtils.clamp(0.67 - outer * 0.09 - woodland * 0.06 - meadowGlow * 0.04, 0.38, 0.82),
+      );
+    }
     colors[i * 3] = col.r;
     colors[i * 3 + 1] = col.g;
     colors[i * 3 + 2] = col.b;
@@ -286,7 +334,7 @@ function buildSinglePathRibbon(
 
       const vx = p.x + nx * off;
       const vz = p.z + nz * off;
-      const vy = parkGroundHeightAt(vx, vz) + elev;
+      const vy = walkSurfaceHeightAt(vx, vz) + elev;
       positions.push(vx, vy, vz);
       uvs.push(uCoord, runLen * 0.35);
     }
@@ -1113,6 +1161,25 @@ export function MemorialGarden3D({
   onSelectCandleHolder,
   onCandleIgnitionComplete,
   onCandleTerraceClickedInWalk,
+  atmospherePreset = 'day',
+  qualityPreset = 'high',
+  onDistrictChange,
+  onNearbyLandmarkChange,
+  timeConfig = DEFAULT_PARK_TIME_CONFIG,
+  timePreviewPreset = null,
+  movementSpeed = DEFAULT_WALK_SPEED,
+  cameraSensitivity = 1.0,
+  envAudioEnabled = false,
+  envAudioVolume = 0.45,
+  globalMuted = false,
+  guidedNavTargetZone = null,
+  guidedNavActive = false,
+  guidedNavRecalcSeq = 0,
+  onGuidedNavUpdate,
+  onNearbyBenchChange,
+  sitCommandSeq,
+  onSittingChange,
+  onTimeSnapshot,
 }: MemorialGarden3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
 
@@ -1149,6 +1216,23 @@ export function MemorialGarden3D({
     onSelectCandleHolder,
     onCandleIgnitionComplete,
     onCandleTerraceClickedInWalk,
+    atmospherePreset,
+    qualityPreset,
+    onDistrictChange,
+    onNearbyLandmarkChange,
+    timeConfig,
+    timePreviewPreset,
+    movementSpeed,
+    cameraSensitivity,
+    envAudioEnabled,
+    envAudioVolume,
+    globalMuted,
+    guidedNavTargetZone,
+    guidedNavActive,
+    onGuidedNavUpdate,
+    onNearbyBenchChange,
+    onSittingChange,
+    onTimeSnapshot,
   });
   propsRef.current = {
     plants,
@@ -1183,6 +1267,23 @@ export function MemorialGarden3D({
     onSelectCandleHolder,
     onCandleIgnitionComplete,
     onCandleTerraceClickedInWalk,
+    atmospherePreset,
+    qualityPreset,
+    onDistrictChange,
+    onNearbyLandmarkChange,
+    timeConfig,
+    timePreviewPreset,
+    movementSpeed,
+    cameraSensitivity,
+    envAudioEnabled,
+    envAudioVolume,
+    globalMuted,
+    guidedNavTargetZone,
+    guidedNavActive,
+    onGuidedNavUpdate,
+    onNearbyBenchChange,
+    onSittingChange,
+    onTimeSnapshot,
   };
 
   const engineRef = useRef<{
@@ -1205,6 +1306,8 @@ export function MemorialGarden3D({
       }
     >;
     avatar: THREE.Group;
+    avatarRig: ArticulatedAvatarRig;
+    envAudio: EnvironmentAudioController;
     previewGroup: THREE.Group;
     previewMesh: THREE.Group | null;
     previewRing: THREE.Mesh;
@@ -1226,6 +1329,9 @@ export function MemorialGarden3D({
     walkPitch: number;
     walkPhase: number;
     thirdPersonDist: number;
+    seatedBenchId: string | null;
+    activeRoute: DestinationRoute | null;
+    activeRouteWpIdx: number;
     // Smooth camera transition (for approach, zone jump, or overview)
     camGoalPos: THREE.Vector3 | null;
     camGoalTarget: THREE.Vector3 | null;
@@ -1235,10 +1341,14 @@ export function MemorialGarden3D({
     syncCandles: () => void;
     rebuildPreviewSpecimen: () => void;
     updatePreviewPos: (x: number, z: number, pinned?: boolean) => void;
+    sitOnBench: (benchId: string | null) => void;
+    startGuidedRoute: (zoneId: ParkZoneId | null) => void;
     teleportPlayerTo: (x: number, z: number, yaw: number) => void;
     lastPreviewCoords: { x: number; z: number };
     isPinned: boolean;
     candleGroundY: number;
+    applyAtmosphere: (preset: ParkAtmospherePreset) => void;
+    applyQuality: (preset: ParkQualityPreset) => void;
   } | null>(null);
 
   useEffect(() => {
@@ -1278,18 +1388,18 @@ export function MemorialGarden3D({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#D5E0D9');
-    scene.fog = new THREE.Fog('#DCE4DE', 56, 178);
+    scene.fog = new THREE.Fog('#DCE4DE', 115, 470);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
     scene.environmentIntensity = 0.34;
 
-    const camera = new THREE.PerspectiveCamera(46, width / height, 0.2, 320);
+    const camera = new THREE.PerspectiveCamera(46, width / height, 0.2, 980);
 
     // Spawn gracefully at the Main Entrance facing North through Apshan Thapa Magar Memorial Park sign
     const entryZone = PARK_ZONES[0];
-    const startY = parkGroundHeightAt(entryZone.spawn.x, entryZone.spawn.z);
+    const startY = walkSurfaceHeightAt(entryZone.spawn.x, entryZone.spawn.z);
     const playerPos = new THREE.Vector3(entryZone.spawn.x, startY, entryZone.spawn.z);
     camera.position.set(playerPos.x, playerPos.y + EYE_HEIGHT + 0.15, playerPos.z);
 
@@ -1300,7 +1410,7 @@ export function MemorialGarden3D({
     controls.minPolarAngle = 0.2;
     controls.maxPolarAngle = Math.PI * 0.46;
     controls.minDistance = 2.6;
-    controls.maxDistance = 95;
+    controls.maxDistance = 265;
     controls.screenSpacePanning = false;
     controls.enabled = false; // Enabled automatically in Overview / Placement / Animation modes
 
@@ -1332,8 +1442,12 @@ export function MemorialGarden3D({
     const maxAniso = isSoftwareGl ? 2 : renderer.capabilities.getMaxAnisotropy();
     const textures = createGardenTextures(maxAniso);
 
-    // Build complete 340m × 340m outdoor memorial park
-    scene.add(buildSkyDome());
+    // Build complete 760m × 760m outdoor memorial park
+    const skySunMoon = new SkySunMoonController();
+    scene.add(skySunMoon.group);
+    const parkLighting = new ParkLightingController(scene);
+    scene.add(parkLighting.group);
+    const envAudio = new EnvironmentAudioController();
     const terrain = buildParkTerrain(textures);
     scene.add(terrain);
     const pathGroup = buildParkPathNetwork(textures);
@@ -1345,6 +1459,16 @@ export function MemorialGarden3D({
     scene.add(forestGroup);
     const landscapeGroup = buildLandscapeDetails(textures);
     scene.add(landscapeGroup);
+
+    // Expanded 12 districts (Lake, Creek, Bridges, Botanical, Arboretum, Woodland Reserve, Meadow, Hilltop, Pavilion, Sculpture, Orchard, Facilities, Signposts)
+    const expandedDistricts = buildExpandedParkDistricts(textures, maxAniso);
+    scene.add(expandedDistricts.group);
+    const expandedForest = buildExpandedParkForest(
+      textures,
+      leafClusterTex,
+      isSoftwareGl ? 'low' : propsRef.current.qualityPreset || 'high',
+    );
+    scene.add(expandedForest);
 
     // Dedicated physical park landmarks (strictly part of the 3D scene!)
     const entranceGate = buildEntranceGate(textures, parkGroundHeightAt(0, 48), maxAniso);
@@ -1399,8 +1523,40 @@ export function MemorialGarden3D({
     matchObj.group.visible = false;
     scene.add(matchObj.group);
 
-    // Visitor avatar for optional 3rd-person walking mode
-    const avatar = buildVisitorAvatar();
+    // Dynamic water material collection for seamless day/night reflections & tint
+    const waterMats: THREE.MeshStandardMaterial[] = [];
+    expandedDistricts.group.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mat = (obj as THREE.Mesh).material;
+        if (mat instanceof THREE.MeshStandardMaterial && mat.transparent && mat.opacity > 0.7 && mat.roughness < 0.3) {
+          waterMats.push(mat);
+        }
+      }
+    });
+    reflectionBasin.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mat = (obj as THREE.Mesh).material;
+        if (mat instanceof THREE.MeshStandardMaterial && mat.transparent && mat.roughness < 0.35) {
+          waterMats.push(mat);
+        }
+      }
+    });
+
+    // Optional 3D guided walk route indicator ribbon
+    const guideLineGeo = new THREE.BufferGeometry();
+    const guideLineMat = new THREE.LineBasicMaterial({
+      color: '#5F8668',
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+    });
+    const guideLine = new THREE.Line(guideLineGeo, guideLineMat);
+    guideLine.visible = false;
+    scene.add(guideLine);
+
+    // Articulated visitor avatar for smooth 3rd-person walking & seated resting
+    const avatarRig = buildArticulatedVisitorAvatar();
+    const avatar = avatarRig.root;
     avatar.visible = false;
     scene.add(avatar);
 
@@ -1906,7 +2062,7 @@ export function MemorialGarden3D({
 
     const teleportPlayerTo = (x: number, z: number, yaw: number) => {
       const resolved = resolveWalkCollision(x, z, 0.52, GARDEN_BEDS);
-      const y = parkGroundHeightAt(resolved.x, resolved.z);
+      const y = walkSurfaceHeightAt(resolved.x, resolved.z);
       playerPos.set(resolved.x, y, resolved.z);
       forceLodCheck = true;
       if (engineRef.current) {
@@ -1919,6 +2075,121 @@ export function MemorialGarden3D({
       requestRender();
     };
 
+    const updateGuideLine = (route: DestinationRoute | null, fromIdx = 0) => {
+      if (!route || route.waypoints.length < 2) {
+        guideLine.visible = false;
+        return;
+      }
+      const pts: THREE.Vector3[] = [];
+      for (let i = Math.max(0, fromIdx); i < route.waypoints.length; i += 1) {
+        const wp = route.waypoints[i];
+        pts.push(new THREE.Vector3(wp.x, walkSurfaceHeightAt(wp.x, wp.z) + 0.14, wp.z));
+      }
+      if (pts.length < 2) {
+        guideLine.visible = false;
+        return;
+      }
+      guideLineGeo.setFromPoints(pts);
+      guideLine.visible = true;
+    };
+
+    const sitOnBench = (benchId: string | null) => {
+      const eng = engineRef.current;
+      if (!eng) return;
+      if (!benchId) {
+        if (eng.seatedBenchId) {
+          const prevBench = getBenchById(eng.seatedBenchId);
+          eng.seatedBenchId = null;
+          if (prevBench) {
+            const standX = prevBench.x + Math.sin(prevBench.rotationY) * 1.15;
+            const standZ = prevBench.z + Math.cos(prevBench.rotationY) * 1.15;
+            eng.playerPos.set(standX, walkSurfaceHeightAt(standX, standZ), standZ);
+          }
+          propsRef.current.onSittingChange?.(null);
+          requestRender();
+        }
+        return;
+      }
+      const bench = getBenchById(benchId);
+      if (!bench) return;
+      eng.activeRoute = null;
+      guideLine.visible = false;
+      propsRef.current.onGuidedNavUpdate?.({
+        active: false,
+        targetZone: null,
+        remainingM: 0,
+        arrived: false,
+        waypoints: [],
+      });
+      eng.seatedBenchId = bench.id;
+      eng.playerVel.set(0, 0);
+      eng.playerPos.set(bench.x, walkSurfaceHeightAt(bench.x, bench.z), bench.z);
+      eng.walkYaw = bench.rotationY + Math.PI;
+      eng.walkPitch = -0.04;
+      propsRef.current.onSittingChange?.(bench.id);
+      requestRender();
+    };
+
+    const startGuidedRoute = (zoneId: ParkZoneId | null) => {
+      const eng = engineRef.current;
+      if (!eng) return;
+      if (!zoneId) {
+        eng.activeRoute = null;
+        eng.activeRouteWpIdx = 0;
+        guideLine.visible = false;
+        propsRef.current.onGuidedNavUpdate?.({
+          active: false,
+          targetZone: null,
+          remainingM: 0,
+          arrived: false,
+          waypoints: [],
+        });
+        requestRender();
+        return;
+      }
+      if (eng.seatedBenchId) sitOnBench(null);
+      const route = buildDestinationRoute(eng.playerPos.x, eng.playerPos.z, zoneId);
+      eng.activeRoute = route;
+      eng.activeRouteWpIdx = route.waypoints.length > 1 ? 1 : 0;
+      updateGuideLine(route, 0);
+      propsRef.current.onGuidedNavUpdate?.({
+        active: true,
+        targetZone: zoneId,
+        remainingM: route.totalDistanceM,
+        arrived: false,
+        waypoints: route.waypoints,
+      });
+      requestRender();
+    };
+
+    const applyAtmosphere = (_preset: ParkAtmospherePreset) => {
+      // Dynamic continuous ParkTimeSystem drives sky, sun, moon, stars & park lights
+      requestRender();
+    };
+
+    const applyQuality = (preset: ParkQualityPreset) => {
+      if (isSoftwareGl) {
+        renderer.setPixelRatio(1);
+        expandedDistricts.detailGroup.visible = preset !== 'low';
+        requestRender();
+        return;
+      }
+      if (preset === 'low') {
+        renderer.setPixelRatio(1);
+        sun.shadow.mapSize.set(1024, 1024);
+        expandedDistricts.detailGroup.visible = false;
+      } else if (preset === 'medium') {
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        sun.shadow.mapSize.set(1024, 1024);
+        expandedDistricts.detailGroup.visible = true;
+      } else {
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        sun.shadow.mapSize.set(2048, 2048);
+        expandedDistricts.detailGroup.visible = true;
+      }
+      requestRender();
+    };
+
     engineRef.current = {
       scene,
       camera,
@@ -1927,6 +2198,8 @@ export function MemorialGarden3D({
       plantContainer,
       plantGroups,
       avatar,
+      avatarRig,
+      envAudio,
       previewGroup,
       previewMesh: null,
       previewRing,
@@ -1947,6 +2220,9 @@ export function MemorialGarden3D({
       walkPitch: -0.04,
       walkPhase: 0,
       thirdPersonDist: 4.3,
+      seatedBenchId: null,
+      activeRoute: null,
+      activeRouteWpIdx: 0,
       camGoalPos: null,
       camGoalTarget: null,
       useOrbitNow,
@@ -1956,37 +2232,47 @@ export function MemorialGarden3D({
       rebuildPreviewSpecimen,
       updatePreviewPos,
       teleportPlayerTo,
+      sitOnBench,
+      startGuidedRoute,
       lastPreviewCoords: { x: -6.6, z: 5.6 },
       isPinned: false,
       candleGroundY,
+      applyAtmosphere,
+      applyQuality,
     };
 
     syncPlants();
     syncCandles();
     rebuildPreviewSpecimen();
 
-    // Update shadow camera center cleanly snapped to 1m texel grid
+    // Update shadow camera center cleanly snapped to 1m texel grid following live sun direction
     let lastShadowX = 9999;
     let lastShadowZ = 9999;
-    const updateSunShadowAnchor = (fx: number, fz: number) => {
+    let lastSunDirVec = new THREE.Vector3(0.45, 0.72, 0.36).normalize();
+    const updateSunShadowAnchor = (fx: number, fz: number, force = false) => {
       const sx = Math.round(fx);
       const sz = Math.round(fz);
-      if (Math.hypot(sx - lastShadowX, sz - lastShadowZ) < 2) return;
+      if (!force && Math.hypot(sx - lastShadowX, sz - lastShadowZ) < 2) return;
       lastShadowX = sx;
       lastShadowZ = sz;
-      sun.position.set(sx + 22, 36, sz + 18);
+      const dist = 54;
+      sun.position.set(
+        sx + lastSunDirVec.x * dist,
+        Math.max(4, lastSunDirVec.y * dist),
+        sz + lastSunDirVec.z * dist,
+      );
       sun.target.position.set(sx, 0, sz);
       sun.target.updateMatrixWorld();
     };
-    updateSunShadowAnchor(playerPos.x, playerPos.z - 12);
+    updateSunShadowAnchor(playerPos.x, playerPos.z - 12, true);
 
-    // Keyboard walking controls (WASD + Arrow Keys)
+    // Keyboard walking controls (WASD + Arrow Keys + Shift brisk pace + blur/visibility reset)
     const keys = new Set<string>();
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       const k = e.key.toLowerCase();
-      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) {
         keys.add(k);
         if (k.startsWith('arrow')) e.preventDefault();
       }
@@ -1995,9 +2281,13 @@ export function MemorialGarden3D({
       keys.delete(e.key.toLowerCase());
     };
     const onWindowBlur = () => keys.clear();
+    const onVisChange = () => {
+      if (document.hidden) keys.clear();
+    };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onWindowBlur);
+    document.addEventListener('visibilitychange', onVisChange);
 
     // Pointer interaction (look-around in walk mode; click/drag flower placement in place mode; click flower/bed)
     let downPos = { x: 0, y: 0 };
@@ -2119,7 +2409,8 @@ export function MemorialGarden3D({
         const dx = e.clientX - lastDragPos.x;
         const dy = e.clientY - lastDragPos.y;
         lastDragPos = { x: e.clientX, y: e.clientY };
-        const sens = e.pointerType === 'touch' ? 0.0058 : 0.0042;
+        const userSens = propsRef.current.cameraSensitivity || 1.0;
+        const sens = (e.pointerType === 'touch' ? 0.0052 : 0.0038) * userSens;
         engineRef.current.walkYaw -= dx * sens;
         engineRef.current.walkPitch = THREE.MathUtils.clamp(
           engineRef.current.walkPitch - dy * sens,
@@ -2323,6 +2614,16 @@ export function MemorialGarden3D({
     let lastUiNotifyMs = 0;
     let lastNearbyBedId: string | null = null;
     let lastNearCandle = false;
+    let lastDistrictId: string | null = null;
+    let lastLandmarkId: string | null = null;
+    let lastNearbyBenchId: string | null = null;
+    let lastTimeNotifyMs = 0;
+    let lastNavNotifyMs = 0;
+    let lastStepIndex = 0;
+    let lastYawForTurn = entryZone.yaw;
+    let lastAtmIsNight = false;
+    let lastArtLightFactor = 0;
+    const camGoalScratch = new THREE.Vector3();
 
     const tick = (now: number) => {
       if (disposed) return;
@@ -2335,13 +2636,63 @@ export function MemorialGarden3D({
         return;
       }
 
+      // --- Centralized Dynamic ParkTimeSystem ---
+      const atm = evaluateParkAtmosphere(
+        new Date(),
+        propsRef.current.timeConfig || DEFAULT_PARK_TIME_CONFIG,
+        elapsed,
+        propsRef.current.timePreviewPreset || null,
+      );
+      lastAtmIsNight = atm.isNight;
+      lastArtLightFactor = atm.artificialLightFactor;
+
+      const focusX = useOrbitNow() ? controls.target.x : eng.playerPos.x;
+      const focusZ = useOrbitNow() ? controls.target.z : eng.playerPos.z;
+      skySunMoon.update(atm, focusX, focusZ, camera.position);
+      parkLighting.update(atm, focusX, focusZ);
+
+      renderer.toneMappingExposure = atm.exposure;
+      if (scene.fog instanceof THREE.Fog) {
+        scene.fog.color.set(atm.fogColorHex);
+        scene.fog.near = atm.fogNear;
+        scene.fog.far = atm.fogFar;
+      }
+      if (scene.background instanceof THREE.Color) {
+        scene.background.set(atm.skyHorizonHex);
+      }
+      hemi.color.set(atm.hemiSkyHex);
+      hemi.groundColor.set(atm.hemiGroundHex);
+      hemi.intensity = atm.hemiIntensity;
+      fill.color.set(atm.fillColorHex);
+      fill.intensity = atm.fillIntensity;
+      sun.color.set(atm.sunColorHex);
+      sun.intensity = atm.sunIntensity;
+      lastSunDirVec.set(atm.sun.dir.x, atm.sun.dir.y, atm.sun.dir.z).normalize();
+      for (let i = 0; i < waterMats.length; i += 1) {
+        waterMats[i].color.set(atm.waterTintHex);
+        waterMats[i].roughness = atm.waterRoughness;
+      }
+
+      if (now - lastTimeNotifyMs > 900) {
+        lastTimeNotifyMs = now;
+        propsRef.current.onTimeSnapshot?.({
+          formattedTime: atm.formattedTime,
+          phaseId: atm.phaseId,
+          phaseLabel: atm.phaseLabel,
+          isNight: atm.isNight,
+          moonPhaseName: atm.moon.phaseName,
+          isPreviewActive: atm.isPreviewActive,
+        });
+      }
+
       const orbitActive = useOrbitNow();
       controls.enabled = orbitActive && !isDraggingPreview && !propsRef.current.controlsPaused;
 
-      // --- Walking simulation (WASD / Arrow keys / Mobile Joystick) ---
+      // --- Walking simulation (realistic speeds, accel/decel, bench sit, guided walk) ---
       if (!orbitActive) {
         let inputFwd = 0;
         let inputStrafe = 0;
+        const isShift = keys.has('shift');
         if (!propsRef.current.controlsPaused) {
           if (keys.has('w') || keys.has('arrowup')) inputFwd += 1;
           if (keys.has('s') || keys.has('arrowdown')) inputFwd -= 1;
@@ -2354,59 +2705,172 @@ export function MemorialGarden3D({
           }
         }
 
-        const mag = Math.hypot(inputFwd, inputStrafe);
-        if (mag > 1) {
-          inputFwd /= mag;
-          inputStrafe /= mag;
+        const hasManualInput = Math.hypot(inputFwd, inputStrafe) > 0.08;
+        if (hasManualInput && eng.seatedBenchId) {
+          sitOnBench(null);
+        }
+        if (hasManualInput && eng.activeRoute) {
+          // Manual input immediately takes control cleanly
+          eng.activeRoute = null;
+          guideLine.visible = false;
+          propsRef.current.onGuidedNavUpdate?.({
+            active: false,
+            targetZone: null,
+            remainingM: 0,
+            arrived: false,
+            waypoints: [],
+          });
         }
 
-        const fwdX = -Math.sin(eng.walkYaw);
-        const fwdZ = -Math.cos(eng.walkYaw);
-        const rightX = Math.cos(eng.walkYaw);
-        const rightZ = -Math.sin(eng.walkYaw);
+        const baseSpeed = propsRef.current.movementSpeed || DEFAULT_WALK_SPEED;
+        const targetSpeedMax = isShift ? Math.max(baseSpeed, BRISK_WALK_SPEED) : baseSpeed;
 
-        const targetVx = (fwdX * inputFwd + rightX * inputStrafe) * WALK_SPEED;
-        const targetVz = (fwdZ * inputFwd + rightZ * inputStrafe) * WALK_SPEED;
-        const accel = propsRef.current.reducedMotion ? 1 : 1 - Math.exp(-dt * 9.5);
+        let targetVx = 0;
+        let targetVz = 0;
+        let slope = 0;
+
+        if (eng.seatedBenchId) {
+          targetVx = 0;
+          targetVz = 0;
+        } else if (eng.activeRoute && eng.activeRouteWpIdx < eng.activeRoute.waypoints.length) {
+          const wp = eng.activeRoute.waypoints[eng.activeRouteWpIdx];
+          const dx = wp.x - eng.playerPos.x;
+          const dz = wp.z - eng.playerPos.z;
+          const distWp = Math.hypot(dx, dz);
+          if (distWp < 1.35) {
+            eng.activeRouteWpIdx += 1;
+            if (eng.activeRouteWpIdx >= eng.activeRoute.waypoints.length) {
+              const arrivedZone = eng.activeRoute.targetZone;
+              eng.activeRoute = null;
+              guideLine.visible = false;
+              propsRef.current.onGuidedNavUpdate?.({
+                active: false,
+                targetZone: arrivedZone,
+                remainingM: 0,
+                arrived: true,
+                waypoints: [],
+              });
+            }
+          } else {
+            const dirX = dx / distWp;
+            const dirZ = dz / distWp;
+            targetVx = dirX * targetSpeedMax;
+            targetVz = dirZ * targetSpeedMax;
+            const desiredYaw = Math.atan2(-dirX, -dirZ);
+            let diff = desiredYaw - eng.walkYaw;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            eng.walkYaw += diff * (1 - Math.exp(-dt * 4.5));
+          }
+
+          if (eng.activeRoute && now - lastNavNotifyMs > 300) {
+            lastNavNotifyMs = now;
+            let rem = 0;
+            let px = eng.playerPos.x;
+            let pz = eng.playerPos.z;
+            for (let i = eng.activeRouteWpIdx; i < eng.activeRoute.waypoints.length; i += 1) {
+              const wpt = eng.activeRoute.waypoints[i];
+              rem += Math.hypot(wpt.x - px, wpt.z - pz);
+              px = wpt.x;
+              pz = wpt.z;
+            }
+            propsRef.current.onGuidedNavUpdate?.({
+              active: true,
+              targetZone: eng.activeRoute.targetZone,
+              remainingM: Math.max(0, Math.round(rem)),
+              arrived: false,
+              waypoints: eng.activeRoute.waypoints,
+            });
+          }
+        } else {
+          const mag = Math.hypot(inputFwd, inputStrafe);
+          if (mag > 1) {
+            inputFwd /= mag;
+            inputStrafe /= mag;
+          }
+          const fwdX = -Math.sin(eng.walkYaw);
+          const fwdZ = -Math.cos(eng.walkYaw);
+          const rightX = Math.cos(eng.walkYaw);
+          const rightZ = -Math.sin(eng.walkYaw);
+          targetVx = (fwdX * inputFwd + rightX * inputStrafe) * targetSpeedMax;
+          targetVz = (fwdZ * inputFwd + rightZ * inputStrafe) * targetSpeedMax;
+        }
+
+        const accel = propsRef.current.reducedMotion ? 1 : 1 - Math.exp(-dt * 8.2);
         eng.playerVel.x = THREE.MathUtils.lerp(eng.playerVel.x, targetVx, accel);
         eng.playerVel.y = THREE.MathUtils.lerp(eng.playerVel.y, targetVz, accel);
 
         const speed = eng.playerVel.length();
-        if (speed > 0.04) {
+        const prevY = eng.playerPos.y;
+        if (!eng.seatedBenchId && speed > 0.03) {
           const nx = eng.playerPos.x + eng.playerVel.x * dt;
           const nz = eng.playerPos.z + eng.playerVel.y * dt;
           const resolved = resolveWalkCollision(nx, nz, 0.52, GARDEN_BEDS);
           eng.playerPos.x = resolved.x;
           eng.playerPos.z = resolved.z;
+          const nextGroundY = walkSurfaceHeightAt(resolved.x, resolved.z);
           eng.playerPos.y = THREE.MathUtils.lerp(
             eng.playerPos.y,
-            parkGroundHeightAt(resolved.x, resolved.z),
+            nextGroundY,
             propsRef.current.reducedMotion ? 1 : 1 - Math.exp(-dt * 14),
           );
-          eng.walkPhase += speed * dt * 2.1;
+          slope = (nextGroundY - prevY) / Math.max(0.01, speed * dt);
+          // Stride synchronized to physical speed (zero foot sliding!)
+          eng.walkPhase += speed * dt * 2.85;
+          const stepIdx = Math.floor(eng.walkPhase / Math.PI);
+          if (stepIdx !== lastStepIndex) {
+            lastStepIndex = stepIdx;
+            if (speed > 0.35) {
+              const surf = detectFootstepSurface(eng.playerPos.x, eng.playerPos.z);
+              eng.envAudio.playFootstep(surf, speed > 2.3);
+            }
+          }
           dirty = true;
-        } else {
-          eng.playerPos.y = parkGroundHeightAt(eng.playerPos.x, eng.playerPos.z);
+        } else if (!eng.seatedBenchId) {
+          eng.playerPos.y = walkSurfaceHeightAt(eng.playerPos.x, eng.playerPos.z);
         }
 
+        let turnDelta = eng.walkYaw - lastYawForTurn;
+        while (turnDelta > Math.PI) turnDelta -= Math.PI * 2;
+        while (turnDelta < -Math.PI) turnDelta += Math.PI * 2;
+        const turnRate = dt > 0.001 ? turnDelta / dt : 0;
+        lastYawForTurn = eng.walkYaw;
+
+        const fwdX = -Math.sin(eng.walkYaw);
+        const fwdZ = -Math.cos(eng.walkYaw);
+
+        // Restrained, non-nauseating head bob synchronized to stride
         const bob =
-          speed > 0.25 && !propsRef.current.reducedMotion
-            ? Math.sin(eng.walkPhase) * 0.042 * Math.min(1, speed / WALK_SPEED)
+          !eng.seatedBenchId && speed > 0.25 && !propsRef.current.reducedMotion
+            ? Math.sin(eng.walkPhase * 2) * 0.018 * Math.min(1, speed / 2.2)
             : 0;
 
-        if (propsRef.current.walkPerspective === 'third') {
+        if (propsRef.current.walkPerspective === 'third' || eng.seatedBenchId) {
           avatar.visible = true;
           avatar.position.set(eng.playerPos.x, eng.playerPos.y, eng.playerPos.z);
           avatar.rotation.y = eng.walkYaw + Math.PI;
-          const backDist = eng.thirdPersonDist;
+          updateAvatarAnimation(eng.avatarRig, {
+            speed,
+            walkPhase: eng.walkPhase,
+            turnRate,
+            slope,
+            timeSec: elapsed,
+            isSeated: Boolean(eng.seatedBenchId),
+            reducedMotion: propsRef.current.reducedMotion,
+          });
+          const backDist = eng.seatedBenchId ? 3.2 : eng.thirdPersonDist;
           const camX = eng.playerPos.x + Math.sin(eng.walkYaw) * backDist;
           const camZ = eng.playerPos.z + Math.cos(eng.walkYaw) * backDist;
-          const camGround = parkGroundHeightAt(camX, camZ);
-          const camY = Math.max(camGround + 1.1, eng.playerPos.y + 2.5 - eng.walkPitch * 2.2);
-          camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 1 - Math.exp(-dt * 10));
+          const camGround = walkSurfaceHeightAt(camX, camZ);
+          const camY = Math.max(
+            camGround + 1.05,
+            eng.playerPos.y + (eng.seatedBenchId ? 1.85 : 2.38) - eng.walkPitch * 2.1,
+          );
+          camGoalScratch.set(camX, camY, camZ);
+          camera.position.lerp(camGoalScratch, 1 - Math.exp(-dt * 10));
           lookTarget.set(
             eng.playerPos.x + fwdX * 3.0,
-            eng.playerPos.y + 1.45 + eng.walkPitch * 2.5,
+            eng.playerPos.y + (eng.seatedBenchId ? 1.1 : 1.45) + eng.walkPitch * 2.4,
             eng.playerPos.z + fwdZ * 3.0,
           );
           camera.lookAt(lookTarget);
@@ -2421,12 +2885,15 @@ export function MemorialGarden3D({
           camera.lookAt(lookTarget);
         }
 
-        // Update crisp sun shadow anchor around the visitor
-        updateSunShadowAnchor(eng.playerPos.x + fwdX * 8, eng.playerPos.z + fwdZ * 8);
+        // Update crisp sun shadow anchor around the visitor (tracks live solar arc)
+        updateSunShadowAnchor(eng.playerPos.x + fwdX * 8, eng.playerPos.z + fwdZ * 8, true);
 
-        // Throttled UI updates (nearby plantable bed & minimap coordinates)
+        // Throttled UI & ambience updates
         if (now - lastUiNotifyMs > 220) {
           lastUiNotifyMs = now;
+          const nearLake = Math.max(0, 1 - Math.hypot(eng.playerPos.x - (-78), eng.playerPos.z - (-78)) / 58);
+          eng.envAudio.updateAmbience(lastAtmIsNight, nearLake);
+
           propsRef.current.onPlayerPositionChange?.({
             x: eng.playerPos.x,
             z: eng.playerPos.z,
@@ -2442,6 +2909,32 @@ export function MemorialGarden3D({
           if (nearCandle !== lastNearCandle) {
             lastNearCandle = nearCandle;
             propsRef.current.onNearbyCandleTerraceChange?.(nearCandle);
+          }
+          const nearBench = eng.seatedBenchId ? null : findNearbyBench(eng.playerPos.x, eng.playerPos.z, 2.6);
+          const nextBenchId = nearBench?.id || null;
+          if (nextBenchId !== lastNearbyBenchId) {
+            lastNearbyBenchId = nextBenchId;
+            propsRef.current.onNearbyBenchChange?.(nearBench);
+          }
+          const distReg = detectDistrictAtPoint(eng.playerPos.x, eng.playerPos.z);
+          const nextDistId = distReg?.zoneId || null;
+          if (nextDistId !== lastDistrictId && distReg) {
+            lastDistrictId = nextDistId;
+            propsRef.current.onDistrictChange?.(distReg.zoneId, distReg.name, distReg.subtitle);
+          }
+          let bestLm: InteractiveLandmarkDef | null = null;
+          let bestLmD = Infinity;
+          for (const lm of PARK_INTERACTIVE_LANDMARKS) {
+            const d = Math.hypot(eng.playerPos.x - lm.x, eng.playerPos.z - lm.z);
+            if (d <= lm.radius && d < bestLmD) {
+              bestLmD = d;
+              bestLm = lm;
+            }
+          }
+          const nextLmId = bestLm?.id || null;
+          if (nextLmId !== lastLandmarkId) {
+            lastLandmarkId = nextLmId;
+            propsRef.current.onNearbyLandmarkChange?.(bestLm);
           }
         }
       } else {
@@ -2627,7 +3120,8 @@ export function MemorialGarden3D({
 
       if (candleLightCluster.visible && nearTerrace && !propsRef.current.reducedMotion && !isSoftwareGl) {
         const pulse = 1 + Math.sin(elapsed * 4.3) * 0.06 + Math.cos(elapsed * 7.1) * 0.04;
-        candleLightCluster.intensity = Math.min(1.3, candleLightCluster.intensity * 0.9 + 0.52 * pulse * 0.1);
+        const nightBoost = 1 + lastArtLightFactor * 0.95;
+        candleLightCluster.intensity = Math.min(2.1, candleLightCluster.intensity * 0.9 + 0.56 * nightBoost * pulse * 0.1);
       }
 
       // --- Realistic ~6s Wooden Matchstick Candle Ignition Sequence ---
@@ -2797,6 +3291,12 @@ export function MemorialGarden3D({
         }
       }
 
+      // Gently animate lake ripples, flowing creek water & fountains
+      if (!propsRef.current.reducedMotion && !isSoftwareGl) {
+        expandedDistricts.update(elapsed, false);
+        dirty = true;
+      }
+
       if (dirty) {
         renderer.render(scene, camera);
         dirty = false;
@@ -2815,6 +3315,7 @@ export function MemorialGarden3D({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onWindowBlur);
+      document.removeEventListener('visibilitychange', onVisChange);
       controls.removeEventListener('change', onControlChange);
       controls.dispose();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
@@ -2825,6 +3326,11 @@ export function MemorialGarden3D({
       renderer.domElement.removeEventListener('wheel', onWheelWalk);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
 
+      skySunMoon.dispose();
+      parkLighting.dispose();
+      envAudio.dispose();
+      guideLineGeo.dispose();
+      guideLineMat.dispose();
       envTex.dispose();
       pmrem.dispose();
       leafClusterTex.dispose();
@@ -2934,7 +3440,7 @@ export function MemorialGarden3D({
     if (viewMode === 'overview' || placementMode) {
       const offset = eng.camera.position.clone().sub(eng.controls.target);
       const factor = zoomSignal.dir > 0 ? 0.78 : 1.28;
-      const newLen = THREE.MathUtils.clamp(offset.length() * factor, 3.2, 92);
+      const newLen = THREE.MathUtils.clamp(offset.length() * factor, 3.2, 260);
       offset.setLength(newLen);
       eng.camGoalPos = eng.controls.target.clone().add(offset);
       eng.camGoalTarget = eng.controls.target.clone();
@@ -3012,6 +3518,42 @@ export function MemorialGarden3D({
     eng.requestRender();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetCameraSignal]);
+
+  // Apply Atmosphere preset dynamically without rebuilding WebGL scene
+  useEffect(() => {
+    engineRef.current?.applyAtmosphere(atmospherePreset);
+  }, [atmospherePreset]);
+
+  // Apply Quality preset dynamically without rebuilding WebGL scene
+  useEffect(() => {
+    engineRef.current?.applyQuality(qualityPreset);
+  }, [qualityPreset]);
+
+  // Sync optional Web Audio environment sound controls (strictly opt-in)
+  useEffect(() => {
+    const audio = engineRef.current?.envAudio;
+    if (!audio) return;
+    audio.setVolume(envAudioVolume);
+    audio.setMuted(globalMuted);
+    void audio.setEnabled(envAudioEnabled);
+  }, [envAudioEnabled, envAudioVolume, globalMuted]);
+
+  // Handle Bench Sit / Rest commands
+  useEffect(() => {
+    if (!sitCommandSeq || !sitCommandSeq.seq) return;
+    engineRef.current?.sitOnBench(sitCommandSeq.benchId);
+  }, [sitCommandSeq]);
+
+  // Start / Stop / Recalculate real-path guided navigation
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    if (guidedNavActive && guidedNavTargetZone) {
+      eng.startGuidedRoute(guidedNavTargetZone);
+    } else if (!guidedNavActive) {
+      eng.startGuidedRoute(null);
+    }
+  }, [guidedNavActive, guidedNavTargetZone, guidedNavRecalcSeq]);
 
   return (
     <div

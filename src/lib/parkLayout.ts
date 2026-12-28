@@ -6,6 +6,79 @@
  * Pure TypeScript (no Three.js runtime imports) so it can be unit-tested with node:test.
  */
 
+import {
+  ARBORETUM_ANCHOR,
+  BOTANICAL_ANCHOR,
+  CREEK_POINTS,
+  EXPANDED_PARK_BOUNDS,
+  EXPANDED_TERRAIN_SIZE,
+  FACILITIES_ANCHOR,
+  HILLTOP_ANCHOR,
+  LAKESIDE_SANCTUARY_ANCHOR,
+  LAKE_ANCHOR,
+  MAINTENANCE_ANCHOR,
+  MEADOW_ANCHOR,
+  ORCHARD_ANCHOR,
+  PARK_BRIDGES,
+  PARK_ROUTE_DEFS,
+  PAVILION_ANCHOR,
+  SCULPTURE_ANCHOR,
+  bridgeDeckHeightAt,
+  buildExpandedParkTrees,
+  creekSignedDistance,
+  expandedTerrainDeltaAt,
+  isPointOnBridge,
+  lakeSignedDistance,
+  measurePolylineLength,
+  sampleLakeShoreline,
+  type BridgeDef,
+  type ExpandedDistrictId,
+  type ExpandedTreePlacement,
+  type ParkRouteDef,
+} from './parkExpansionLayout';
+
+export {
+  ARBORETUM_ANCHOR,
+  BOTANICAL_ANCHOR,
+  CREEK_HALF_WIDTH,
+  CREEK_POINTS,
+  DISTRICT_DISCOVERY_REGIONS,
+  EXPANDED_TERRAIN_SIZE,
+  FACILITIES_ANCHOR,
+  HILLTOP_ANCHOR,
+  LAKESIDE_SANCTUARY_ANCHOR,
+  LAKE_ANCHOR,
+  MAINTENANCE_ANCHOR,
+  MEADOW_ANCHOR,
+  ORCHARD_ANCHOR,
+  PARK_BRIDGES,
+  PARK_INTERACTIVE_LANDMARKS,
+  PARK_SIGNPOSTS,
+  PAVILION_ANCHOR,
+  SCULPTURE_ANCHOR,
+  bridgeDeckHeightAt,
+  creekSignedDistance,
+  detectDistrictAtPoint,
+  isPointInCreek,
+  isPointInLake,
+  isPointOnBridge,
+  lakeNormalizedRadius,
+  lakeSignedDistance,
+  sampleLakeShoreline,
+  type BridgeDef,
+  type DistrictRegionDef,
+  type ExpandedDistrictId,
+  type ExpandedTreePlacement,
+  type InteractiveLandmarkDef,
+  type ParkRouteDef,
+  type SignpostDef,
+} from './parkExpansionLayout';
+
+export interface MeasuredParkRoute extends ParkRouteDef {
+  lengthM: number;
+  estimatedMinutes: number;
+}
+
 export type ParkZoneId =
   | 'entrance'
   | 'memorial'
@@ -14,7 +87,8 @@ export type ParkZoneId =
   | 'woodland'
   | 'lawn'
   | 'sanctuary'
-  | 'outer_loop';
+  | 'outer_loop'
+  | ExpandedDistrictId;
 
 export interface ParkPoint {
   x: number;
@@ -85,12 +159,7 @@ export interface ParkTreePlacement {
   trunkRadius: number;
 }
 
-export const PARK_BOUNDS = {
-  minX: -84,
-  maxX: 84,
-  minZ: -84,
-  maxZ: 84,
-} as const;
+export const PARK_BOUNDS = EXPANDED_PARK_BOUNDS;
 
 export const PARK_INSCRIPTIONS = {
   entranceTitle: 'APSHAN THAPA MAGAR',
@@ -272,11 +341,132 @@ export const PARK_ZONES: ParkZoneDef[] = [
     id: 'outer_loop',
     label: 'Park Overview',
     shortLabel: 'Overview',
-    description: 'Elevated view across the full memorial park and outer walking circuit.',
+    description: 'Elevated panoramic view across the entire expanded memorial park and all districts.',
     spawn: { x: 0, z: 54.0 },
     yaw: 0,
-    overviewPos: { x: 38, y: 42, z: 72 },
-    overviewTarget: { x: 0, y: 0, z: 0 },
+    overviewPos: { x: 145, y: 128, z: 215 },
+    overviewTarget: { x: 0, y: 0, z: -6 },
+  },
+  // --- 12 New Expanded Park Districts ---
+  {
+    id: 'botanical',
+    label: 'Grand Botanical Garden',
+    shortLabel: 'Botanical',
+    description: 'Curved rose parterres, perennial flower borders, cedar pergolas, and courtyard fountain.',
+    spawn: { x: 96, z: 46 },
+    yaw: 0,
+    overviewPos: { x: 126, y: 26, z: 58 },
+    overviewTarget: { x: BOTANICAL_ANCHOR.x, y: 1, z: BOTANICAL_ANCHOR.z },
+  },
+  {
+    id: 'lake',
+    label: 'Lake & Water Garden',
+    shortLabel: 'The Lake',
+    description: 'Naturalistic reflective lake with shoreline promenade, viewing deck, reeds, and gentle fountain.',
+    spawn: { x: -78, z: -65 },
+    yaw: 0.15,
+    overviewPos: { x: -34, y: 34, z: -48 },
+    overviewTarget: { x: LAKE_ANCHOR.x, y: -0.5, z: LAKE_ANCHOR.z },
+  },
+  {
+    id: 'arboretum',
+    label: 'The Arboretum',
+    shortLabel: 'Arboretum',
+    description: 'Specimen groves of Oak, Birch, Maple, Cedar, and Cypress along a shaded walking avenue.',
+    spawn: { x: 92, z: -78 },
+    yaw: -0.55,
+    overviewPos: { x: 148, y: 38, z: -60 },
+    overviewTarget: { x: ARBORETUM_ANCHOR.x, y: 4, z: ARBORETUM_ANCHOR.z },
+  },
+  {
+    id: 'woodland_reserve',
+    label: 'Woodland Reserve',
+    shortLabel: 'Forest Reserve',
+    description: 'Deep mature forest trails with mossy logs, ferns, and a quiet birdwatching shelter.',
+    spawn: { x: -102, z: -2 },
+    yaw: 1.5,
+    overviewPos: { x: -168, y: 42, z: 40 },
+    overviewTarget: { x: -124, y: 3, z: -4 },
+  },
+  {
+    id: 'meadow',
+    label: 'Pollinator Meadow',
+    shortLabel: 'Wildflower Meadow',
+    description: 'Sunlit wildflower drifts, tall ornamental grasses, and a raised timber viewing deck.',
+    spawn: { x: 108, z: 126 },
+    yaw: 0,
+    overviewPos: { x: 144, y: 24, z: 142 },
+    overviewTarget: { x: MEADOW_ANCHOR.x, y: 1, z: MEADOW_ANCHOR.z },
+  },
+  {
+    id: 'creek',
+    label: 'Creek & Bridge Walk',
+    shortLabel: 'Creek & Bridges',
+    description: 'Flowing stream meandering from the lake outlet beneath timber and stone arch bridges.',
+    spawn: { x: 64, z: -32 },
+    yaw: -0.8,
+    overviewPos: { x: 86, y: 18, z: -18 },
+    overviewTarget: { x: 68, y: 0, z: -38 },
+  },
+  {
+    id: 'hilltop',
+    label: 'Hilltop Viewpoint',
+    shortLabel: 'Hilltop',
+    description: 'Panoramic 16.5 m timber observation pavilion overlooking the full park landscape.',
+    spawn: { x: -106, z: 112 },
+    yaw: 0.78,
+    overviewPos: { x: -152, y: 38, z: 152 },
+    overviewTarget: { x: HILLTOP_ANCHOR.x, y: HILLTOP_ANCHOR.heightBoost + 1.5, z: HILLTOP_ANCHOR.z },
+  },
+  {
+    id: 'pavilion',
+    label: 'Pavilion & Amphitheatre',
+    shortLabel: 'Pavilion',
+    description: 'Large covered community shelter, picnic plaza, and curved open-air stone amphitheatre.',
+    spawn: { x: 24, z: 102 },
+    yaw: Math.PI,
+    overviewPos: { x: 56, y: 26, z: 152 },
+    overviewTarget: { x: PAVILION_ANCHOR.x, y: 2, z: PAVILION_ANCHOR.z },
+  },
+  {
+    id: 'sculpture',
+    label: 'Sculpture & Reflection Walk',
+    shortLabel: 'Sculpture Walk',
+    description: 'Contemplative secular abstract stone sculptures arranged around a quiet garden courtyard.',
+    spawn: { x: 18, z: -110 },
+    yaw: 0,
+    overviewPos: { x: 46, y: 22, z: -150 },
+    overviewTarget: { x: SCULPTURE_ANCHOR.x, y: 1.8, z: SCULPTURE_ANCHOR.z },
+  },
+  {
+    id: 'orchard',
+    label: 'Orchard & Sensory Garden',
+    shortLabel: 'Orchard',
+    description: 'Orderly fruit tree rows framed by aromatic herb borders and quiet garden benches.',
+    spawn: { x: 132, z: -14 },
+    yaw: -1.55,
+    overviewPos: { x: 178, y: 28, z: 18 },
+    overviewTarget: { x: ORCHARD_ANCHOR.x, y: 2, z: ORCHARD_ANCHOR.z },
+  },
+  {
+    id: 'lakeside_sanctuary',
+    label: 'Quiet Lakeside Sanctuary',
+    shortLabel: 'Lake Sanctuary',
+    description: 'Secluded hexagonal sheltered gazebo at the quiet western edge of the lake.',
+    spawn: { x: -120, z: -88 },
+    yaw: 0.45,
+    overviewPos: { x: -150, y: 20, z: -126 },
+    overviewTarget: { x: LAKESIDE_SANCTUARY_ANCHOR.x, y: 1.2, z: LAKESIDE_SANCTUARY_ANCHOR.z },
+  },
+  {
+    id: 'facilities',
+    label: 'Visitor Facilities',
+    shortLabel: 'Visitor Info',
+    description: 'Information pavilion, accessible restrooms, bicycle racks, water, and picnic shelter.',
+    spawn: { x: -38, z: 86 },
+    yaw: 1.45,
+    overviewPos: { x: -72, y: 22, z: 112 },
+    overviewTarget: { x: FACILITIES_ANCHOR.x, y: 1.5, z: FACILITIES_ANCHOR.z },
   },
 ];
 
@@ -465,19 +655,254 @@ function buildParkPaths(): ParkPathDef[] {
     false,
   );
 
+  // ---------------------------------------------------------------------------
+  // EXPANDED PARK PATHWAY NETWORK (connecting all 12 new districts seamlessly)
+  // ---------------------------------------------------------------------------
+  // 9. Grand Outer Park Loop (~950m circuit connecting every major district)
+  const grandOuterLoop = sampleCatmullRom(
+    [
+      { x: 0, z: 72 },
+      { x: 24, z: 88 },
+      { x: 64, z: 116 },
+      { x: 108, z: 138 },
+      { x: 148, z: 116 },
+      { x: 158, z: 64 },
+      { x: 144, z: 16 },
+      { x: 148, z: -26 },
+      { x: 124, z: -40 }, // Orchard Stream Bridge
+      { x: 146, z: -78 },
+      { x: 138, z: -132 },
+      { x: 84, z: -148 },
+      { x: 18, z: -144 },
+      { x: -42, z: -148 },
+      { x: -102, z: -144 },
+      { x: -148, z: -116 },
+      { x: -158, z: -44 },
+      { x: -156, z: 32 },
+      { x: -136, z: 82 },
+      { x: -84, z: 102 },
+      { x: -44, z: 96 },
+      { x: -16, z: 82 },
+    ],
+    6,
+    true,
+  );
+
+  // 10. Grand Botanical Garden Loop (linked directly to Open Lawn & Grand Outer Loop)
+  const botanicalLoop = sampleCatmullRom(
+    [
+      { x: 53, z: 6 },
+      { x: 70, z: 18 },
+      { x: 80, z: 42 },
+      { x: 96, z: 54 },
+      { x: 118, z: 48 },
+      { x: 126, z: 26 },
+      { x: 114, z: 8 },
+      { x: 88, z: 4 },
+      { x: 68, z: 16 },
+    ],
+    6,
+    true,
+  );
+
+  // 11. Lakeside Promenade Loop (circling irregular shoreline, crossing Lake Outlet Bridge!)
+  const lakeShore = sampleLakeShoreline(20, 1.18).map((p) => {
+    // Gently pull east edge through the Lake Outlet Bridge centerline
+    if (Math.hypot(p.x - (-44), p.z - (-101)) < 18) {
+      return { x: p.x * 0.5 + (-44) * 0.5, z: p.z * 0.5 + (-101) * 0.5 };
+    }
+    return p;
+  });
+  const lakesideLoop = sampleCatmullRom(
+    [
+      { x: -44, z: -106 },
+      { x: -44, z: -95 },
+      ...lakeShore.filter((p) => !(p.x > -52 && p.z > -115 && p.z < -85)),
+    ],
+    5,
+    true,
+  );
+
+  // 12. Accessible Gentle Switchback Trail up to Hilltop Viewpoint (+16.5m)
+  const hilltopAccessible = sampleCatmullRom(
+    [
+      { x: -48, z: 86 },
+      { x: -64, z: 108 },
+      { x: -82, z: 138 },
+      { x: -112, z: 152 },
+      { x: -144, z: 140 },
+      { x: -148, z: 114 },
+      { x: -132, z: 98 },
+      { x: -116, z: 108 },
+      { x: -116, z: 116 },
+    ],
+    6,
+    false,
+  );
+
+  // 13. Scenic Direct Hilltop Trail (connecting Woodland Reserve & Summit)
+  const hilltopTrail = sampleCatmullRom(
+    [
+      { x: -112, z: 48 },
+      { x: -108, z: 72 },
+      { x: -96, z: 92 },
+      { x: -102, z: 106 },
+      { x: -116, z: 116 },
+    ],
+    6,
+    false,
+  );
+
+  // 14. Creekside Trail connecting all three creek bridges & outer park paths
+  const creeksideTrail = sampleCatmullRom(
+    [
+      { x: -44, z: -95 },
+      { x: -24, z: -72 },
+      { x: 4, z: -76 }, // North Creek Stone Bridge
+      { x: 28, z: -60 },
+      { x: 52, z: -42 },
+      { x: 68, z: -38 }, // Arboretum Crossing Bridge
+      { x: 94, z: -44 },
+      { x: 124, z: -40 }, // Orchard Stream Bridge
+    ],
+    6,
+    false,
+  );
+
+  // 15. Grand Arboretum Tree-Lined Avenue
+  const arboretumAvenue = sampleCatmullRom(
+    [
+      { x: 68, z: -38 },
+      { x: 84, z: -64 },
+      { x: 102, z: -88 },
+      { x: 116, z: -112 },
+      { x: 138, z: -132 },
+    ],
+    6,
+    false,
+  );
+
+  // 16. Meadow–Botanical–Orchard Scenic Walk
+  const meadowOrchardWalk = sampleCatmullRom(
+    [
+      { x: 24, z: 118 },
+      { x: 66, z: 118 },
+      { x: 108, z: 112 },
+      { x: 122, z: 82 },
+      { x: 118, z: 48 },
+      { x: 128, z: 12 },
+      { x: 146, z: -14 },
+    ],
+    6,
+    false,
+  );
+
+  // 17. Pavilion & Amphitheatre Promenade
+  const pavilionPromenade = sampleCatmullRom(
+    [
+      { x: 0, z: 54 },
+      { x: 4, z: 74 },
+      { x: 16, z: 94 },
+      { x: 24, z: 118 },
+      { x: 24, z: 142 },
+    ],
+    6,
+    false,
+  );
+
+  // 18. Sculpture & Reflection Walk
+  const sculptureWalk = sampleCatmullRom(
+    [
+      { x: -1.2, z: -55 },
+      { x: 4, z: -76 }, // North Creek Stone Bridge
+      { x: 10, z: -98 },
+      { x: 18, z: -126 },
+      { x: 18, z: -144 },
+    ],
+    6,
+    false,
+  );
+
+  // 19. Quiet Lakeside Sanctuary Spur
+  const sanctuaryShoreSpur = sampleCatmullRom(
+    [
+      { x: -132, z: -96 },
+      { x: -124, z: -102 },
+      { x: -148, z: -116 },
+    ],
+    5,
+    false,
+  );
+
+  // 20. Visitor Facilities Spur
+  const facilitiesSpur = sampleCatmullRom(
+    [
+      { x: 0, z: 72 },
+      { x: -24, z: 78 },
+      { x: -48, z: 86 },
+      { x: -50, z: 58 },
+      { x: -38, z: 40 },
+    ],
+    6,
+    false,
+  );
+
+  // 21. Deep Woodland Reserve Loop
+  const woodlandDeepLoop = sampleCatmullRom(
+    [
+      { x: -53, z: -2 },
+      { x: -78, z: 18 },
+      { x: -112, z: 48 },
+      { x: -144, z: 22 },
+      { x: -148, z: -22 },
+      { x: -126, z: -50 },
+      { x: -84, z: -42 },
+      { x: -66, z: -22 },
+    ],
+    6,
+    true,
+  );
+
   return [
     { id: 'avenue-south', name: 'Main Entrance Avenue', material: 'gravel', halfWidth: 2.05, closed: false, points: northSouthSouth },
     { id: 'avenue-north', name: 'North Memorial Walk', material: 'gravel', halfWidth: 1.35, closed: false, points: northSpur },
     { id: 'cross-ew', name: 'Garden Cross Path', material: 'gravel', halfWidth: 1.15, closed: false, points: eastWestCross },
-    { id: 'outer-loop', name: 'Outer Park Walkway', material: 'gravel', halfWidth: 1.45, closed: true, points: outerLoop },
+    { id: 'outer-loop', name: 'Inner Park Walkway', material: 'gravel', halfWidth: 1.45, closed: true, points: outerLoop },
     { id: 'woodland-trail', name: 'Woodland Walking Trail', material: 'stone', halfWidth: 1.25, closed: false, points: woodlandTrail },
     { id: 'sanctuary-spur', name: 'Quiet Corner Walk', material: 'gravel', halfWidth: 1.15, closed: false, points: sanctuaryPath },
     { id: 'lawn-link', name: 'Meadow Path', material: 'gravel', halfWidth: 1.1, closed: false, points: lawnLink },
     { id: 'candle-walk', name: 'Candle Terrace Walk', material: 'stone', halfWidth: 1.18, closed: false, points: candleWalk },
+    // Expanded paths
+    { id: 'grand-outer-loop', name: 'Grand Outer Park Loop', material: 'gravel', halfWidth: 1.65, closed: true, points: grandOuterLoop },
+    { id: 'botanical-loop', name: 'Grand Botanical Loop', material: 'stone', halfWidth: 1.4, closed: true, points: botanicalLoop },
+    { id: 'lakeside-loop', name: 'Lakeside Promenade', material: 'gravel', halfWidth: 1.5, closed: true, points: lakesideLoop },
+    { id: 'hilltop-accessible', name: 'Accessible Hilltop Route', material: 'gravel', halfWidth: 1.45, closed: false, points: hilltopAccessible },
+    { id: 'hilltop-trail', name: 'Woodland Hilltop Trail', material: 'earth', halfWidth: 1.25, closed: false, points: hilltopTrail },
+    { id: 'creekside-trail', name: 'Creek & Bridge Walk', material: 'earth', halfWidth: 1.3, closed: false, points: creeksideTrail },
+    { id: 'arboretum-avenue', name: 'Arboretum Avenue', material: 'gravel', halfWidth: 1.55, closed: false, points: arboretumAvenue },
+    { id: 'meadow-orchard-walk', name: 'Meadow & Orchard Walk', material: 'gravel', halfWidth: 1.35, closed: false, points: meadowOrchardWalk },
+    { id: 'pavilion-promenade', name: 'Pavilion Promenade', material: 'stone', halfWidth: 1.6, closed: false, points: pavilionPromenade },
+    { id: 'sculpture-walk', name: 'Sculpture & Reflection Walk', material: 'stone', halfWidth: 1.4, closed: false, points: sculptureWalk },
+    { id: 'sanctuary-shore-spur', name: 'Lakeside Sanctuary Path', material: 'stone', halfWidth: 1.2, closed: false, points: sanctuaryShoreSpur },
+    { id: 'facilities-spur', name: 'Visitor Facilities Walk', material: 'gravel', halfWidth: 1.45, closed: false, points: facilitiesSpur },
+    { id: 'woodland-deep-loop', name: 'Woodland Reserve Loop', material: 'earth', halfWidth: 1.25, closed: true, points: woodlandDeepLoop },
   ];
 }
 
 export const PARK_PATHS: ParkPathDef[] = buildParkPaths();
+
+/** Curated walking routes with real measured polyline distances in meters. */
+export const PARK_ROUTES: MeasuredParkRoute[] = PARK_ROUTE_DEFS.map((def) => {
+  let totalM = 0;
+  for (const pid of def.pathIds) {
+    const p = PARK_PATHS.find((item) => item.id === pid);
+    if (p) totalM += measurePolylineLength(p.points, p.closed);
+  }
+  const lengthM = Math.max(10, Math.round(totalM));
+  // Comfortable stroll speed ~75 m/min (4.5 km/h)
+  const estimatedMinutes = Math.max(2, Math.round(lengthM / 75));
+  return { ...def, lengthM, estimatedMinutes };
+});
 
 /** Distance from point (x, z) to a single polyline segment. */
 function distToSegmentSq(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
@@ -513,7 +938,7 @@ export function pathSignedDistance(x: number, z: number): number {
 }
 
 export function isPointOnAnyParkPath(x: number, z: number, extraMargin = 0): boolean {
-  // Paved plazas at the entrance, central memorial, and reflection basin
+  // Paved plazas at the entrance, central memorial, reflection basin, and candle terrace
   if (Math.hypot(x - CENTRAL_MEMORIAL.x, z - CENTRAL_MEMORIAL.z) <= CENTRAL_MEMORIAL.terraceRadius + extraMargin) {
     return true;
   }
@@ -526,24 +951,33 @@ export function isPointOnAnyParkPath(x: number, z: number, extraMargin = 0): boo
   if (Math.hypot(x - CANDLE_TERRACE_ANCHOR.x, z - CANDLE_TERRACE_ANCHOR.z) <= CANDLE_TERRACE_ANCHOR.platformRadius + extraMargin) {
     return true;
   }
+  // New district courtyards, decks, and bridges
+  if (Math.hypot(x - BOTANICAL_ANCHOR.x, z - BOTANICAL_ANCHOR.z) <= 9.2 + extraMargin) return true;
+  if (Math.hypot(x - PAVILION_ANCHOR.x, z - PAVILION_ANCHOR.z) <= 13.0 + extraMargin) return true;
+  if (Math.hypot(x - SCULPTURE_ANCHOR.x, z - SCULPTURE_ANCHOR.z) <= 10.5 + extraMargin) return true;
+  if (Math.hypot(x - FACILITIES_ANCHOR.x, z - FACILITIES_ANCHOR.z) <= 10.0 + extraMargin) return true;
+  if (Math.hypot(x - HILLTOP_ANCHOR.x, z - HILLTOP_ANCHOR.z) <= 8.5 + extraMargin) return true;
+  if (Math.hypot(x - LAKESIDE_SANCTUARY_ANCHOR.x, z - LAKESIDE_SANCTUARY_ANCHOR.z) <= 6.0 + extraMargin) return true;
+  if (Math.hypot(x - MEADOW_ANCHOR.x, z - MEADOW_ANCHOR.z) <= 5.2 + extraMargin) return true;
+  if (Math.abs(x - (-78)) <= 5.0 + extraMargin && Math.abs(z - (-68)) <= 3.8 + extraMargin) return true;
+  if (isPointOnBridge(x, z, extraMargin)) return true;
+
   return pathSignedDistance(x, z) <= extraMargin;
 }
 
-/** Smooth continuous park elevation in meters across the entire ~340m landscape. */
+/** Smooth continuous park terrain elevation in meters across the entire ~760m landscape.
+ *  Preserves the exact original core elevations inside r <= 56m. */
 export function parkGroundHeightAt(x: number, z: number): number {
   const broad =
     Math.sin(x * 0.055 + 0.4) * Math.cos(z * 0.05 - 0.2) * 0.65 +
     Math.sin((x - z) * 0.04) * 0.35 +
     Math.sin(x * 0.13 + 0.4) * Math.cos(z * 0.16 - 0.2) * 0.12;
 
-  // Natural gentle bowl rising into distant rolling wooded hills beyond the outer walkway
-  const r = Math.hypot(x, z);
-  const distantHill =
-    r > 64 ? Math.pow((r - 64) / 38, 1.38) * 6.5 + Math.sin(x * 0.045) * Math.cos(z * 0.04) * 1.4 : 0;
-
   // Keep the inner central garden gently graded (compatible with existing beds & plaza)
+  const r = Math.hypot(x, z);
   const centerBlend = Math.min(1, Math.max(0, (r - 12) / 22));
-  let h = broad * (0.18 + 0.82 * centerBlend) + distantHill;
+  const coreFadeOut = r <= 56 ? 1 : Math.max(0, 1 - (r - 56) / 24);
+  let h = broad * (0.18 + 0.82 * centerBlend) * coreFadeOut;
 
   // Flatten entrance plaza & avenue corridor so monuments & paving rest flush
   const entranceDist = Math.hypot(x * 0.55, z - 49);
@@ -565,7 +999,19 @@ export function parkGroundHeightAt(x: number, z: number): number {
   const candleFlatten = Math.min(1, Math.max(0, (candleDist - 8.2) / 7.5));
   h *= 0.05 + 0.95 * candleFlatten;
 
-  return h;
+  // Layer expanded rolling hills, hilltop viewpoint (+16.5m), lake basin, creek bed & perimeter hills
+  return h + expandedTerrainDeltaAt(x, z);
+}
+
+/** Walking surface height (returns elevated bridge deck height when standing on a bridge). */
+export function walkSurfaceHeightAt(x: number, z: number): number {
+  const deck = bridgeDeckHeightAt(x, z);
+  if (deck !== null) return deck;
+  // South lakeside viewing deck sits smoothly slightly above water level
+  if (Math.abs(x - (-78)) <= 5.0 && Math.abs(z - (-68)) <= 3.8) {
+    return Math.max(parkGroundHeightAt(x, z), 0.12);
+  }
+  return parkGroundHeightAt(x, z);
 }
 
 /** Deterministic pseudo-random generator for stable tree placements & collisions. */
@@ -696,6 +1142,7 @@ function buildParkTrees(): ParkTreePlacement[] {
 }
 
 export const PARK_TREES: ParkTreePlacement[] = buildParkTrees();
+export const PARK_EXPANSION_TREES: ExpandedTreePlacement[] = buildExpandedParkTrees(isPointOnAnyParkPath);
 
 /** Solid colliders for walls, monuments, benches, info board, gardening station, basin, and tree trunks. */
 export const PARK_COLLIDERS: ParkCollider[] = [
@@ -752,7 +1199,7 @@ export const PARK_COLLIDERS: ParkCollider[] = [
     rotationY: b.rotationY,
     label: b.id,
   })),
-  // All hero & grove tree trunks
+  // All hero & grove tree trunks (original core)
   ...PARK_TREES.map((t) => ({
     kind: 'circle' as const,
     x: t.x,
@@ -760,6 +1207,56 @@ export const PARK_COLLIDERS: ParkCollider[] = [
     radius: t.trunkRadius + 0.15,
     label: t.id,
   })),
+  // Expanded park tree trunks (Arboretum, Woodland Reserve, Orchard, Lake & outer groves)
+  ...PARK_EXPANSION_TREES.map((t) => ({
+    kind: 'circle' as const,
+    x: t.x,
+    z: t.z,
+    radius: t.trunkRadius + 0.14,
+    label: t.id,
+  })),
+  // Botanical Courtyard Fountain
+  { kind: 'circle', x: BOTANICAL_ANCHOR.x, z: BOTANICAL_ANCHOR.z, radius: 2.35, label: 'Botanical fountain' },
+  // Sculpture Courtyard focal stone monoliths
+  { kind: 'circle', x: SCULPTURE_ANCHOR.x, z: SCULPTURE_ANCHOR.z, radius: 1.45, label: 'Sculpture monolith' },
+  { kind: 'circle', x: SCULPTURE_ANCHOR.x - 5.2, z: SCULPTURE_ANCHOR.z - 2.6, radius: 1.15, label: 'Sculpture arch' },
+  { kind: 'circle', x: SCULPTURE_ANCHOR.x + 5.2, z: SCULPTURE_ANCHOR.z - 2.4, radius: 1.25, label: 'Sculpture boulder' },
+  // Visitor Facilities buildings (compact footprints with clear door approaches)
+  { kind: 'box', x: FACILITIES_ANCHOR.x - 6.0, z: FACILITIES_ANCHOR.z - 4.2, halfW: 3.1, halfD: 2.2, rotationY: FACILITIES_ANCHOR.rotationY, label: 'Restroom pavilion' },
+  { kind: 'box', x: FACILITIES_ANCHOR.x + 5.2, z: FACILITIES_ANCHOR.z - 5.2, halfW: 2.4, halfD: 1.4, rotationY: FACILITIES_ANCHOR.rotationY - 0.3, label: 'Visitor info kiosk' },
+  // Outer maintenance lodge (discreet service building at edge)
+  { kind: 'box', x: MAINTENANCE_ANCHOR.x, z: MAINTENANCE_ANCHOR.z, halfW: 4.5, halfD: 3.2, rotationY: MAINTENANCE_ANCHOR.rotationY, label: 'Maintenance lodge' },
+  // Hilltop observation pavilion corner posts
+  ...[-3.6, 3.6].flatMap((ox) =>
+    [-3.6, 3.6].map((oz) => ({
+      kind: 'circle' as const,
+      x: HILLTOP_ANCHOR.x + ox,
+      z: HILLTOP_ANCHOR.z + oz,
+      radius: 0.32,
+      label: 'Hilltop pavilion post',
+    })),
+  ),
+  // Gathering Pavilion columns
+  ...[-6.0, 0, 6.0].flatMap((ox) =>
+    [-4.2, 4.2].map((oz) => ({
+      kind: 'circle' as const,
+      x: PAVILION_ANCHOR.x + ox,
+      z: PAVILION_ANCHOR.z + oz,
+      radius: 0.38,
+      label: 'Pavilion pillar',
+    })),
+  ),
+  // Lakeside Sanctuary Gazebo posts
+  ...Array.from({ length: 6 }, (_, i) => {
+    const a = (i / 6) * Math.PI * 2 + LAKESIDE_SANCTUARY_ANCHOR.rotationY;
+    return {
+      kind: 'circle' as const,
+      x: LAKESIDE_SANCTUARY_ANCHOR.x + Math.cos(a) * 3.15,
+      z: LAKESIDE_SANCTUARY_ANCHOR.z + Math.sin(a) * 3.15,
+      radius: 0.24,
+      label: 'Gazebo post',
+    };
+  }),
 ];
 
 export interface SimpleBedBounds {
@@ -856,6 +1353,34 @@ export function resolveWalkCollision(
         const pushScale = ratio > 1e-4 ? minRatio / ratio : minRatio;
         px = bed.centerX + (ratio > 1e-4 ? dx * pushScale : 0);
         pz = bed.centerZ + (ratio > 1e-4 ? dz * pushScale : bed.radiusZ * minRatio);
+      }
+    }
+
+    // Keep visitors safely on the shoreline or viewing decks/bridges around the Lake & Creek
+    const onDeck = Math.abs(px - (-78)) <= 5.1 && Math.abs(pz - (-68)) <= 3.9;
+    const onBridge = isPointOnBridge(px, pz, 0.25);
+    if (!onDeck && !onBridge) {
+      const lakeD = lakeSignedDistance(px, pz);
+      if (lakeD < -0.5) {
+        const dx = px - LAKE_ANCHOR.x;
+        const dz = pz - LAKE_ANCHOR.z;
+        const len = Math.hypot(dx, dz);
+        const dirX = len > 1e-4 ? dx / len : 0;
+        const dirZ = len > 1e-4 ? dz / len : 1;
+        const push = -0.5 - lakeD + 0.2;
+        px += dirX * push;
+        pz += dirZ * push;
+      }
+
+      const creekD = creekSignedDistance(px, pz);
+      if (creekD < -0.35) {
+        const eps = 0.25;
+        const gx = creekSignedDistance(px + eps, pz) - creekSignedDistance(px - eps, pz);
+        const gz = creekSignedDistance(px, pz + eps) - creekSignedDistance(px, pz - eps);
+        const gLen = Math.hypot(gx, gz) || 1;
+        const push = -0.35 - creekD + 0.12;
+        px += (gx / gLen) * push;
+        pz += (gz / gLen) * push;
       }
     }
   }
