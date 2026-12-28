@@ -90,6 +90,7 @@ export interface PageVisibilityRule {
   parentPage?: SectionId;
   status: PublicationStatus;
   includeInDemo: boolean;
+  allowInPrivate?: boolean;
   emptyPolicy: EmptyStatePolicy;
   publicationPolicy: PublicationPolicy;
   allowAutoPublishLowRisk: boolean;

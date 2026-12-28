@@ -70,9 +70,12 @@ export function VisitorLocationPrompt({ activeSection }: VisitorLocationPromptPr
       }
     }
 
-    void init();
+    const timer = window.setTimeout(() => {
+      if (!cancelled) void init();
+    }, 1400);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
     // Run once per session arrival
     // eslint-disable-next-line react-hooks/exhaustive-deps

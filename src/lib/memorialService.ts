@@ -20,7 +20,9 @@ import {
   DEFAULT_REFLECTIONS,
   DEFAULT_SITE_CONFIG,
 } from './defaults';
-import { loadExtendedPublicArchive } from './archiveService';
+import { loadExtendedPublicArchive, runWithConcurrency } from './archiveService';
+import { COLLECTION_TO_PAGE_KEY, isFeatureVisible } from './contentVisibility';
+import type { PublicContentVisibilityConfig, RecordCollectionKey } from '../types/visibility';
 import { uploadImageToFirestore } from './freeMediaStore';
 import {
   fetchContributionConfig,
@@ -234,123 +236,355 @@ async function fetchPublicQuery<T>(
   }
 }
 
-export async function loadPublicArchive(): Promise<MemorialArchiveData> {
-  let config: SiteConfig = DEFAULT_SITE_CONFIG;
-  try {
-    const configSnap = await getDoc(doc(db, 'siteConfig', 'main'));
-    if (configSnap.exists()) {
-      config = { ...DEFAULT_SITE_CONFIG, ...(configSnap.data() as Partial<SiteConfig>) };
-    }
-  } catch (error) {
-    if (isOfflineFirestoreError(error)) {
-      try {
-        await enableNetwork(db);
-        const retrySnap = await getDoc(doc(db, 'siteConfig', 'main'));
-        if (retrySnap.exists()) {
-          config = { ...DEFAULT_SITE_CONFIG, ...(retrySnap.data() as Partial<SiteConfig>) };
-        }
-      } catch (retryError) {
-        handleFirestoreError(retryError, OperationType.GET, 'siteConfig/main');
+const ARCHIVE_CACHE_TTL_MS = 20_000;
+let cachedSiteConfig: { data: SiteConfig; ts: number } | null = null;
+let inFlightSiteConfig: Promise<SiteConfig> | null = null;
+
+const publicArchiveCache = new Map<string, { data: MemorialArchiveData; ts: number }>();
+const inFlightPublicArchive = new Map<string, Promise<MemorialArchiveData>>();
+
+const adminWorkspaceCache: { data: AdminWorkspaceData | null; ts: number } = { data: null, ts: 0 };
+let inFlightAdminWorkspace: Promise<AdminWorkspaceData> | null = null;
+
+export function invalidatePublicArchiveCache(): void {
+  cachedSiteConfig = null;
+  publicArchiveCache.clear();
+}
+
+export function invalidateAdminWorkspaceCache(): void {
+  cachedSiteConfig = null;
+  adminWorkspaceCache.data = null;
+  adminWorkspaceCache.ts = 0;
+}
+
+export async function fetchPublicSiteConfig(
+  options: { forceRefresh?: boolean } = {},
+): Promise<SiteConfig> {
+  const now = Date.now();
+  if (!options.forceRefresh && cachedSiteConfig && now - cachedSiteConfig.ts < ARCHIVE_CACHE_TTL_MS) {
+    return cachedSiteConfig.data;
+  }
+  if (!options.forceRefresh && inFlightSiteConfig) {
+    return inFlightSiteConfig;
+  }
+
+  const task = (async () => {
+    let config: SiteConfig = DEFAULT_SITE_CONFIG;
+    try {
+      const configSnap = await getDoc(doc(db, 'siteConfig', 'main'));
+      if (configSnap.exists()) {
+        config = { ...DEFAULT_SITE_CONFIG, ...(configSnap.data() as Partial<SiteConfig>) };
       }
-    } else {
-      handleFirestoreError(error, OperationType.GET, 'siteConfig/main');
+      cachedSiteConfig = { data: config, ts: Date.now() };
+      return config;
+    } catch (error) {
+      if (isOfflineFirestoreError(error)) {
+        try {
+          await enableNetwork(db);
+          const retrySnap = await getDoc(doc(db, 'siteConfig', 'main'));
+          if (retrySnap.exists()) {
+            config = { ...DEFAULT_SITE_CONFIG, ...(retrySnap.data() as Partial<SiteConfig>) };
+          }
+          cachedSiteConfig = { data: config, ts: Date.now() };
+          return config;
+        } catch (retryError) {
+          handleFirestoreError(retryError, OperationType.GET, 'siteConfig/main');
+        }
+      } else {
+        handleFirestoreError(error, OperationType.GET, 'siteConfig/main');
+      }
+    } finally {
+      inFlightSiteConfig = null;
+    }
+  })();
+
+  inFlightSiteConfig = task;
+  return task;
+}
+
+function isOwningPageFetchable(
+  pageKey: string,
+  config: PublicContentVisibilityConfig,
+): boolean {
+  if (config.siteMode === 'original') return true;
+  const menuItem = config.menuItems.find((m) => m.id === pageKey);
+  if (
+    menuItem &&
+    (menuItem.mode === 'hidden' ||
+      menuItem.mode === 'preview_only' ||
+      menuItem.mode === 'under_development')
+  ) {
+    return false;
+  }
+  const rule = config.pages[pageKey];
+  if (!rule) return false;
+  if (
+    rule.status === 'hidden' ||
+    rule.status === 'archived' ||
+    rule.status === 'draft' ||
+    rule.status === 'under_development' ||
+    rule.status === 'missing_materials' ||
+    rule.status === 'ready_for_review'
+  ) {
+    return false;
+  }
+  if (config.siteMode === 'development_private') {
+    return Boolean(rule.allowInPrivate);
+  }
+  if (config.siteMode === 'public_demo') {
+    return Boolean(rule.includeInDemo && (rule.status === 'demo_preview' || rule.status === 'published'));
+  }
+  return rule.status === 'published' || rule.status === 'demo_preview';
+}
+
+function computeNeededCollections(
+  visibilityConfig?: PublicContentVisibilityConfig,
+  isAdmin = false,
+): Set<string> | null {
+  if (isAdmin || !visibilityConfig || visibilityConfig.siteMode === 'original') {
+    return null; // null => load all collections
+  }
+
+  const needed = new Set<string>();
+  const allCols = Object.keys(COLLECTION_TO_PAGE_KEY) as RecordCollectionKey[];
+  for (const col of allCols) {
+    const pageKey = COLLECTION_TO_PAGE_KEY[col];
+    const hasExplicitDemoIds =
+      visibilityConfig.siteMode === 'public_demo' &&
+      Array.isArray(visibilityConfig.demoAllowedIds[col]) &&
+      visibilityConfig.demoAllowedIds[col]!.length > 0;
+    const rule = visibilityConfig.pages[pageKey];
+    const notBlocked =
+      rule &&
+      rule.status !== 'hidden' &&
+      rule.status !== 'archived' &&
+      rule.status !== 'draft' &&
+      rule.status !== 'under_development' &&
+      rule.status !== 'missing_materials' &&
+      rule.status !== 'ready_for_review';
+    if (isOwningPageFetchable(pageKey, visibilityConfig) || (hasExplicitDemoIds && notBlocked)) {
+      needed.add(col);
     }
   }
 
-  const [
-    roomsRaw,
-    museumItemsRaw,
-    audioRecordings,
-    memories,
-    quiltTiles,
-    gardenPlants,
-    gardenEvents,
-    legacyInitiatives,
-    tableEntries,
-    reflectionsRaw,
-    memorialCandles,
-    candleHolderLocks,
-    candleVarieties,
-    contributionConfig,
-    audioAssets,
-    pageMusicSettings,
-    youtubeMusicTracks,
-    extended,
-  ] = await Promise.all([
-    fetchPublicQuery<MuseumRoom>('museumRooms', [where('isPublic', '==', true)], 50),
-    fetchPublicQuery<MuseumItem>('museumItems', [where('isPublic', '==', true)], 200),
-    fetchPublicQuery<AudioRecording>(
-      'audioRecordings',
-      [where('status', '==', 'approved'), where('isPrivate', '==', false)],
-      100,
-    ),
-    fetchPublicQuery<MemoryEntry>(
-      'memories',
-      [where('status', '==', 'approved'), where('isPrivate', '==', false)],
-      150,
-    ),
-    fetchPublicQuery<QuiltTile>(
-      'quiltTiles',
-      [where('status', '==', 'approved'), where('isPrivate', '==', false)],
-      144,
-    ),
-    fetchPublicQuery<GardenPlant>(
-      'gardenPlants',
-      [where('status', '==', 'approved'), where('isPrivate', '==', false)],
-      120,
-    ),
-    fetchPublicQuery<GardenEvent>('gardenEvents', [where('isPublic', '==', true)], 40),
-    fetchPublicQuery<LegacyInitiative>('legacyInitiatives', [where('isPublic', '==', true)], 40),
-    fetchPublicQuery<TableEntry>(
-      'tableEntries',
-      [where('status', '==', 'approved'), where('isPrivate', '==', false)],
-      120,
-    ),
-    fetchPublicQuery<ReflectionPassage>('reflections', [where('isPublic', '==', true)], 40),
-    fetchPublicQuery<MemorialCandle>(
-      'memorialCandles',
-      [where('status', '==', 'approved'), where('isPrivate', '==', false)],
-      64,
-    ).catch(() => [] as MemorialCandle[]),
-    fetchCandleHolderLocks().catch(() => [] as CandleHolderLock[]),
-    fetchCandleVarieties().catch(() => DEFAULT_CANDLE_VARIETIES),
-    fetchContributionConfig().catch(() => null),
-    fetchPublicAudioAssets().catch(() => []),
-    fetchPublicPageMusicSettings().catch(() => []),
-    fetchPublicYoutubeTracks().catch(() => []),
-    loadExtendedPublicArchive(),
-  ]);
+  if (isOwningPageFetchable('garden', visibilityConfig) || needed.has('memorialCandles')) {
+    needed.add('gardenExtras');
+  }
+  if (isOwningPageFetchable('contribute', visibilityConfig) || isOwningPageFetchable('home', visibilityConfig)) {
+    needed.add('contributionConfig');
+  }
+  if (isFeatureVisible('music_system', visibilityConfig, { isAdmin })) {
+    needed.add('music');
+  }
+  if (needed.size > 0) {
+    needed.add('memoryLinks');
+  }
 
-  const rooms = (roomsRaw.length > 0 ? roomsRaw : DEFAULT_MUSEUM_ROOMS).sort(
-    (a, b) => a.orderIndex - b.orderIndex,
-  );
-  const museumItems = museumItemsRaw.sort((a, b) => a.orderIndex - b.orderIndex);
-  const reflections = (reflectionsRaw.length > 0 ? reflectionsRaw : DEFAULT_REFLECTIONS).sort(
-    (a, b) => a.orderIndex - b.orderIndex,
-  );
+  return needed;
+}
 
-  return {
-    config,
-    rooms,
-    museumItems,
-    audioRecordings,
-    memories,
-    quiltTiles,
-    gardenPlants: gardenPlants.map(parseGardenPlant),
-    gardenEvents,
-    legacyInitiatives,
-    tableEntries,
-    reflections,
-    memorialCandles,
-    candleHolderLocks,
-    candleVarieties,
-    curatorDriveEmail: contributionConfig?.curatorDriveEmail || '',
-    contributionConfig: contributionConfig || undefined,
-    audioAssets,
-    pageMusicSettings,
-    youtubeMusicTracks,
-    ...extended,
-  };
+export async function loadPublicArchive(
+  options: {
+    visibilityConfig?: PublicContentVisibilityConfig;
+    isAdmin?: boolean;
+    forceRefresh?: boolean;
+  } = {},
+): Promise<MemorialArchiveData> {
+  const needed = computeNeededCollections(options.visibilityConfig, Boolean(options.isAdmin));
+  const cacheKey = needed === null ? '__all__' : Array.from(needed).sort().join(',') || '__none__';
+
+  const now = Date.now();
+  if (!options.forceRefresh) {
+    const fullCached = publicArchiveCache.get('__all__');
+    if (fullCached && now - fullCached.ts < ARCHIVE_CACHE_TTL_MS) {
+      return fullCached.data;
+    }
+    const cached = publicArchiveCache.get(cacheKey);
+    if (cached && now - cached.ts < ARCHIVE_CACHE_TTL_MS) {
+      return cached.data;
+    }
+    const existingFlight = inFlightPublicArchive.get(cacheKey);
+    if (existingFlight) {
+      return existingFlight;
+    }
+  }
+
+  const task = (async (): Promise<MemorialArchiveData> => {
+    try {
+      const config = await fetchPublicSiteConfig({ forceRefresh: options.forceRefresh });
+      const need = (key: string) => needed === null || needed.has(key);
+
+      const tasks: (() => Promise<unknown>)[] = [
+        () => (need('museumRooms') ? fetchPublicQuery<MuseumRoom>('museumRooms', [where('isPublic', '==', true)], 50) : Promise.resolve([])),
+        () => (need('museumItems') ? fetchPublicQuery<MuseumItem>('museumItems', [where('isPublic', '==', true)], 200) : Promise.resolve([])),
+        () =>
+          need('audioRecordings')
+            ? fetchPublicQuery<AudioRecording>(
+                'audioRecordings',
+                [where('status', '==', 'approved'), where('isPrivate', '==', false)],
+                100,
+              )
+            : Promise.resolve([]),
+        () =>
+          need('memories')
+            ? fetchPublicQuery<MemoryEntry>(
+                'memories',
+                [where('status', '==', 'approved'), where('isPrivate', '==', false)],
+                150,
+              )
+            : Promise.resolve([]),
+        () =>
+          need('quiltTiles')
+            ? fetchPublicQuery<QuiltTile>(
+                'quiltTiles',
+                [where('status', '==', 'approved'), where('isPrivate', '==', false)],
+                144,
+              )
+            : Promise.resolve([]),
+        () =>
+          need('gardenPlants')
+            ? fetchPublicQuery<GardenPlant>(
+                'gardenPlants',
+                [where('status', '==', 'approved'), where('isPrivate', '==', false)],
+                120,
+              )
+            : Promise.resolve([]),
+        () =>
+          need('gardenEvents')
+            ? fetchPublicQuery<GardenEvent>('gardenEvents', [where('isPublic', '==', true)], 40)
+            : Promise.resolve([]),
+        () =>
+          need('legacyInitiatives')
+            ? fetchPublicQuery<LegacyInitiative>('legacyInitiatives', [where('isPublic', '==', true)], 40)
+            : Promise.resolve([]),
+        () =>
+          need('tableEntries')
+            ? fetchPublicQuery<TableEntry>(
+                'tableEntries',
+                [where('status', '==', 'approved'), where('isPrivate', '==', false)],
+                120,
+              )
+            : Promise.resolve([]),
+        () =>
+          need('reflections')
+            ? fetchPublicQuery<ReflectionPassage>('reflections', [where('isPublic', '==', true)], 40)
+            : Promise.resolve([]),
+        () =>
+          need('memorialCandles')
+            ? fetchPublicQuery<MemorialCandle>(
+                'memorialCandles',
+                [where('status', '==', 'approved'), where('isPrivate', '==', false)],
+                64,
+              ).catch(() => [] as MemorialCandle[])
+            : Promise.resolve([] as MemorialCandle[]),
+        () =>
+          need('gardenExtras') || need('memorialCandles')
+            ? fetchCandleHolderLocks().catch(() => [] as CandleHolderLock[])
+            : Promise.resolve([] as CandleHolderLock[]),
+        () =>
+          need('gardenExtras') || need('memorialCandles')
+            ? fetchCandleVarieties().catch(() => DEFAULT_CANDLE_VARIETIES)
+            : Promise.resolve(DEFAULT_CANDLE_VARIETIES),
+        () =>
+          need('contributionConfig')
+            ? fetchContributionConfig().catch(() => null)
+            : Promise.resolve(null),
+        () =>
+          need('music')
+            ? fetchPublicAudioAssets().catch(() => [])
+            : Promise.resolve([]),
+        () =>
+          need('music')
+            ? fetchPublicPageMusicSettings().catch(() => [])
+            : Promise.resolve([]),
+        () =>
+          need('music')
+            ? fetchPublicYoutubeTracks().catch(() => [])
+            : Promise.resolve([]),
+      ];
+
+      const [coreResults, extended] = await Promise.all([
+        runWithConcurrency(tasks, 5),
+        loadExtendedPublicArchive(needed ?? undefined),
+      ]);
+
+      const [
+        roomsRaw,
+        museumItemsRaw,
+        audioRecordings,
+        memories,
+        quiltTiles,
+        gardenPlants,
+        gardenEvents,
+        legacyInitiatives,
+        tableEntries,
+        reflectionsRaw,
+        memorialCandles,
+        candleHolderLocks,
+        candleVarieties,
+        contributionConfig,
+        audioAssets,
+        pageMusicSettings,
+        youtubeMusicTracks,
+      ] = coreResults as [
+        MuseumRoom[],
+        MuseumItem[],
+        AudioRecording[],
+        MemoryEntry[],
+        QuiltTile[],
+        GardenPlant[],
+        GardenEvent[],
+        LegacyInitiative[],
+        TableEntry[],
+        ReflectionPassage[],
+        MemorialCandle[],
+        CandleHolderLock[],
+        CandleVarietyConfig[],
+        Awaited<ReturnType<typeof fetchContributionConfig>>,
+        Awaited<ReturnType<typeof fetchPublicAudioAssets>>,
+        Awaited<ReturnType<typeof fetchPublicPageMusicSettings>>,
+        Awaited<ReturnType<typeof fetchPublicYoutubeTracks>>,
+      ];
+
+      const rooms = (roomsRaw.length > 0 ? roomsRaw : DEFAULT_MUSEUM_ROOMS).sort(
+        (a, b) => a.orderIndex - b.orderIndex,
+      );
+      const museumItems = museumItemsRaw.sort((a, b) => a.orderIndex - b.orderIndex);
+      const reflections = (reflectionsRaw.length > 0 ? reflectionsRaw : DEFAULT_REFLECTIONS).sort(
+        (a, b) => a.orderIndex - b.orderIndex,
+      );
+
+      const archive: MemorialArchiveData = {
+        config,
+        rooms,
+        museumItems,
+        audioRecordings,
+        memories,
+        quiltTiles,
+        gardenPlants: gardenPlants.map(parseGardenPlant),
+        gardenEvents,
+        legacyInitiatives,
+        tableEntries,
+        reflections,
+        memorialCandles,
+        candleHolderLocks,
+        candleVarieties,
+        curatorDriveEmail: contributionConfig?.curatorDriveEmail || '',
+        contributionConfig: contributionConfig || undefined,
+        audioAssets,
+        pageMusicSettings,
+        youtubeMusicTracks,
+        ...extended,
+      };
+      publicArchiveCache.set(cacheKey, { data: archive, ts: Date.now() });
+      return archive;
+    } finally {
+      inFlightPublicArchive.delete(cacheKey);
+    }
+  })();
+
+  inFlightPublicArchive.set(cacheKey, task);
+  return task;
 }
 
 export async function fetchCandleHolderLocks(): Promise<CandleHolderLock[]> {
@@ -892,70 +1126,120 @@ async function fetchAdminCollection<T>(name: string, maxDocs = 200): Promise<T[]
   }
 }
 
-export async function loadAdminWorkspace(): Promise<AdminWorkspaceData> {
-  const [
-    configSnap,
-    rooms,
-    museumItems,
-    audioRecordings,
-    memories,
-    quiltTiles,
-    gardenPlants,
-    gardenEvents,
-    memorialCandles,
-    candleHolderLocks,
-    candleVarieties,
-    legacyInitiatives,
-    volunteerSubmissions,
-    tableEntries,
-    consentRecords,
-    reflections,
-    admins,
-  ] = await Promise.all([
-    getDoc(doc(db, 'siteConfig', 'main')).catch((e) =>
-      handleFirestoreError(e, OperationType.GET, 'siteConfig/main'),
-    ),
-    fetchAdminCollection<MuseumRoom>('museumRooms', 60),
-    fetchAdminCollection<MuseumItem>('museumItems', 250),
-    fetchAdminCollection<AudioRecording>('audioRecordings', 200),
-    fetchAdminCollection<MemoryEntry>('memories', 250),
-    fetchAdminCollection<QuiltTile>('quiltTiles', 160),
-    fetchAdminCollection<GardenPlant>('gardenPlants', 160),
-    fetchAdminCollection<GardenEvent>('gardenEvents', 80),
-    fetchAdminCollection<MemorialCandle>('memorialCandles', 120).catch(() => [] as MemorialCandle[]),
-    fetchAdminCollection<CandleHolderLock>('candleHolderLocks', 80).catch(() => [] as CandleHolderLock[]),
-    fetchCandleVarieties().catch(() => DEFAULT_CANDLE_VARIETIES),
-    fetchAdminCollection<LegacyInitiative>('legacyInitiatives', 80),
-    fetchAdminCollection<VolunteerSubmission>('volunteerSubmissions', 160),
-    fetchAdminCollection<TableEntry>('tableEntries', 200),
-    fetchAdminCollection<ConsentRecord>('consentRecords', 250),
-    fetchAdminCollection<ReflectionPassage>('reflections', 60),
-    fetchAdminCollection<AdminUser>('admins', 40),
-  ]);
+export async function loadAdminWorkspace(
+  options: { forceRefresh?: boolean } = {},
+): Promise<AdminWorkspaceData> {
+  const now = Date.now();
+  if (
+    !options.forceRefresh &&
+    adminWorkspaceCache.data &&
+    now - adminWorkspaceCache.ts < ARCHIVE_CACHE_TTL_MS
+  ) {
+    return adminWorkspaceCache.data;
+  }
+  if (!options.forceRefresh && inFlightAdminWorkspace) {
+    return inFlightAdminWorkspace;
+  }
 
-  const config: SiteConfig = configSnap.exists()
-    ? { ...DEFAULT_SITE_CONFIG, ...(configSnap.data() as Partial<SiteConfig>) }
-    : DEFAULT_SITE_CONFIG;
+  const task = (async (): Promise<AdminWorkspaceData> => {
+    try {
+      const results = await runWithConcurrency<unknown>(
+        [
+          () =>
+            getDoc(doc(db, 'siteConfig', 'main')).catch((e) =>
+              handleFirestoreError(e, OperationType.GET, 'siteConfig/main'),
+            ),
+          () => fetchAdminCollection<MuseumRoom>('museumRooms', 60),
+          () => fetchAdminCollection<MuseumItem>('museumItems', 250),
+          () => fetchAdminCollection<AudioRecording>('audioRecordings', 200),
+          () => fetchAdminCollection<MemoryEntry>('memories', 250),
+          () => fetchAdminCollection<QuiltTile>('quiltTiles', 160),
+          () => fetchAdminCollection<GardenPlant>('gardenPlants', 160),
+          () => fetchAdminCollection<GardenEvent>('gardenEvents', 80),
+          () => fetchAdminCollection<MemorialCandle>('memorialCandles', 120).catch(() => [] as MemorialCandle[]),
+          () => fetchAdminCollection<CandleHolderLock>('candleHolderLocks', 80).catch(() => [] as CandleHolderLock[]),
+          () => fetchCandleVarieties().catch(() => DEFAULT_CANDLE_VARIETIES),
+          () => fetchAdminCollection<LegacyInitiative>('legacyInitiatives', 80),
+          () => fetchAdminCollection<VolunteerSubmission>('volunteerSubmissions', 160),
+          () => fetchAdminCollection<TableEntry>('tableEntries', 200),
+          () => fetchAdminCollection<ConsentRecord>('consentRecords', 250),
+          () => fetchAdminCollection<ReflectionPassage>('reflections', 60),
+          () => fetchAdminCollection<AdminUser>('admins', 40),
+        ],
+        5,
+      );
 
-  return {
-    config,
-    rooms: rooms.sort((a, b) => a.orderIndex - b.orderIndex),
-    museumItems: museumItems.sort((a, b) => a.orderIndex - b.orderIndex),
-    audioRecordings,
-    memories,
-    quiltTiles,
-    gardenPlants: gardenPlants.map(parseGardenPlant),
-    gardenEvents,
-    memorialCandles,
-    candleHolderLocks,
-    candleVarieties,
-    legacyInitiatives,
-    volunteerSubmissions,
-    tableEntries,
-    consentRecords,
-    reflections: reflections.sort((a, b) => a.orderIndex - b.orderIndex),
-    admins,
-  };
+      const [
+        configSnap,
+        rooms,
+        museumItems,
+        audioRecordings,
+        memories,
+        quiltTiles,
+        gardenPlants,
+        gardenEvents,
+        memorialCandles,
+        candleHolderLocks,
+        candleVarieties,
+        legacyInitiatives,
+        volunteerSubmissions,
+        tableEntries,
+        consentRecords,
+        reflections,
+        admins,
+      ] = results as [
+        Awaited<ReturnType<typeof getDoc>>,
+        MuseumRoom[],
+        MuseumItem[],
+        AudioRecording[],
+        MemoryEntry[],
+        QuiltTile[],
+        GardenPlant[],
+        GardenEvent[],
+        MemorialCandle[],
+        CandleHolderLock[],
+        CandleVarietyConfig[],
+        LegacyInitiative[],
+        VolunteerSubmission[],
+        TableEntry[],
+        ConsentRecord[],
+        ReflectionPassage[],
+        AdminUser[],
+      ];
+
+      const config: SiteConfig = configSnap.exists()
+        ? { ...DEFAULT_SITE_CONFIG, ...(configSnap.data() as Partial<SiteConfig>) }
+        : DEFAULT_SITE_CONFIG;
+
+      const workspaceData: AdminWorkspaceData = {
+        config,
+        rooms: rooms.sort((a, b) => a.orderIndex - b.orderIndex),
+        museumItems: museumItems.sort((a, b) => a.orderIndex - b.orderIndex),
+        audioRecordings,
+        memories,
+        quiltTiles,
+        gardenPlants: gardenPlants.map(parseGardenPlant),
+        gardenEvents,
+        memorialCandles,
+        candleHolderLocks,
+        candleVarieties,
+        legacyInitiatives,
+        volunteerSubmissions,
+        tableEntries,
+        consentRecords,
+        reflections: reflections.sort((a, b) => a.orderIndex - b.orderIndex),
+        admins,
+      };
+      adminWorkspaceCache.data = workspaceData;
+      adminWorkspaceCache.ts = Date.now();
+      return workspaceData;
+    } finally {
+      inFlightAdminWorkspace = null;
+    }
+  })();
+
+  inFlightAdminWorkspace = task;
+  return task;
 }
 
 export async function initializeDefaultStructure(): Promise<void> {

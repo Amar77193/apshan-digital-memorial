@@ -101,7 +101,7 @@ export const WEBSITE_MODE_META: Record<
     label: 'Development / Private Mode',
     shortLabel: 'Private',
     description:
-      'Public visitors see only a quiet archive-in-preparation notice on unfinished areas while administrators can preview and build everything privately.',
+      'Public visitors see only a private preparation notice on unfinished areas while administrators work privately. Individual ready pages can still be allowed via Private without leaving Private Mode.',
   },
   public_demo: {
     label: 'Public Demo Mode',
@@ -619,6 +619,7 @@ function makePageRule(
     kind: 'page',
     status: 'published',
     includeInDemo: false,
+    allowInPrivate: false,
     emptyPolicy: 'hide',
     publicationPolicy: 'manual',
     allowAutoPublishLowRisk: false,
@@ -961,6 +962,23 @@ export function filterCollectionForVisibility<T extends { id: string }>(
   const eligible = safeList.filter((item) => isRecordPubliclyEligible(item));
 
   if (config.siteMode === 'development_private') {
+    const owningPage = COLLECTION_TO_PAGE_KEY[collectionKey];
+    const pageRule = owningPage ? config.pages[owningPage] : undefined;
+    const isBlockedStatus =
+      !pageRule ||
+      pageRule.status === 'hidden' ||
+      pageRule.status === 'archived' ||
+      pageRule.status === 'draft' ||
+      pageRule.status === 'under_development' ||
+      pageRule.status === 'missing_materials' ||
+      pageRule.status === 'ready_for_review';
+    if (pageRule && pageRule.allowInPrivate && !isBlockedStatus) {
+      if (config.strictAllowlistCollections.includes(collectionKey)) {
+        const pubIds = new Set(config.publishedAllowedIds[collectionKey] || []);
+        return eligible.filter((item) => pubIds.has(item.id));
+      }
+      return eligible;
+    }
     return [];
   }
 
@@ -1340,7 +1358,7 @@ export function isFeatureVisible(
   ) {
     return false;
   }
-  if (config.siteMode === 'development_private') return false;
+  if (config.siteMode === 'development_private') return Boolean(rule.allowInPrivate);
   if (config.siteMode === 'public_demo') {
     return rule.includeInDemo && (rule.status === 'demo_preview' || rule.status === 'published');
   }
@@ -1380,8 +1398,9 @@ export function evaluatePageAccess(
     statusLabel: hasCustomLabel ? notice.statusLabel : fallback,
   });
 
-  // Development / Private mode keeps every non-admin page behind its private preparation notice.
-  if (config.siteMode === 'development_private') {
+  // Development / Private mode keeps non-admin pages behind a private preparation notice
+  // unless the admin explicitly opted that page in with allowInPrivate.
+  if (config.siteMode === 'development_private' && !rule?.allowInPrivate) {
     if (sectionId === 'home') {
       return {
         access: 'under_development',
@@ -1519,7 +1538,7 @@ export function resolveNavigationMenu(
       // Single source of truth: menu state always follows the active site mode + evaluatePageAccess.
       const access = evaluatePageAccess(item.id, data, config, options);
 
-      if (config.siteMode === 'development_private' && item.id === 'home') {
+      if (config.siteMode === 'development_private' && item.id === 'home' && !pageRule?.allowInPrivate) {
         return { ...item, effectiveAction: 'open', readiness: level, recordCount };
       }
 
@@ -1632,7 +1651,7 @@ export function analyzeContentReadiness(
     if (publicConfig.siteMode === 'original') {
       effectivePublicVisibility = 'visible';
       reason = 'Original mode — shown as originally built.';
-    } else if (publicConfig.siteMode === 'development_private') {
+    } else if (publicConfig.siteMode === 'development_private' && !rule.allowInPrivate) {
       effectivePublicVisibility = key === 'home' ? 'under_development' : 'hidden';
       reason = 'Site is in Development / Private Mode.';
     } else if (rule.status === 'under_development') {
@@ -1666,7 +1685,9 @@ export function analyzeContentReadiness(
       reason =
         publicConfig.siteMode === 'public_demo'
           ? 'Included in Public Demo Mode.'
-          : 'Published and publicly visible.';
+          : publicConfig.siteMode === 'development_private'
+            ? 'Allowed in Private Mode.'
+            : 'Published and publicly visible.';
     }
 
     const suggestedStatus: PublicationStatus =

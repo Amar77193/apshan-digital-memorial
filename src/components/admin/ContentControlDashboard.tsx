@@ -16,7 +16,11 @@ import {
   FileWarning,
   X,
 } from 'lucide-react';
-import { loadExtendedAdminData, type ExtendedAdminData } from '../../lib/archiveService';
+import {
+  invalidateExtendedAdminCache,
+  loadExtendedAdminData,
+  type ExtendedAdminData,
+} from '../../lib/archiveService';
 import {
   MENU_GROUP_LABELS,
   MISSING_GROUP_META,
@@ -32,8 +36,14 @@ import {
   resolveNoticeForTarget,
 } from '../../lib/contentVisibility';
 import { loadLifeTimeline } from '../../lib/lifeTimelineService';
-import { loadAdminWorkspace, type AdminWorkspaceData } from '../../lib/memorialService';
 import {
+  invalidateAdminWorkspaceCache,
+  invalidatePublicArchiveCache,
+  loadAdminWorkspace,
+  type AdminWorkspaceData,
+} from '../../lib/memorialService';
+import {
+  invalidatePublicVisibilityConfigCache,
   loadPublicVisibilityConfig,
   loadVisibilityAdminState,
   loadVisibilityAuditLog,
@@ -231,16 +241,21 @@ export function ContentControlDashboard({
   >('demo_include');
   const [confirmBatchOpen, setConfirmBatchOpen] = useState(false);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (forceRefresh = false) => {
     setLoading(true);
     setErrorMsg('');
     try {
+      if (forceRefresh) {
+        invalidatePublicVisibilityConfigCache();
+        invalidateAdminWorkspaceCache();
+        invalidateExtendedAdminCache();
+      }
       const [cfg, st, logs, workspace, ext, timeline] = await Promise.all([
-        loadPublicVisibilityConfig(),
+        loadPublicVisibilityConfig({ forceRefresh }),
         loadVisibilityAdminState(),
         loadVisibilityAuditLog(80),
-        loadAdminWorkspace(),
-        loadExtendedAdminData(),
+        loadAdminWorkspace({ forceRefresh }),
+        loadExtendedAdminData({ forceRefresh }),
         loadLifeTimeline(true).catch(() => ({ chapters: [], events: [] as LifeEvent[] })),
       ]);
       setPublicConfig(cfg);
@@ -256,7 +271,7 @@ export function ContentControlDashboard({
   }, []);
 
   useEffect(() => {
-    loadAll();
+    void loadAll(false);
   }, [loadAll]);
 
   const readiness = useMemo(() => {
@@ -291,6 +306,7 @@ export function ContentControlDashboard({
     setErrorMsg('');
     try {
       await savePublicVisibilityConfig(nextConfig);
+      invalidatePublicArchiveCache();
       setPublicConfig(nextConfig);
       setHasUnsavedChanges(false);
       onVisibilityUpdated(nextConfig);
@@ -626,7 +642,7 @@ export function ContentControlDashboard({
             )}
             <button
               type="button"
-              onClick={loadAll}
+              onClick={() => void loadAll(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#D8D1C6] bg-[#F5F1E9] text-xs text-[#232323] hover:border-[#232323] cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
@@ -842,7 +858,7 @@ export function ContentControlDashboard({
                 {publicConfig.siteMode === 'original'
                   ? 'Original Site Mode is active. The public site shows all pages, features, approved records, and empty sections exactly as originally built without altering your saved rules below.'
                   : publicConfig.siteMode === 'development_private'
-                    ? 'Everything is locked in Development / Private Mode (top menu headings only show notices). To allow ONLY specific menus/pages while keeping others restricted as Soon, switch to Public Demo Mode or click "Allow in Demo" on any ready row.'
+                    ? 'In Development / Private Mode, everything is locked by default (top menu headings show notices). To allow ONLY specific menus/pages while staying in Private Mode, check Private (with Status set to Published) or click "Allow in Private" on any ready row.'
                     : publicConfig.siteMode === 'public_demo'
                       ? 'In Public Demo Mode, ONLY pages with Status set to Published or Demo Preview AND Demo checked show their content. All other sections stay restricted as Soon / Notice.'
                       : 'In Full Public Mode, every page with Status set to Published (or Demo Preview) and ready content appears to visitors.'}
@@ -938,6 +954,7 @@ export function ContentControlDashboard({
                     <th className="py-3 px-4 font-medium">Page / Feature</th>
                     <th className="py-3 px-3 font-medium">Readiness</th>
                     <th className="py-3 px-3 font-medium">Status</th>
+                    <th className="py-3 px-3 font-medium text-center">Private</th>
                     <th className="py-3 px-3 font-medium text-center">Demo</th>
                     <th className="py-3 px-3 font-medium">Public Result</th>
                     <th className="py-3 px-3 font-medium text-right">Actions</th>
@@ -999,6 +1016,17 @@ export function ContentControlDashboard({
                           <td className="py-3 px-3 text-center">
                             <input
                               type="checkbox"
+                              checked={Boolean(rule.allowInPrivate)}
+                              onChange={(e) =>
+                                updatePageRuleLocal(rule.key, { allowInPrivate: e.target.checked })
+                              }
+                              className="accent-[#445648] cursor-pointer"
+                              aria-label={`Allow ${rule.label} in Private Mode`}
+                            />
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            <input
+                              type="checkbox"
                               checked={rule.includeInDemo}
                               onChange={(e) =>
                                 updatePageRuleLocal(rule.key, { includeInDemo: e.target.checked })
@@ -1036,33 +1064,44 @@ export function ContentControlDashboard({
                                   type="button"
                                   disabled={saving}
                                   onClick={async () => {
-                                    const fromPrivate = publicConfig.siteMode === 'development_private';
+                                    const inPrivate = publicConfig.siteMode === 'development_private';
                                     const nextConfig: PublicContentVisibilityConfig = {
                                       ...publicConfig,
-                                      siteMode: fromPrivate ? 'public_demo' : publicConfig.siteMode,
+                                      menuItems: inPrivate
+                                        ? publicConfig.menuItems.map((mi) =>
+                                            mi.id === rule.key &&
+                                            (mi.mode === 'under_development' ||
+                                              mi.mode === 'hidden' ||
+                                              mi.mode === 'preview_only')
+                                              ? { ...mi, mode: 'published' }
+                                              : mi,
+                                          )
+                                        : publicConfig.menuItems,
                                       pages: {
                                         ...publicConfig.pages,
                                         [rule.key]: {
                                           ...rule,
-                                          status: fromPrivate ? 'demo_preview' : 'published',
-                                          includeInDemo: true,
+                                          status: 'published',
+                                          ...(inPrivate
+                                            ? { allowInPrivate: true }
+                                            : { includeInDemo: true }),
                                         },
                                       },
                                     };
                                     await persistConfig(nextConfig, {
-                                      action: fromPrivate ? 'allow_in_demo' : 'quick_publish_page',
+                                      action: inPrivate ? 'allow_in_private' : 'quick_publish_page',
                                       targetType: rule.kind === 'feature' ? 'section' : rule.kind,
                                       targetKey: rule.key,
                                       previousValue: rule.status,
-                                      newValue: fromPrivate ? 'demo_preview (public_demo)' : 'published',
-                                      summary: fromPrivate
-                                        ? `Switched to Public Demo Mode and allowed "${rule.label}" while keeping other pages as-is.`
+                                      newValue: inPrivate ? 'published (allowInPrivate)' : 'published',
+                                      summary: inPrivate
+                                        ? `Allowed "${rule.label}" while staying in Development / Private Mode.`
                                         : `Published "${rule.label}" and enabled it in Demo.`,
                                     });
                                   }}
                                   className="px-2.5 py-1 border border-[#445648] bg-[#E8EFE9] text-[#2F4533] hover:bg-[#DCE7DE] cursor-pointer"
                                 >
-                                  {publicConfig.siteMode === 'development_private' ? 'Allow in Demo' : 'Publish'}
+                                  {publicConfig.siteMode === 'development_private' ? 'Allow in Private' : 'Publish'}
                                 </button>
                               )}
                               <button
@@ -1608,7 +1647,7 @@ export function ContentControlDashboard({
                   Keep top menu headings visible in {WEBSITE_MODE_META[publicConfig.siteMode].label} (never unlocks restricted content)
                 </strong>
                 <span className="block text-[#5E584F] leading-relaxed">
-                  Headings with <strong>Top Bar</strong> checked stay visible across modes. Whenever the active site mode or page status restricts a section, it shows <em>Soon</em> and opens its notice on click. To allow ONLY specific menus’ content while keeping all others as <em>Soon</em>, use <strong>Public Demo Mode</strong> (click <strong>Allow Content</strong> on the rows you want open).
+                  Headings with <strong>Top Bar</strong> checked stay visible across modes. Whenever the active site mode or page status restricts a section, it shows <em>Soon</em> and opens its notice on click. Click <strong>Allow Content</strong> on any ready row to open ONLY that tab’s content while keeping all other menus as <em>Soon</em>—even while staying in <strong>Development / Private Mode</strong>.
                 </span>
               </span>
             </label>
@@ -1806,6 +1845,7 @@ export function ContentControlDashboard({
                                       ...publicConfig.pages,
                                       [m.id]: {
                                         ...curRule,
+                                        allowInPrivate: false,
                                         includeInDemo: false,
                                         status:
                                           publicConfig.siteMode === 'full_public'
@@ -1837,17 +1877,13 @@ export function ContentControlDashboard({
                                 onClick={async () => {
                                   const curRule = publicConfig.pages[m.id];
                                   if (!curRule) return;
-                                  const fromPrivate = publicConfig.siteMode === 'development_private';
-                                  const targetSiteMode = fromPrivate
-                                    ? 'public_demo'
-                                    : publicConfig.siteMode;
+                                  const inPrivate = publicConfig.siteMode === 'development_private';
                                   const nextStatus: PublicationStatus =
-                                    targetSiteMode === 'full_public' ? 'published' : 'demo_preview';
+                                    publicConfig.siteMode === 'public_demo' ? 'demo_preview' : 'published';
                                   const nextMenuMode: MenuVisibilityMode =
-                                    targetSiteMode === 'full_public' ? 'published' : 'public_demo';
+                                    publicConfig.siteMode === 'public_demo' ? 'public_demo' : 'published';
                                   const nextConfig: PublicContentVisibilityConfig = {
                                     ...publicConfig,
-                                    siteMode: targetSiteMode,
                                     menuItems: publicConfig.menuItems.map((mi) =>
                                       mi.id === m.id ? { ...mi, mode: nextMenuMode } : mi,
                                     ),
@@ -1856,7 +1892,9 @@ export function ContentControlDashboard({
                                       [m.id]: {
                                         ...curRule,
                                         status: nextStatus,
-                                        includeInDemo: true,
+                                        ...(inPrivate
+                                          ? { allowInPrivate: true }
+                                          : { includeInDemo: true }),
                                       },
                                     },
                                   };
@@ -1864,10 +1902,10 @@ export function ContentControlDashboard({
                                     action: 'allow_menu_content',
                                     targetType: 'menu',
                                     targetKey: m.id,
-                                    previousValue: publicConfig.siteMode,
-                                    newValue: `${targetSiteMode}:${nextStatus}`,
-                                    summary: fromPrivate
-                                      ? `Switched to Public Demo Mode and allowed "${m.label}" content while keeping other menus restricted.`
+                                    previousValue: curRule.status,
+                                    newValue: `${publicConfig.siteMode}:${nextStatus}`,
+                                    summary: inPrivate
+                                      ? `Allowed "${m.label}" content while staying in Development / Private Mode and keeping other menus restricted.`
                                       : `Allowed "${m.label}" content while keeping unapproved menus as notices.`,
                                   });
                                 }}

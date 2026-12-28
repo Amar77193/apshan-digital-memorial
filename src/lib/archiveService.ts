@@ -117,7 +117,28 @@ export async function deleteMemoryLink(id: string): Promise<void> {
   }
 }
 
-export async function loadExtendedPublicArchive() {
+export async function runWithConcurrency<T>(
+  tasks: (() => Promise<T>)[],
+  concurrency = 5,
+): Promise<T[]> {
+  if (tasks.length === 0) return [];
+  const results = new Array<T>(tasks.length);
+  let nextIdx = 0;
+  const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, async () => {
+    while (true) {
+      const idx = nextIdx++;
+      if (idx >= tasks.length) return;
+      results[idx] = await tasks[idx]();
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+export async function loadExtendedPublicArchive(
+  neededCollections?: Set<string>,
+) {
+  const need = (col: string) => !neededCollections || neededCollections.has(col);
   const [
     conversations,
     socialPosts,
@@ -128,28 +149,31 @@ export async function loadExtendedPublicArchive() {
     documents,
     people,
     memoryLinks,
-  ] = await Promise.all([
-    fetchPublic<ArchivedConversation>('conversations', 100),
-    fetchPublic<SocialPost>('socialPosts', 100),
-    fetchPublic<SharedLink>('sharedLinks', 120),
-    fetchPublic<MediaItem>('mediaItems', 180),
-    fetchPublic<FavoriteItem>('favorites', 100),
-    fetchPublic<PlaceMemory>('places', 100),
-    fetchPublic<PersonalDocument>('documents', 120),
-    fetchPublic<PersonProfile>('people', 100),
-    fetchPublicMemoryLinks(200),
-  ]);
+  ] = await runWithConcurrency<unknown>(
+    [
+      () => (need('conversations') ? fetchPublic<ArchivedConversation>('conversations', 100) : Promise.resolve([])),
+      () => (need('socialPosts') ? fetchPublic<SocialPost>('socialPosts', 100) : Promise.resolve([])),
+      () => (need('sharedLinks') ? fetchPublic<SharedLink>('sharedLinks', 120) : Promise.resolve([])),
+      () => (need('mediaItems') ? fetchPublic<MediaItem>('mediaItems', 180) : Promise.resolve([])),
+      () => (need('favorites') ? fetchPublic<FavoriteItem>('favorites', 100) : Promise.resolve([])),
+      () => (need('places') ? fetchPublic<PlaceMemory>('places', 100) : Promise.resolve([])),
+      () => (need('documents') ? fetchPublic<PersonalDocument>('documents', 120) : Promise.resolve([])),
+      () => (need('people') ? fetchPublic<PersonProfile>('people', 100) : Promise.resolve([])),
+      () => (need('memoryLinks') ? fetchPublicMemoryLinks(200) : Promise.resolve([])),
+    ],
+    5,
+  );
 
   return {
-    conversations,
-    socialPosts,
-    sharedLinks,
-    mediaItems,
-    favorites,
-    places,
-    documents,
-    people,
-    memoryLinks,
+    conversations: conversations as ArchivedConversation[],
+    socialPosts: socialPosts as SocialPost[],
+    sharedLinks: sharedLinks as SharedLink[],
+    mediaItems: mediaItems as MediaItem[],
+    favorites: favorites as FavoriteItem[],
+    places: places as PlaceMemory[],
+    documents: documents as PersonalDocument[],
+    people: people as PersonProfile[],
+    memoryLinks: memoryLinks as MemoryLink[],
   };
 }
 
@@ -1165,40 +1189,72 @@ export interface ExtendedAdminData {
   privateArchive: PrivateArchiveRecord[];
 }
 
-export async function loadExtendedAdminData(): Promise<ExtendedAdminData> {
-  const [
-    conversations,
-    socialPosts,
-    sharedLinks,
-    mediaItems,
-    favorites,
-    places,
-    documents,
-    people,
-    privateArchive,
-  ] = await Promise.all([
-    fetchAdminAll<ArchivedConversation>('conversations', 150),
-    fetchAdminAll<SocialPost>('socialPosts', 150),
-    fetchAdminAll<SharedLink>('sharedLinks', 150),
-    fetchAdminAll<MediaItem>('mediaItems', 200),
-    fetchAdminAll<FavoriteItem>('favorites', 150),
-    fetchAdminAll<PlaceMemory>('places', 150),
-    fetchAdminAll<PersonalDocument>('documents', 150),
-    fetchAdminAll<PersonProfile>('people', 150),
-    fetchAdminAll<PrivateArchiveRecord>('privateArchive', 150),
-  ]);
+const EXT_ADMIN_CACHE_TTL_MS = 20_000;
+let cachedExtendedAdmin: { data: ExtendedAdminData; ts: number } | null = null;
+let inFlightExtendedAdmin: Promise<ExtendedAdminData> | null = null;
 
-  return {
-    conversations,
-    socialPosts,
-    sharedLinks,
-    mediaItems,
-    favorites,
-    places,
-    documents,
-    people,
-    privateArchive,
-  };
+export function invalidateExtendedAdminCache(): void {
+  cachedExtendedAdmin = null;
+}
+
+export async function loadExtendedAdminData(
+  options: { forceRefresh?: boolean } = {},
+): Promise<ExtendedAdminData> {
+  const now = Date.now();
+  if (!options.forceRefresh && cachedExtendedAdmin && now - cachedExtendedAdmin.ts < EXT_ADMIN_CACHE_TTL_MS) {
+    return cachedExtendedAdmin.data;
+  }
+  if (!options.forceRefresh && inFlightExtendedAdmin) {
+    return inFlightExtendedAdmin;
+  }
+
+  const task = (async () => {
+    try {
+      const [
+        conversations,
+        socialPosts,
+        sharedLinks,
+        mediaItems,
+        favorites,
+        places,
+        documents,
+        people,
+        privateArchive,
+      ] = await runWithConcurrency<unknown>(
+        [
+          () => fetchAdminAll<ArchivedConversation>('conversations', 150),
+          () => fetchAdminAll<SocialPost>('socialPosts', 150),
+          () => fetchAdminAll<SharedLink>('sharedLinks', 150),
+          () => fetchAdminAll<MediaItem>('mediaItems', 200),
+          () => fetchAdminAll<FavoriteItem>('favorites', 150),
+          () => fetchAdminAll<PlaceMemory>('places', 150),
+          () => fetchAdminAll<PersonalDocument>('documents', 150),
+          () => fetchAdminAll<PersonProfile>('people', 150),
+          () => fetchAdminAll<PrivateArchiveRecord>('privateArchive', 150),
+        ],
+        5,
+      );
+
+      const result: ExtendedAdminData = {
+        conversations: conversations as ArchivedConversation[],
+        socialPosts: socialPosts as SocialPost[],
+        sharedLinks: sharedLinks as SharedLink[],
+        mediaItems: mediaItems as MediaItem[],
+        favorites: favorites as FavoriteItem[],
+        places: places as PlaceMemory[],
+        documents: documents as PersonalDocument[],
+        people: people as PersonProfile[],
+        privateArchive: privateArchive as PrivateArchiveRecord[],
+      };
+      cachedExtendedAdmin = { data: result, ts: Date.now() };
+      return result;
+    } finally {
+      inFlightExtendedAdmin = null;
+    }
+  })();
+
+  inFlightExtendedAdmin = task;
+  return task;
 }
 
 export function downloadJsonBackup(filename: string, payload: unknown): void {

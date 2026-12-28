@@ -2,7 +2,6 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
-import { warmArchiveIndexInBackground } from './server/companionEngine.ts';
 import {
   handleCompanionChat,
   handleCompanionChatStream,
@@ -78,8 +77,6 @@ async function start() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${PORT}`);
-    // Warm public archive index eagerly so first visitor query is instant
-    warmArchiveIndexInBackground();
   });
 }
 

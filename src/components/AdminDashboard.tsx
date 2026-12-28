@@ -1,17 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { signInWithPopup, signOut, type User } from 'firebase/auth';
 import { Check, Copy, Eye, EyeOff, Lock, LogOut, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
-import { ArchiveAdminPanel } from './ArchiveAdminPanel';
 import { ArchiveImage } from './ArchiveImage';
-import { CompanionAdminTab } from './CompanionAdminTab';
-import { ContributionReviewTab } from './admin/ContributionReviewTab';
-import { ContributionSettingsTab } from './admin/ContributionSettingsTab';
-import { ContentControlDashboard } from './admin/ContentControlDashboard';
-import { MusicManagerTab } from './admin/MusicManagerTab';
-import { CandlesAdminPanel } from './garden/CandlesAdminPanel';
 import { MediaInput } from './MediaInput';
-import { PersonalMemoriesImportPanel } from './PersonalMemoriesImportPanel';
-import { VisitorLogsTab } from './VisitorLogsTab';
+import { invalidateExtendedAdminCache } from '../lib/archiveService';
 import { encodeMemoryBodyWithMeta, getReviewTierLabel, parseMemoryEntry } from '../lib/personalMemoryMeta';
 import { queryGpsPermissionState, recordVisitorLog, requestBrowserGps } from '../lib/visitorLogService';
 import {
@@ -21,6 +13,8 @@ import {
   formatContributor,
   formatTimestamp,
   initializeDefaultStructure,
+  invalidateAdminWorkspaceCache,
+  invalidatePublicArchiveCache,
   loadAdminWorkspace,
   moderateMemorialCandle,
   moderateRecord,
@@ -60,6 +54,34 @@ import type {
 } from '../types/memorial';
 
 import type { PublicContentVisibilityConfig } from '../types/visibility';
+
+const ArchiveAdminPanel = lazy(() =>
+  import('./ArchiveAdminPanel').then((m) => ({ default: m.ArchiveAdminPanel })),
+);
+const CompanionAdminTab = lazy(() =>
+  import('./CompanionAdminTab').then((m) => ({ default: m.CompanionAdminTab })),
+);
+const ContributionReviewTab = lazy(() =>
+  import('./admin/ContributionReviewTab').then((m) => ({ default: m.ContributionReviewTab })),
+);
+const ContributionSettingsTab = lazy(() =>
+  import('./admin/ContributionSettingsTab').then((m) => ({ default: m.ContributionSettingsTab })),
+);
+const ContentControlDashboard = lazy(() =>
+  import('./admin/ContentControlDashboard').then((m) => ({ default: m.ContentControlDashboard })),
+);
+const MusicManagerTab = lazy(() =>
+  import('./admin/MusicManagerTab').then((m) => ({ default: m.MusicManagerTab })),
+);
+const CandlesAdminPanel = lazy(() =>
+  import('./garden/CandlesAdminPanel').then((m) => ({ default: m.CandlesAdminPanel })),
+);
+const PersonalMemoriesImportPanel = lazy(() =>
+  import('./PersonalMemoriesImportPanel').then((m) => ({ default: m.PersonalMemoriesImportPanel })),
+);
+const VisitorLogsTab = lazy(() =>
+  import('./VisitorLogsTab').then((m) => ({ default: m.VisitorLogsTab })),
+);
 
 interface AdminDashboardProps {
   user: User | null;
@@ -339,23 +361,34 @@ export function AdminDashboard({
   const [copiedUid, setCopiedUid] = useState(false);
   const [confirmRemoveAdminUid, setConfirmRemoveAdminUid] = useState<string | null>(null);
 
-  const refreshWorkspace = useCallback(async () => {
-    setLoadingData(true);
-    setErrorMsg('');
-    try {
-      const data = await loadAdminWorkspace();
-      setWorkspace(data);
-      setProfileDraft(data.config);
-      if (data.rooms[0]) {
-        setNewItem((prev) => ({ ...prev, roomId: prev.roomId || data.rooms[0].id }));
+  const refreshWorkspace = useCallback(
+    async (options: { syncPublic?: boolean; forceRefresh?: boolean } = {}) => {
+      const { syncPublic = true, forceRefresh = true } = options;
+      setLoadingData(true);
+      setErrorMsg('');
+      try {
+        if (forceRefresh) {
+          invalidateAdminWorkspaceCache();
+          invalidatePublicArchiveCache();
+          invalidateExtendedAdminCache();
+        }
+        const data = await loadAdminWorkspace({ forceRefresh });
+        setWorkspace(data);
+        setProfileDraft(data.config);
+        if (data.rooms[0]) {
+          setNewItem((prev) => ({ ...prev, roomId: prev.roomId || data.rooms[0].id }));
+        }
+        if (syncPublic) {
+          await onArchiveUpdated();
+        }
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Unable to load admin workspace.');
+      } finally {
+        setLoadingData(false);
       }
-      await onArchiveUpdated();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to load admin workspace.');
-    } finally {
-      setLoadingData(false);
-    }
-  }, [onArchiveUpdated]);
+    },
+    [onArchiveUpdated],
+  );
 
   useEffect(() => {
     let active = true;
@@ -371,7 +404,7 @@ export function AdminDashboard({
       setIsAdmin(ok);
       setCheckingRole(false);
       if (ok) {
-        await refreshWorkspace();
+        await refreshWorkspace({ syncPublic: false, forceRefresh: false });
       }
     };
     verify();
@@ -591,6 +624,13 @@ export function AdminDashboard({
         {errorMsg && <div className="border border-[#A44835] bg-[#F7E8E4] px-4 py-3 text-xs text-[#7D2614]">{errorMsg}</div>}
         {loadingData && <p className="text-xs text-[#5E584F]">Refreshing archive records...</p>}
 
+        <Suspense
+          fallback={
+            <div className="bg-[#FAF7F2] border border-[#D8D1C6] p-8 text-xs text-[#5E584F]">
+              Loading workspace tab...
+            </div>
+          }
+        >
         {/* 0. Content Visibility, Public Demo Mode & Development Control */}
         {activeTab === 'visibility' && (
           <ContentControlDashboard
@@ -2253,6 +2293,7 @@ export function AdminDashboard({
         {activeTab === 'companion' && <CompanionAdminTab />}
 
         {activeTab === 'visitors' && <VisitorLogsTab />}
+        </Suspense>
       </section>
     </div>
   );

@@ -432,6 +432,162 @@ test('Scenario 11: keepTopMenuVisible round-trips through JSON config and shows 
   }
 });
 
+test('Scenario 12: Selective allowInPrivate opens chosen tabs in Private Mode without switching siteMode or leaking other collections', () => {
+  const archive = createBaseArchive();
+  archive.conversations = [
+    {
+      id: 'conv_pub',
+      platform: 'whatsapp',
+      title: 'Evening Check-in',
+      groupType: 'private',
+      participants: ['Friend'],
+      sourceLabel: 'WhatsApp',
+      dateStart: '2022',
+      dateEnd: '2022',
+      description: 'Approved conversation',
+      messageCount: 12,
+      status: 'approved',
+      isPrivate: false,
+    },
+    {
+      id: 'conv_priv',
+      platform: 'whatsapp',
+      title: 'Private Note',
+      groupType: 'private',
+      participants: ['Family'],
+      sourceLabel: 'WhatsApp',
+      dateStart: '2022',
+      dateEnd: '2022',
+      description: 'Private conversation',
+      messageCount: 5,
+      status: 'approved',
+      isPrivate: true,
+    },
+  ];
+  archive.mediaItems = [
+    {
+      id: 'ph1',
+      mediaType: 'photo',
+      title: 'Mountain',
+      caption: '',
+      album: 'Trips',
+      originalDate: '2021',
+      datePrecision: 'exact',
+      locationName: '',
+      peopleTags: [],
+      source: 'upload',
+      mediaUrl: 'https://example.com/1.jpg',
+      isFeatured: true,
+      isSharedFromChat: false,
+      status: 'approved',
+      isPrivate: false,
+    },
+  ];
+  const events: LifeEvent[] = [
+    {
+      id: 'ev_pub',
+      title: 'Graduation',
+      description: 'Milestone',
+      category: 'education',
+      customCategoryLabel: '',
+      accentColor: '#829B82',
+      importance: 'major',
+      dateStart: '2020-06-01',
+      dateEnd: '',
+      datePrecision: 'exact',
+      isDateApproximate: false,
+      isOpenEnded: false,
+      isLifePeriod: false,
+      chapterId: '',
+      location: '',
+      sourceType: 'family',
+      sourceDescription: '',
+      verificationStatus: 'verified',
+      visibility: 'public',
+      displayOrder: 1,
+      archiveLinkLabel: '',
+      archiveLinkQuery: '',
+      createdBy: 'admin',
+    },
+    {
+      id: 'ev_priv',
+      title: 'Hidden Milestone',
+      description: '',
+      category: 'childhood',
+      customCategoryLabel: '',
+      accentColor: '#C99470',
+      importance: 'minor',
+      dateStart: '2008-01-01',
+      dateEnd: '',
+      datePrecision: 'exact',
+      isDateApproximate: false,
+      isOpenEnded: false,
+      isLifePeriod: false,
+      chapterId: '',
+      location: '',
+      sourceType: 'family',
+      sourceDescription: '',
+      verificationStatus: 'verified',
+      visibility: 'private',
+      displayOrder: 2,
+      archiveLinkLabel: '',
+      archiveLinkQuery: '',
+      createdBy: 'admin',
+    },
+  ];
 
+  const cfg = createDefaultPublicVisibilityConfig();
+  cfg.siteMode = 'development_private';
+  cfg.keepTopMenuVisible = true;
+  // Explicitly allow ONLY conversations ('Chats') and timeline while staying in Private Mode
+  cfg.pages.conversations.status = 'published';
+  cfg.pages.conversations.allowInPrivate = true;
+  cfg.pages.timeline.status = 'published';
+  cfg.pages.timeline.allowInPrivate = true;
+  cfg.pages.media.status = 'published'; // Even if status is published, allowInPrivate is false
 
+  assert.equal(cfg.siteMode, 'development_private');
 
+  // Chosen pages open normally without Demo badge; private records still filtered out
+  const convAccess = evaluatePageAccess('conversations', archive, cfg, { isAdmin: false });
+  assert.equal(convAccess.access, 'allow');
+  if (convAccess.access === 'allow') {
+    assert.equal(convAccess.showDemoBadge, false);
+  }
+  const tlAccess = evaluatePageAccess('timeline', archive, cfg, { isAdmin: false, lifeEventsCount: 1 });
+  assert.equal(tlAccess.access, 'allow');
+
+  // Non-selected pages stay behind Private Preparation notice
+  const mediaAccess = evaluatePageAccess('media', archive, cfg, { isAdmin: false });
+  assert.equal(mediaAccess.access, 'under_development');
+  assert.equal(mediaAccess.notice.statusLabel, 'Private Preparation');
+  assert.equal(evaluatePageAccess('garden', archive, cfg, { isAdmin: false }).access, 'under_development');
+  assert.equal(evaluatePageAccess('home', archive, cfg, { isAdmin: false }).access, 'under_development');
+
+  // Only approved public records for allowed collections appear
+  const resolved = resolvePublicArchiveView(archive, cfg, { isAdmin: false });
+  assert.deepEqual(resolved.conversations.map((c) => c.id), ['conv_pub']);
+  assert.equal(resolved.mediaItems.length, 0);
+  assert.deepEqual(resolvePublicLifeEvents(events, cfg, { isAdmin: false }).map((e) => e.id), ['ev_pub']);
+
+  // Navigation keeps selected tabs open without Soon badge and other tabs as Soon
+  const readiness = analyzeContentReadiness(archive, events, {
+    publicConfig: cfg,
+    adminState: createDefaultVisibilityAdminState(),
+  });
+  assert.equal(readiness.pages.conversations.effectivePublicVisibility, 'visible');
+  assert.equal(readiness.pages.timeline.effectivePublicVisibility, 'visible');
+  assert.equal(readiness.pages.media.effectivePublicVisibility, 'hidden');
+
+  const menu = resolveNavigationMenu(archive, cfg, readiness, { isAdmin: false, lifeEventsCount: 1 });
+  const chatsMenu = menu.find((m) => m.id === 'conversations');
+  const tlMenu = menu.find((m) => m.id === 'timeline');
+  const wallMenu = menu.find((m) => m.id === 'wall');
+  assert.ok(chatsMenu && tlMenu && wallMenu);
+  assert.equal(chatsMenu.effectiveAction, 'open');
+  assert.equal(chatsMenu.effectiveBadge, undefined);
+  assert.equal(tlMenu.effectiveAction, 'open');
+  assert.equal(tlMenu.effectiveBadge, undefined);
+  assert.equal(wallMenu.effectiveAction, 'under_development');
+  assert.equal(wallMenu.effectiveBadge, 'In Progress');
+});
