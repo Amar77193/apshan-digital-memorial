@@ -1992,6 +1992,63 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if isValidId(logId) && isAdmin();
     }
+
+    // -------------------------------------------------------------------------
+    // The Time That Continues (Live 3D Expanding Conical Spiral Configuration)
+    // -------------------------------------------------------------------------
+    function isValidContinuingTimeConfig(data) {
+      return data.keys().hasAll([
+          'configId', 'startDate', 'startTime', 'startPrecision',
+          'timezone', 'startTimestampIso', 'note', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'configId', 'startDate', 'startTime', 'startPrecision',
+          'timezone', 'startTimestampIso', 'note', 'updatedBy', 'updatedAt'
+        ])
+        && data.configId == 'main'
+        && data.startDate is string && data.startDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.startTime is string && (
+          data.startTime == ''
+          || data.startTime.matches('^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$')
+        )
+        && data.startPrecision in ['date_only', 'exact']
+        && data.timezone == 'Asia/Kathmandu'
+        && data.startTimestampIso is string && data.startTimestampIso.size() <= 40 && (
+          (data.startPrecision == 'date_only' && data.startTimestampIso == '')
+          || (
+            data.startPrecision == 'exact'
+            && data.startTime != ''
+            && data.startTimestampIso.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$')
+          )
+        )
+        && data.note is string && data.note.size() <= 400
+        && data.updatedBy is string && data.updatedBy.size() > 0 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    match /continuingTimeConfig/{configId} {
+      // Public visitors may read the main timeline origin config (contains only public memorial dates & optional curator note).
+      allow get: if isValidId(configId) && (configId == 'main' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(configId)
+        && configId == 'main'
+        && isAdmin()
+        && isValidContinuingTimeConfig(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId)
+        && configId == 'main'
+        && isAdmin()
+        && isValidContinuingTimeConfig(incoming())
+        && incoming().configId == existing().configId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'startDate', 'startTime', 'startPrecision', 'timezone',
+          'startTimestampIso', 'note', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
   }
 }
 

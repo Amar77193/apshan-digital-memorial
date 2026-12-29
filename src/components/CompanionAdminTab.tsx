@@ -415,6 +415,28 @@ export function CompanionAdminTab() {
           </div>
         ) : null}
 
+        {perf && perf.byIntentClass && Object.keys(perf.byIntentClass).length > 0 && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#77736C]">
+              <span className="uppercase tracking-[0.08em]">Intent gate routing</span>
+              <span className="tabular-nums">
+                avg classify {perf.avgClassifyMs ?? 0} ms · fallback {perf.classifierFallbackRate ?? 0}%
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(perf.byIntentClass).map(([cls, count]) => (
+                <span
+                  key={cls}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 border border-[#E4E0D8] bg-[#FFFFFF] text-[11px] text-[#252525]"
+                >
+                  <span>{cls}</span>
+                  <span className="tabular-nums text-[#77736C]">{count}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
         {perf && Object.keys(perf.byIntent).length > 0 && (
           <div className="space-y-2">
             <div className="text-[11px] uppercase tracking-[0.08em] text-[#77736C]">By query intent</div>

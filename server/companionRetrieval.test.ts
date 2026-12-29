@@ -1,8 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  assessMatchConfidence,
+  buildConservativeFallbackDecision,
   buildEntityRelationships,
   detectLanguage,
+  evaluateRuleGuardrail,
+  parseAiIntentDecision,
   rankAndTierCandidates,
   sanitizeCompanionReply,
   tokenizeRetrievalText,
@@ -488,5 +492,201 @@ describe('companionRetrieval — required test cases', () => {
       'He liked playing PUBG Mobile with friends [Relevance: Level 1].\n\nYou might also explore:\n- Football\n- Carrom',
     );
     assert.equal(sanitized, 'He liked playing PUBG Mobile with friends.');
+  });
+});
+
+describe('The Memory Companion — Two-Stage Intent Gate & Relevance Safeguards', () => {
+  it('catches greetings, thanks, farewells, acknowledgements, and meta queries with zero search', () => {
+    const cases: [string, string][] = [
+      ['hi', 'greeting'],
+      ['Hello!', 'greeting'],
+      ['namaste', 'greeting'],
+      ['नमस्ते', 'greeting'],
+      ['thanks', 'thanks'],
+      ['dhanyabad', 'thanks'],
+      ['धन्यवाद', 'thanks'],
+      ['bye', 'farewell'],
+      ['ok', 'acknowledgement'],
+      ['who are you?', 'meta_about_bot'],
+      ['what can you do?', 'meta_about_bot'],
+    ];
+
+    for (const [msg, expected] of cases) {
+      const decision = evaluateRuleGuardrail(msg, []);
+      assert.ok(decision, `Expected guardrail hit for "${msg}"`);
+      assert.equal(decision.intentClass, expected, `Wrong intentClass for "${msg}"`);
+      assert.equal(decision.needsSearch, false, `Should never search for "${msg}"`);
+      assert.equal(decision.classifierSource, 'rule_guardrail');
+    }
+  });
+
+  it('lets mixed greeting + real archive question pass through to search', () => {
+    assert.equal(evaluateRuleGuardrail('hi, did he play PUBG?', []), null);
+    assert.equal(evaluateRuleGuardrail('hello tell me about his EPS exam', []), null);
+  });
+
+  it('asks for clarification on ambiguous fragments without prior history, but lets follow-ups with history pass to AI classifier', () => {
+    for (const phrase of ['tell me more', 'that one', 'what about him?', 'अझै भन']) {
+      const d = evaluateRuleGuardrail(phrase, []);
+      assert.ok(d, `Expected ambiguous guardrail for "${phrase}"`);
+      assert.equal(d.intentClass, 'ambiguous');
+      assert.equal(d.needsSearch, false);
+    }
+    const withHistory = evaluateRuleGuardrail('tell me more', [
+      { role: 'user', text: 'When did he pass the EPS exam?' },
+      { role: 'assistant', text: 'He achieved a perfect score on the EPS examination.' },
+    ]);
+    assert.equal(withHistory, null);
+  });
+
+  it('validates AI intent JSON and enforces needsSearch invariant', () => {
+    const nonSearch = parseAiIntentDecision(
+      JSON.stringify({
+        intentClass: 'greeting',
+        needsSearch: true, // malicious/buggy flag must be overridden
+        confidence: 'high',
+        language: 'english',
+        resolvedQuery: 'hi',
+      }),
+      'hi',
+      'english',
+    );
+    assert.ok(nonSearch);
+    assert.equal(nonSearch.needsSearch, false);
+    assert.equal(nonSearch.classifierSource, 'ai_classifier');
+
+    const overview = parseAiIntentDecision(
+      '{"intentClass":"archive_overview","confidence":"high","language":"english","resolvedQuery":"archive overview"}',
+      'what is in this archive?',
+      'english',
+    );
+    assert.ok(overview);
+    assert.equal(overview.needsSearch, true);
+
+    assert.equal(parseAiIntentDecision('not json at all', 'hi', 'english'), null);
+    assert.equal(parseAiIntentDecision('{"intentClass":"made_up"}', 'hi', 'english'), null);
+  });
+
+  it('keeps conservative fallback safe for off-topic, explicit overview, and person-only inputs', () => {
+    const offTopic = buildConservativeFallbackDecision('what is the weather today?', []);
+    assert.equal(offTopic.intentClass, 'off_topic');
+    assert.equal(offTopic.needsSearch, false);
+
+    const overview = buildConservativeFallbackDecision('what memories are in this archive?', []);
+    assert.equal(overview.intentClass, 'archive_overview');
+    assert.equal(overview.needsSearch, true);
+
+    const aliases = new Set(['apshan']);
+    const personOnly = buildConservativeFallbackDecision('Apshan', [], aliases);
+    assert.equal(personOnly.intentClass, 'ambiguous');
+    assert.equal(personOnly.needsSearch, false);
+  });
+
+  it('prevents short token "hi" from matching "his" or "historical" (Viking regression)', () => {
+    const regressionRecords: RetrievalRecord[] = [
+      mkRec({
+        key: 'memory:fashion',
+        categoryKey: 'memories',
+        title: 'His Love for Fashion and Good Clothes',
+        description: 'Apshan had a strong interest in fashion and liked wearing good clothes.',
+      }),
+      mkRec({
+        key: 'memory:sisters',
+        categoryKey: 'memories',
+        title: 'When His Sisters Came Home',
+        description: 'Whenever his two married sisters returned home, they would bring gifts.',
+      }),
+      mkRec({
+        key: 'memory:honest',
+        categoryKey: 'memories',
+        title: 'Honest in His Work',
+        description: 'Apshan was extremely honest and sincere in his work.',
+      }),
+      mkRec({
+        key: 'favorite:viking',
+        categoryKey: 'favorites',
+        typeLabel: 'Movie',
+        platform: 'movie',
+        title: 'Viking',
+        description: 'Viking (2016) is a Russian historical war epic directed by Andrey Kravchuk.',
+      }),
+    ];
+
+    const u = understandQuery('hi');
+    const res = rankAndTierCandidates(regressionRecords, 'hi', u);
+    assert.equal(res.primary.length, 0);
+    assert.equal(res.related.length, 0);
+  });
+
+  it('returns explicit confidence note for partial matches and suppresses sources/related on no_match', () => {
+    const dummyRec = mkRec({
+      key: 'memory:close',
+      categoryKey: 'memories',
+      title: 'A Quiet Memory',
+      description: 'Brief nearby record.',
+    });
+    const uEn = understandQuery('something niche');
+    const uNe = understandQuery('कुनै कुरा');
+
+    const noMatch = assessMatchConfidence([], [], uEn);
+    assert.equal(noMatch.responseMode, 'no_match');
+    assert.equal(noMatch.primary.length, 0);
+    assert.equal(noMatch.related.length, 0);
+    assert.equal(noMatch.confidenceNote, undefined);
+
+    const partialEn = assessMatchConfidence(
+      [
+        {
+          record: dummyRec,
+          score: 16,
+          contentScore: 9,
+          relevanceLevel: 2,
+          evidenceType: 'personal_recollection',
+          evidenceLabel: 'Personal recollection',
+          matchedFields: ['description'],
+          semanticOverlap: 0.12,
+        },
+      ],
+      [
+        {
+          record: dummyRec,
+          score: 13,
+          contentScore: 8,
+          relevanceLevel: 3,
+          evidenceType: 'personal_recollection',
+          evidenceLabel: 'Personal recollection',
+          matchedFields: ['description'],
+          semanticOverlap: 0.1,
+        },
+      ],
+      uEn,
+    );
+    assert.equal(partialEn.responseMode, 'partial_confidence');
+    assert.equal(partialEn.primary.length, 1);
+    assert.equal(partialEn.related.length, 0);
+    assert.ok(partialEn.confidenceNote && partialEn.confidenceNote.includes('No exact match'));
+
+    const partialNe = assessMatchConfidence(partialEn.primary, [], uNe);
+    assert.equal(partialNe.responseMode, 'partial_confidence');
+    assert.ok(partialNe.confidenceNote && /[\u0900-\u097F]/.test(partialNe.confidenceNote));
+
+    const weakOnly = assessMatchConfidence(
+      [
+        {
+          record: dummyRec,
+          score: 11,
+          contentScore: 6,
+          relevanceLevel: 2,
+          evidenceType: 'personal_recollection',
+          evidenceLabel: 'Personal recollection',
+          matchedFields: ['keyword'],
+          semanticOverlap: 0.05,
+        },
+      ],
+      [],
+      uEn,
+    );
+    assert.equal(weakOnly.responseMode, 'no_match');
+    assert.equal(weakOnly.primary.length, 0);
   });
 });

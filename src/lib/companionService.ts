@@ -5,6 +5,7 @@ import type {
   CompanionConfig,
   CompanionPerformanceReport,
   CompanionQueryIntent,
+  CompanionResponseMode,
   CompanionSource,
   CompanionStatus,
   CompanionTiming,
@@ -119,6 +120,8 @@ export async function sendCompanionMessage(input: {
   reply: string;
   sources: CompanionSource[];
   relatedMemories: CompanionSource[];
+  responseMode?: CompanionResponseMode;
+  confidenceNote?: string;
   toolsUsed: string[];
   modelName: string;
 }> {
@@ -132,6 +135,8 @@ export async function sendCompanionMessage(input: {
         reply?: string;
         sources?: CompanionSource[];
         relatedMemories?: CompanionSource[];
+        responseMode?: CompanionResponseMode;
+        confidenceNote?: string;
         toolsUsed?: string[];
         modelName?: string;
         error?: string;
@@ -144,6 +149,8 @@ export async function sendCompanionMessage(input: {
     reply: data.reply,
     sources: Array.isArray(data.sources) ? data.sources : [],
     relatedMemories: Array.isArray(data.relatedMemories) ? data.relatedMemories : [],
+    responseMode: data.responseMode,
+    confidenceNote: typeof data.confidenceNote === 'string' ? data.confidenceNote : undefined,
     toolsUsed: Array.isArray(data.toolsUsed) ? data.toolsUsed : [],
     modelName: data.modelName || 'gemini-helium',
   };
@@ -162,6 +169,8 @@ export interface CompanionStreamCallbacks {
     reply?: string;
     sources: CompanionSource[];
     relatedMemories: CompanionSource[];
+    responseMode?: CompanionResponseMode;
+    confidenceNote?: string;
     timing: CompanionTiming;
     modelName: string;
     intent: CompanionQueryIntent;
@@ -226,6 +235,8 @@ function dispatchSseBlock(
       reply?: string;
       sources?: CompanionSource[];
       relatedMemories?: CompanionSource[];
+      responseMode?: CompanionResponseMode;
+      confidenceNote?: string;
       timing?: CompanionTiming;
       modelName?: string;
       intent?: CompanionQueryIntent;
@@ -236,6 +247,8 @@ function dispatchSseBlock(
         reply: typeof p.reply === 'string' ? p.reply : undefined,
         sources: Array.isArray(p.sources) ? p.sources : [],
         relatedMemories: Array.isArray(p.relatedMemories) ? p.relatedMemories : [],
+        responseMode: p.responseMode,
+        confidenceNote: typeof p.confidenceNote === 'string' ? p.confidenceNote : undefined,
         timing: p.timing,
         modelName: p.modelName || 'gemini-helium',
         intent: p.intent || 'general',
@@ -282,6 +295,8 @@ export async function streamCompanionMessage(
     callbacks.onDone?.({
       sources: fallback.sources,
       relatedMemories: fallback.relatedMemories,
+      responseMode: fallback.responseMode,
+      confidenceNote: fallback.confidenceNote,
       timing: {
         timestamp: new Date().toISOString(),
         intent: 'general',

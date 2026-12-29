@@ -16,6 +16,10 @@ import {
 } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import {
+  DEFAULT_CONTINUING_TIME_CONFIG,
+  normalizeContinuingTimeConfig,
+} from './continuingTime';
+import {
   DEFAULT_MUSEUM_ROOMS,
   DEFAULT_REFLECTIONS,
   DEFAULT_SITE_CONFIG,
@@ -61,6 +65,7 @@ import type {
   CandleHolderLock,
   CandleVarietyConfig,
   ConsentRecord,
+  ContinuingTimeConfig,
   GardenEvent,
   GardenPlant,
   GardenSpecies,
@@ -245,16 +250,55 @@ const inFlightPublicArchive = new Map<string, Promise<MemorialArchiveData>>();
 
 const adminWorkspaceCache: { data: AdminWorkspaceData | null; ts: number } = { data: null, ts: 0 };
 let inFlightAdminWorkspace: Promise<AdminWorkspaceData> | null = null;
+let cachedContinuingTimeConfig: { data: ContinuingTimeConfig; ts: number } | null = null;
+let inFlightContinuingTimeConfig: Promise<ContinuingTimeConfig> | null = null;
 
 export function invalidatePublicArchiveCache(): void {
   cachedSiteConfig = null;
+  cachedContinuingTimeConfig = null;
   publicArchiveCache.clear();
 }
 
 export function invalidateAdminWorkspaceCache(): void {
   cachedSiteConfig = null;
+  cachedContinuingTimeConfig = null;
   adminWorkspaceCache.data = null;
   adminWorkspaceCache.ts = 0;
+}
+
+export async function fetchContinuingTimeConfig(
+  options: { forceRefresh?: boolean } = {},
+): Promise<ContinuingTimeConfig> {
+  const now = Date.now();
+  if (
+    !options.forceRefresh &&
+    cachedContinuingTimeConfig &&
+    now - cachedContinuingTimeConfig.ts < ARCHIVE_CACHE_TTL_MS
+  ) {
+    return cachedContinuingTimeConfig.data;
+  }
+  if (!options.forceRefresh && inFlightContinuingTimeConfig) {
+    return inFlightContinuingTimeConfig;
+  }
+
+  const task = (async (): Promise<ContinuingTimeConfig> => {
+    try {
+      const snap = await getDoc(doc(db, 'continuingTimeConfig', 'main'));
+      const cfg = snap.exists()
+        ? normalizeContinuingTimeConfig(snap.data() as Partial<ContinuingTimeConfig>)
+        : { ...DEFAULT_CONTINUING_TIME_CONFIG };
+      cachedContinuingTimeConfig = { data: cfg, ts: Date.now() };
+      return cfg;
+    } catch {
+      // Fall back to confirmed default date_only config if doc does not exist or network is unreachable
+      return { ...DEFAULT_CONTINUING_TIME_CONFIG };
+    } finally {
+      inFlightContinuingTimeConfig = null;
+    }
+  })();
+
+  inFlightContinuingTimeConfig = task;
+  return task;
 }
 
 export async function fetchPublicSiteConfig(
@@ -1115,6 +1159,7 @@ export interface AdminWorkspaceData {
   consentRecords: ConsentRecord[];
   reflections: ReflectionPassage[];
   admins: AdminUser[];
+  continuingTimeConfig: ContinuingTimeConfig;
 }
 
 async function fetchAdminCollection<T>(name: string, maxDocs = 200): Promise<T[]> {
@@ -1165,6 +1210,7 @@ export async function loadAdminWorkspace(
           () => fetchAdminCollection<ConsentRecord>('consentRecords', 250),
           () => fetchAdminCollection<ReflectionPassage>('reflections', 60),
           () => fetchAdminCollection<AdminUser>('admins', 40),
+          () => fetchContinuingTimeConfig({ forceRefresh: options.forceRefresh }).catch(() => ({ ...DEFAULT_CONTINUING_TIME_CONFIG })),
         ],
         5,
       );
@@ -1187,6 +1233,7 @@ export async function loadAdminWorkspace(
         consentRecords,
         reflections,
         admins,
+        continuingTimeConfig,
       ] = results as [
         Awaited<ReturnType<typeof getDoc>>,
         MuseumRoom[],
@@ -1205,6 +1252,7 @@ export async function loadAdminWorkspace(
         ConsentRecord[],
         ReflectionPassage[],
         AdminUser[],
+        ContinuingTimeConfig,
       ];
 
       const config: SiteConfig = configSnap.exists()
@@ -1229,6 +1277,7 @@ export async function loadAdminWorkspace(
         consentRecords,
         reflections: reflections.sort((a, b) => a.orderIndex - b.orderIndex),
         admins,
+        continuingTimeConfig,
       };
       adminWorkspaceCache.data = workspaceData;
       adminWorkspaceCache.ts = Date.now();
@@ -1314,6 +1363,41 @@ export async function saveSiteConfig(config: SiteConfig): Promise<void> {
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'siteConfig/main');
+  }
+}
+
+export async function saveContinuingTimeConfig(
+  draft: Partial<ContinuingTimeConfig>,
+): Promise<ContinuingTimeConfig> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Administrator sign-in is required to update The Time That Continues configuration.');
+  }
+  const normalized = normalizeContinuingTimeConfig(draft);
+  const payload = {
+    configId: 'main' as const,
+    startDate: normalized.startDate,
+    startTime: normalized.startTime,
+    startPrecision: normalized.startPrecision,
+    timezone: 'Asia/Kathmandu' as const,
+    startTimestampIso: normalized.startTimestampIso,
+    note: normalized.note,
+    updatedBy: user.uid,
+    updatedAt: serverTimestamp(),
+  };
+  try {
+    const existing = await getDoc(doc(db, 'continuingTimeConfig', 'main'));
+    if (existing.exists()) {
+      await updateDoc(doc(db, 'continuingTimeConfig', 'main'), payload);
+    } else {
+      await setDoc(doc(db, 'continuingTimeConfig', 'main'), payload);
+    }
+    invalidatePublicArchiveCache();
+    invalidateAdminWorkspaceCache();
+    cachedContinuingTimeConfig = { data: normalized, ts: Date.now() };
+    return normalized;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'continuingTimeConfig/main');
   }
 }
 

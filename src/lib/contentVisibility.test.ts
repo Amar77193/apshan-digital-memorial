@@ -424,7 +424,7 @@ test('Scenario 11: keepTopMenuVisible round-trips through JSON config and shows 
   const topBarItems = resolvedMenu.filter(
     (m) => m.showDesktop && m.showInPrimaryBar && m.id !== 'home' && m.effectiveAction !== 'hide',
   );
-  assert.deepEqual(topBarItems.map((m) => m.id), ['wall', 'timeline', 'garden']);
+  assert.deepEqual(topBarItems.map((m) => m.id), ['wall', 'timeline', 'garden', 'time']);
   assert.ok(topBarItems.every((m) => m.effectiveAction === 'under_development' && m.effectiveBadge === 'In Progress'));
   for (const item of topBarItems) {
     const access = evaluatePageAccess(item.id, archive, reloaded, { isAdmin: false });

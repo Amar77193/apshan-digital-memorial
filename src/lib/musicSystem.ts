@@ -19,6 +19,7 @@ export const MUSIC_PAGES: MusicPageMeta[] = [
   { key: 'constellation', label: 'Apshan Constellation', group: 'Core Pages' },
   { key: 'garden', label: 'Living Remembrance Garden', group: 'Memorial Spaces' },
   { key: 'candles', label: 'Candle Remembrance Area', group: 'Memorial Spaces' },
+  { key: 'time', label: 'The Time That Continues', group: 'Memorial Spaces' },
   { key: 'voices', label: 'Voice & Audio Archive', group: 'Archive Collections' },
   { key: 'memories', label: 'Memories from Others', group: 'Memorial Spaces' },
   { key: 'media', label: 'Photographs & Videos', group: 'Archive Collections' },

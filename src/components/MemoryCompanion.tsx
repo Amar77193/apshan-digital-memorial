@@ -1,16 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
-  BookOpen,
   ExternalLink,
   Maximize2,
-  MessageSquare,
   Minimize2,
   RotateCcw,
-  Sparkles,
   Square,
   X,
 } from 'lucide-react';
+import { CompanionCatMascot } from './CompanionCatMascot';
 import { ArchiveImage } from './ArchiveImage';
 import { fetchCompanionStatus, streamCompanionMessage } from '../lib/companionService';
 import { sanitizeUrl } from '../lib/firebase';
@@ -243,9 +241,25 @@ export function MemoryCompanion({
   const [messages, setMessages] = useState<CompanionChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [inviteDismissed, setInviteDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem('memory_companion_invite_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [inviteReady, setInviteReady] = useState(false);
+  const [promptIndex, setPromptIndex] = useState(0);
+  const [catHovered, setCatHovered] = useState(false);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (open || inviteDismissed) return;
+    const t = window.setTimeout(() => setInviteReady(true), 800);
+    return () => window.clearTimeout(t);
+  }, [open, inviteDismissed]);
 
   useEffect(() => {
     let active = true;
@@ -286,9 +300,28 @@ export function MemoryCompanion({
     [personName, status?.availableCategories, allWallItems],
   );
 
+  useEffect(() => {
+    if (open || inviteDismissed || suggestions.length <= 1) return;
+    const interval = window.setInterval(() => {
+      setPromptIndex((prev) => (prev + 1) % suggestions.length);
+    }, 8500);
+    return () => window.clearInterval(interval);
+  }, [open, inviteDismissed, suggestions.length]);
+
   // Hide floating button inside admin workspace or if explicitly disabled
   if (activeSection === 'admin' && !open) return null;
   if (status && !status.enabled && !open) return null;
+
+  const dismissInvite = () => {
+    setInviteDismissed(true);
+    try {
+      sessionStorage.setItem('memory_companion_invite_dismissed', '1');
+    } catch {
+      // Ignore storage errors in restricted browsing modes
+    }
+  };
+
+  const featuredPrompt = suggestions[promptIndex % Math.max(1, suggestions.length)] || '';
 
   const stopGeneration = () => {
     abortRef.current?.abort();
@@ -316,10 +349,12 @@ export function MemoryCompanion({
                 text: '',
                 sources: undefined,
                 relatedMemories: undefined,
+                responseMode: undefined,
+                confidenceNote: undefined,
                 error: false,
                 stopped: false,
                 streaming: true,
-                statusLabel: 'Searching the memory archive...',
+                statusLabel: 'Understanding your question...',
                 retryPrompt: clean,
               }
             : m,
@@ -339,7 +374,7 @@ export function MemoryCompanion({
         text: '',
         createdAt: new Date(now).toISOString(),
         streaming: true,
-        statusLabel: 'Searching the memory archive...',
+        statusLabel: 'Understanding your question...',
         retryPrompt: clean,
       };
       setMessages((prev) => [...prev, userMsg, placeholderMsg]);
@@ -362,12 +397,15 @@ export function MemoryCompanion({
           },
         },
         {
-          onStatus: () => {
-            // Keep loading indicator uniform and hide internal routing/search activity
+          onStatus: ({ stage, label }) => {
+            const safeLabel =
+              stage === 'searching'
+                ? 'Searching the memory archive...'
+                : label === 'Understanding your question...'
+                  ? label
+                  : 'Understanding your question...';
             setMessages((prev) =>
-              prev.map((m) =>
-                m.id === assistantId ? { ...m, statusLabel: 'Searching the memory archive...' } : m,
-              ),
+              prev.map((m) => (m.id === assistantId ? { ...m, statusLabel: safeLabel } : m)),
             );
           },
           onDelta: (delta) => {
@@ -380,7 +418,12 @@ export function MemoryCompanion({
               ),
             );
           },
-          onDone: ({ reply, sources, relatedMemories }) => {
+          onDone: ({ reply, sources, relatedMemories, responseMode, confidenceNote }) => {
+            const showCitations =
+              responseMode !== 'conversational' &&
+              responseMode !== 'clarifying' &&
+              responseMode !== 'off_topic' &&
+              responseMode !== 'no_match';
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId
@@ -390,8 +433,14 @@ export function MemoryCompanion({
                         (reply && reply.trim()) ||
                         accumulated ||
                         'I could not find enough recorded evidence in the archive to answer that.',
-                      sources,
-                      relatedMemories,
+                      sources: showCitations ? sources : [],
+                      relatedMemories:
+                        showCitations && responseMode !== 'partial_confidence' && sources.length > 0
+                          ? relatedMemories
+                          : [],
+                      responseMode,
+                      confidenceNote:
+                        responseMode === 'partial_confidence' ? confidenceNote : undefined,
                       streaming: false,
                       statusLabel: undefined,
                     }
@@ -477,20 +526,89 @@ export function MemoryCompanion({
 
   return (
     <>
-      {/* Subtle Floating Trigger Button */}
+      {/* Friendly Cartoon Cat Mascot & Welcoming Recommendation Bubble */}
       {!open && (
-        <button
-          type="button"
-          onClick={() => {
-            setOpen(true);
-            window.setTimeout(() => inputRef.current?.focus(), 120);
-          }}
-          aria-label="Open The Memory Companion"
-          className="fixed bottom-[max(0.5rem,env(safe-area-inset-bottom))] right-[max(0.5rem,env(safe-area-inset-right))] z-40 inline-flex items-center gap-1.5 px-2.5 sm:px-4 min-h-[28px] sm:min-h-[44px] py-1.5 sm:py-3 bg-[#252525] text-[#F5F2EC] border border-[#3C3933] shadow-md sm:shadow-lg hover:bg-[#3A3732] active:bg-[#1B1A17] transition-colors cursor-pointer whitespace-nowrap"
-        >
-          <MessageSquare className="w-3 h-3 sm:w-4 sm:h-4 text-[#D8C5AE]" strokeWidth={1.6} />
-          <span className="text-[9.5px] sm:text-xs font-medium tracking-[0.02em]">Ask About His Life</span>
-        </button>
+        <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] right-[max(0.75rem,env(safe-area-inset-right))] z-40 flex items-end gap-2.5 sm:gap-3 pointer-events-none">
+          {/* Speech Bubble Recommendation (shown on visit until dismissed) */}
+          {inviteReady && !inviteDismissed && (
+            <div
+              role="region"
+              aria-label="Memory Companion suggestion"
+              className="companion-bubble-in pointer-events-auto relative mb-2 sm:mb-3 max-w-[210px] sm:max-w-[258px] bg-[#FFFFFF] border border-[#D8D1C6] rounded-2xl shadow-lg px-3 py-2.5 sm:px-3.5 sm:py-3 text-left"
+            >
+              <button
+                type="button"
+                onClick={dismissInvite}
+                aria-label="Dismiss suggestion"
+                className="absolute top-1.5 right-1.5 w-6 h-6 flex items-center justify-center rounded-full text-[#8E887E] hover:text-[#252525] hover:bg-[#F5F2EC] transition-colors cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+              <div className="pr-5 space-y-1">
+                <p className="font-serif text-[13px] sm:text-[16px] leading-tight text-[#252525]">
+                  Ask me about his life
+                </p>
+                <p className="text-[9.5px] sm:text-[11.5px] leading-snug text-[#6A655D]">
+                  I can guide you through his memories, music, friends, and stories.
+                </p>
+              </div>
+              {featuredPrompt && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    dismissInvite();
+                    setOpen(true);
+                    window.setTimeout(() => {
+                      submitPrompt(featuredPrompt);
+                    }, 80);
+                  }}
+                  className="mt-2 w-full text-left px-2.5 py-1.5 bg-[#F5F2EC] hover:bg-[#EAE3D7] border border-[#E4E0D8] hover:border-[#8B7460] rounded-lg text-[9.5px] sm:text-[11px] leading-snug text-[#252525] transition-colors cursor-pointer line-clamp-2"
+                >
+                  <span className="text-[#8B7460] font-medium">Try: </span>
+                  {featuredPrompt}
+                </button>
+              )}
+              {/* Small speech bubble tail pointing toward the cat mascot */}
+              <span
+                aria-hidden="true"
+                className="hidden sm:block absolute -right-[7px] bottom-4 w-3 h-3 bg-[#FFFFFF] border-r border-t border-[#D8D1C6] rotate-45"
+              />
+            </div>
+          )}
+
+          {/* Circular Classic Cartoon Cat Face Trigger */}
+          <div className="relative group pointer-events-auto shrink-0">
+            {(inviteDismissed || !inviteReady) && (
+              <span
+                aria-hidden="true"
+                className="hidden sm:block pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-200 absolute right-full mr-2.5 top-1/2 -translate-y-1/2 px-3 py-1.5 bg-[#252525] text-[#F5F2EC] text-xs font-medium whitespace-nowrap rounded-lg shadow-md"
+              >
+                Ask about his life
+              </span>
+            )}
+            <button
+              type="button"
+              onMouseEnter={() => setCatHovered(true)}
+              onMouseLeave={() => setCatHovered(false)}
+              onFocus={() => setCatHovered(true)}
+              onBlur={() => setCatHovered(false)}
+              onClick={() => {
+                dismissInvite();
+                setCatHovered(false);
+                setOpen(true);
+                window.setTimeout(() => inputRef.current?.focus(), 120);
+              }}
+              aria-label="Open The Memory Companion"
+              className="companion-cat-bob relative w-[56px] h-[56px] sm:w-[72px] sm:h-[72px] rounded-full p-0.5 bg-[#F5F2EC] border-2 border-[#8B7460] shadow-xl hover:border-[#232323] hover:scale-105 hover:-rotate-2 active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#232323]"
+            >
+              <CompanionCatMascot
+                active={catHovered}
+                allowSleep={true}
+                className="rounded-full"
+              />
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Companion Chat Drawer / Full-Screen Mode */}
@@ -507,16 +625,18 @@ export function MemoryCompanion({
         >
           {/* Header */}
           <div className="px-3 sm:px-5 pt-[max(0.5rem,env(safe-area-inset-top))] md:pt-4 pb-2 sm:pb-3.5 bg-[#FFFFFF] border-b border-[#E4E0D8] flex items-center justify-between gap-2 shrink-0">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Sparkles className="w-3 h-3 sm:w-4 sm:h-4 text-[#9A846E] shrink-0" strokeWidth={1.6} />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-[38px] h-[38px] sm:w-11 sm:h-11 rounded-full border border-[#8B7460]/60 bg-[#F5F2EC] overflow-hidden shrink-0">
+                <CompanionCatMascot active={sending} isThinking={sending} allowSleep={false} />
+              </div>
+              <div className="min-w-0">
                 <h2 className="font-serif text-[13px] sm:text-[1.35rem] leading-none text-[#252525] truncate">
                   The Memory Companion
                 </h2>
+                <p className="text-[8.5px] sm:text-[11px] text-[#77736C] mt-0.5 sm:mt-1 truncate">
+                  Answers grounded in saved archive records.
+                </p>
               </div>
-              <p className="text-[8.5px] sm:text-[11px] text-[#77736C] mt-0.5 sm:mt-1 truncate">
-                Answers grounded in saved archive records.
-              </p>
             </div>
             <div className="flex items-center gap-0.5 shrink-0">
               {messages.length > 0 && (
@@ -577,9 +697,9 @@ export function MemoryCompanion({
             <div className={fullScreen ? 'max-w-3xl mx-auto space-y-5' : 'space-y-5'}>
               {messages.length === 0 ? (
                 <div className="py-6 space-y-6">
-                  <div className="space-y-2 text-center">
-                    <div className="w-10 h-10 mx-auto border border-[#DDD7CB] bg-[#FFFFFF] flex items-center justify-center text-[#9A846E]">
-                      <BookOpen className="w-4 h-4" strokeWidth={1.5} />
+                  <div className="space-y-2.5 text-center">
+                    <div className="w-[64px] h-[64px] sm:w-[76px] sm:h-[76px] mx-auto rounded-full border-2 border-[#8B7460]/70 bg-[#FFFFFF] overflow-hidden shadow-sm">
+                      <CompanionCatMascot active={true} allowSleep={false} />
                     </div>
                     <h3 className="font-serif text-2xl md:text-3xl text-[#252525] leading-tight">
                       Read across the archive.
@@ -643,7 +763,7 @@ export function MemoryCompanion({
                           </>
                         ) : msg.streaming ? (
                           <p className="text-xs text-[#77736C] italic">
-                            Searching the memory archive...
+                            {msg.statusLabel || 'Understanding your question...'}
                           </p>
                         ) : msg.stopped ? (
                           <div className="flex items-center gap-3 text-xs text-[#77736C]">
@@ -678,12 +798,24 @@ export function MemoryCompanion({
                       )}
                     </div>
 
-                    {/* Primary Supporting Archive Citations (shown ONLY after response completes) */}
-                    {msg.role === 'assistant' && !msg.streaming && msg.sources && msg.sources.length > 0 && (
-                      <div className="w-full space-y-1.5 pt-1">
-                        <div className="text-[10.5px] uppercase tracking-[0.12em] text-[#77736C]">
-                          Sources
-                        </div>
+                    {/* Primary Supporting Archive Citations (hidden for conversational/clarifying/off_topic/no_match) */}
+                    {msg.role === 'assistant' &&
+                      !msg.streaming &&
+                      msg.responseMode !== 'conversational' &&
+                      msg.responseMode !== 'clarifying' &&
+                      msg.responseMode !== 'off_topic' &&
+                      msg.responseMode !== 'no_match' &&
+                      msg.sources &&
+                      msg.sources.length > 0 && (
+                        <div className="w-full space-y-1.5 pt-1">
+                          {msg.responseMode === 'partial_confidence' && msg.confidenceNote && (
+                            <p className="px-3 py-2 bg-[#EFECE5] border border-[#D8D1C6] text-[11px] text-[#5C574F] leading-snug italic">
+                              {msg.confidenceNote}
+                            </p>
+                          )}
+                          <div className="text-[10.5px] uppercase tracking-[0.12em] text-[#77736C]">
+                            Sources
+                          </div>
                         <div
                           className={`grid gap-2 ${
                             fullScreen ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
@@ -744,9 +876,16 @@ export function MemoryCompanion({
                       </div>
                     )}
 
-                    {/* Strictly Separated Related Memories (0–3 genuinely connected records; omitted if empty) */}
+                    {/* Strictly Separated Related Memories (hidden on non-search, partial-confidence, or empty primary) */}
                     {msg.role === 'assistant' &&
                       !msg.streaming &&
+                      msg.responseMode !== 'conversational' &&
+                      msg.responseMode !== 'clarifying' &&
+                      msg.responseMode !== 'off_topic' &&
+                      msg.responseMode !== 'partial_confidence' &&
+                      msg.responseMode !== 'no_match' &&
+                      msg.sources &&
+                      msg.sources.length > 0 &&
                       msg.relatedMemories &&
                       msg.relatedMemories.length > 0 && (
                         <div className="w-full space-y-1.5 pt-2 border-t border-[#E6E0D6]">

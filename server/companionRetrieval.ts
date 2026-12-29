@@ -44,7 +44,45 @@ export type RetrievalIntent =
   | 'date'
   | 'related'
   | 'complex'
+  | 'conversational'
+  | 'clarifying'
+  | 'off_topic'
   | 'general';
+
+export type IntentClass =
+  | 'greeting'
+  | 'thanks'
+  | 'farewell'
+  | 'acknowledgement'
+  | 'meta_about_bot'
+  | 'chitchat'
+  | 'off_topic'
+  | 'ambiguous'
+  | 'archive_overview'
+  | 'archive_search';
+
+export type ResponseMode =
+  | 'conversational'
+  | 'clarifying'
+  | 'off_topic'
+  | 'grounded'
+  | 'partial_confidence'
+  | 'no_match';
+
+export type IntentConfidence = 'high' | 'medium' | 'low';
+
+export type ClassifierSource = 'rule_guardrail' | 'ai_classifier' | 'rule_fallback';
+
+export interface IntentDecision {
+  intentClass: IntentClass;
+  needsSearch: boolean;
+  confidence: IntentConfidence;
+  language: ResponseLanguage;
+  resolvedQuery: string;
+  topicHint?: string;
+  clarificationPrompt?: string;
+  classifierSource: ClassifierSource;
+}
 
 export type ResponseScope = 'concise' | 'context' | 'broad' | 'collection';
 
@@ -146,6 +184,7 @@ export interface QueryUnderstanding {
 export interface RankedRecord {
   record: RetrievalRecord;
   score: number;
+  contentScore?: number;
   relevanceLevel: RelevanceLevel;
   evidenceType: EvidenceType;
   evidenceLabel: string;
@@ -196,6 +235,8 @@ export const RETRIEVAL_STOP_WORDS = new Set([
   'k', 'ko', 'ma', 'lai', 'xa', 'cha', 'thiyo', 'ke', 'kaha', 'kasari', 'bhan', 'bhana', 'bata',
   'dekhau', 'dekhaunu', 'barema', 'sabai', 'pani', 'ra', 'ni', 'ho', 'hun', 'garna', 'gara',
   'usko', 'unle', 'unako', 'tapai', 'malai', 'kasto', 'kun',
+  'hi', 'hello', 'hey', 'namaste', 'namaskar', 'thanks', 'thank', 'bye', 'goodbye', 'ok', 'okay',
+  'dhanyabad', 'hola', 'hmm', 'uh',
 ]);
 
 // Spelling-preserving canonical alias groups (never merges distinct entities)
@@ -368,10 +409,313 @@ export function detectLanguage(query: string): ResponseLanguage {
   if (/[\u0900-\u097F]/.test(query)) return 'nepali';
   const q = query.toLowerCase();
   const romanizedMarkers = [
-    /\b(k|ke|ko|ma|lai|xa|cha|thiyo|thiyen|kasto|kaha|kasari|kina|bhan|bhana|dekhau|barema|sabai|usko|unako|sathi|parivar|manparne|beluka|geet|gana|tasbir|kurakani)\b/,
+    /\b(k|ke|ko|ma|lai|xa|cha|thiyo|thiyen|kasto|kaha|kasari|kina|bhan|bhana|dekhau|barema|sabai|usko|unako|sathi|parivar|manparne|beluka|geet|gana|tasbir|kurakani|namaste|namaskar|dhanyabad|sanchai|huncha|thik)\b/,
   ];
   if (romanizedMarkers.some((re) => re.test(q))) return 'romanized_nepali';
   return 'english';
+}
+
+// -----------------------------------------------------------------------------
+// Stage 0: Instant Rule Guardrails & Conservative Fallback (Before DB Search)
+// -----------------------------------------------------------------------------
+function normalizeGuardrailInput(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/[!?.,;:~"'`()[\]{}।—–-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function isExplicitOverviewQuery(query: string): boolean {
+  const q = normalizeGuardrailInput(query);
+  if (!q) return false;
+  return [
+    /\b(overview|summary|archive summary|full story|life story|whole story|tell me about his life|about his life|who was he|who is he|who was apshan|who is apshan)\b/,
+    /\b(what is in this archive|what s in this archive|what is saved here|what memories are in this archive|what memories are here|what do you have|what can i find here|show everything|tell me everything|all categories|archive stats|statistics)\b/,
+    /\b(apshan barema|usko barema sabai|yo archive ma ke ke cha|ke ke cha yaha|k k cha yaha|pura jankari|jivan barema)\b/,
+    /(के के छ|के-के छ|सारांश|जीवन बारेमा|पूरा जानकारी|को हुन्|को थिए|आर्काइभमा के छ)/,
+  ].some((re) => re.test(q));
+}
+
+export function evaluateRuleGuardrail(
+  query: string,
+  history?: { role: 'user' | 'assistant'; text: string }[],
+): IntentDecision | null {
+  const raw = query.trim();
+  const norm = normalizeGuardrailInput(raw);
+  const language = detectLanguage(raw);
+  const hasHistory = Boolean(history && history.some((h) => h.text.trim().length > 0));
+
+  if (!norm) {
+    return {
+      intentClass: 'ambiguous',
+      needsSearch: false,
+      confidence: 'high',
+      language,
+      resolvedQuery: '',
+      classifierSource: 'rule_guardrail',
+    };
+  }
+
+  // Exact/short greetings (never catch "hi, did he play PUBG?")
+  if (
+    /^(?:hi+|hello+|hey+|heyy+|yo+|hola|hii+|sup|good morning|good afternoon|good evening|namaste+|namaskar+|pranam|salam|sanchai|sanchai hunuhuncha|sanchai xau|sanchai chau|k cha|ke cha|k xa|ke xa|kasto cha|kasto xa|how are you|how r u|how are u|hi there|hello there|hey there|नमस्ते|नमस्कार|प्रणाम|सन्चै हुनुहुन्छ|सन्चै छ|के छ|कस्तो छ)(?: (?:there|friend|companion|bro|bhai|dai|didi|sir|madam|ji))?$/.test(
+      norm,
+    )
+  ) {
+    return {
+      intentClass: 'greeting',
+      needsSearch: false,
+      confidence: 'high',
+      language,
+      resolvedQuery: raw,
+      classifierSource: 'rule_guardrail',
+    };
+  }
+
+  // Thanks / gratitude
+  if (
+    /^(?:thanks?|thank you(?: so much| very much)?|thank u|thx|ty|tysm|appreciate it|much appreciated|cheers|dhanyabad|dhanyawad|dherai dhanyabad|धन्यवाद|धेरै धन्यवाद)(?: (?:a lot|very much|so much|ji))?$/.test(
+      norm,
+    )
+  ) {
+    return {
+      intentClass: 'thanks',
+      needsSearch: false,
+      confidence: 'high',
+      language,
+      resolvedQuery: raw,
+      classifierSource: 'rule_guardrail',
+    };
+  }
+
+  // Farewells
+  if (
+    /^(?:bye+|goodbye+|good bye|see you(?: soon| later)?|cya|take care|good night|goodnight|gn|tata|bida|la bye|फेरि भेटौंला|शुभ रात्री|बाइ|बिदा)$/.test(
+      norm,
+    )
+  ) {
+    return {
+      intentClass: 'farewell',
+      needsSearch: false,
+      confidence: 'high',
+      language,
+      resolvedQuery: raw,
+      classifierSource: 'rule_guardrail',
+    };
+  }
+
+  // Short acknowledgements / fillers
+  if (
+    /^(?:ok+|okay+|kk?|got it|gotcha|understood|sure|cool|nice|great|awesome|wonderful|lovely|alright|right|fine|sounds good|makes sense|hmm+|hm+|oh+|ah+|uh+|wow|yes|yeah|yep|yup|no|nope|thik cha|thik xa|thikai cha|huncha|hunxa|la|lala|हुन्छ|ठिक छ|ल|बुझेँ|ए|ओके|अँ)$/.test(
+      norm,
+    )
+  ) {
+    return {
+      intentClass: 'acknowledgement',
+      needsSearch: false,
+      confidence: 'high',
+      language,
+      resolvedQuery: raw,
+      classifierSource: 'rule_guardrail',
+    };
+  }
+
+  // Meta questions about the companion itself
+  if (
+    /^(?:who are you|what are you|what is this|what can you do|what do you do|how do you work|how can you help(?: me)?|help|help me|introduce yourself|what should i ask|what can i ask|timi ko hau|tapai ko hunuhuncha|timi ke garna sakchau|tapai ke garna saknuhuncha|तिमी को हौ|तपाईं को हुनुहुन्छ|के गर्न सक्छौ|के सोध्न सक्छु)$/.test(
+      norm,
+    )
+  ) {
+    return {
+      intentClass: 'meta_about_bot',
+      needsSearch: false,
+      confidence: 'high',
+      language,
+      resolvedQuery: raw,
+      classifierSource: 'rule_guardrail',
+    };
+  }
+
+  // Unresolved ambiguous fragments when no conversation subject exists yet
+  const isAmbiguousFragment =
+    /^(?:tell me more|more|more please|what else|anything else|that one|that|this one|this|it|about him|him|what about him|and him|and then|what then|continue|go on|keep going|explain|explain more|elaborate|details|more details|say more|yes tell me|ajhai bhana|ajhai bhanana|aru ke|aru kehi|tyo|yo|त्यो|यो|अझै भन|अरु के|अरु केही|थप भन)$/.test(
+      norm,
+    );
+  if (isAmbiguousFragment && !hasHistory) {
+    return {
+      intentClass: 'ambiguous',
+      needsSearch: false,
+      confidence: 'high',
+      language,
+      resolvedQuery: raw,
+      classifierSource: 'rule_guardrail',
+    };
+  }
+
+  return null;
+}
+
+const VALID_INTENT_CLASSES = new Set<IntentClass>([
+  'greeting',
+  'thanks',
+  'farewell',
+  'acknowledgement',
+  'meta_about_bot',
+  'chitchat',
+  'off_topic',
+  'ambiguous',
+  'archive_overview',
+  'archive_search',
+]);
+
+export function parseAiIntentDecision(
+  rawJson: string,
+  originalQuery: string,
+  defaultLanguage: ResponseLanguage,
+): IntentDecision | null {
+  try {
+    const trimmed = rawJson.trim();
+    const start = trimmed.indexOf('{');
+    const end = trimmed.lastIndexOf('}');
+    if (start === -1 || end === -1 || end <= start) return null;
+    const parsed = JSON.parse(trimmed.slice(start, end + 1)) as Record<string, unknown>;
+    const rawIntent = typeof parsed.intentClass === 'string' ? parsed.intentClass.trim() : '';
+    if (!VALID_INTENT_CLASSES.has(rawIntent as IntentClass)) return null;
+    const intentClass = rawIntent as IntentClass;
+
+    // Enforce invariant: only archive_overview and archive_search may search the database
+    const needsSearch = intentClass === 'archive_overview' || intentClass === 'archive_search';
+    const rawConf = typeof parsed.confidence === 'string' ? parsed.confidence : 'medium';
+    const confidence: IntentConfidence =
+      rawConf === 'high' || rawConf === 'medium' || rawConf === 'low' ? rawConf : 'medium';
+
+    const rawLang = typeof parsed.language === 'string' ? parsed.language : '';
+    const language: ResponseLanguage =
+      rawLang === 'nepali' || rawLang === 'romanized_nepali' || rawLang === 'english'
+        ? rawLang
+        : defaultLanguage;
+
+    const resolvedQuery =
+      typeof parsed.resolvedQuery === 'string' && parsed.resolvedQuery.trim().length > 0
+        ? parsed.resolvedQuery.trim().slice(0, 300)
+        : originalQuery.trim().slice(0, 300);
+
+    const topicHint =
+      typeof parsed.topicHint === 'string' && parsed.topicHint.trim().length > 0
+        ? parsed.topicHint.trim().slice(0, 80)
+        : undefined;
+
+    const clarificationPrompt =
+      typeof parsed.clarificationPrompt === 'string' && parsed.clarificationPrompt.trim().length > 0
+        ? parsed.clarificationPrompt.trim().slice(0, 260)
+        : undefined;
+
+    return {
+      intentClass,
+      needsSearch,
+      confidence,
+      language,
+      resolvedQuery,
+      topicHint,
+      clarificationPrompt,
+      classifierSource: 'ai_classifier',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function buildConservativeFallbackDecision(
+  query: string,
+  history?: { role: 'user' | 'assistant'; text: string }[],
+  personAliases?: Set<string>,
+): IntentDecision {
+  const guard = evaluateRuleGuardrail(query, history);
+  if (guard) return { ...guard, classifierSource: 'rule_fallback' };
+
+  const raw = query.trim();
+  const norm = normalizeGuardrailInput(raw);
+  const language = detectLanguage(raw);
+
+  // Obvious off-topic queries that should never trigger archive search
+  if (
+    /\b(weather|forecast|temperature|stock price|bitcoin|crypto|python code|javascript code|write code|debug|recipe for|capital of|who won the world cup|tell me a joke|translate this|math problem|calculate)\b/.test(
+      norm,
+    )
+  ) {
+    return {
+      intentClass: 'off_topic',
+      needsSearch: false,
+      confidence: 'medium',
+      language,
+      resolvedQuery: raw,
+      classifierSource: 'rule_fallback',
+    };
+  }
+
+  // Explicit archive overview only
+  if (isExplicitOverviewQuery(raw)) {
+    return {
+      intentClass: 'archive_overview',
+      needsSearch: true,
+      confidence: 'medium',
+      language,
+      resolvedQuery: raw,
+      classifierSource: 'rule_fallback',
+    };
+  }
+
+  // If ultra-short with zero archive-relevant tokens, ask for clarification instead of blind search
+  const tokens = Array.from(tokenizeRetrievalText(norm));
+  const nonPerson =
+    personAliases && personAliases.size > 0
+      ? tokens.filter((t) => !personAliases.has(t))
+      : tokens;
+  if (nonPerson.length === 0 && !/\b(19|20)\d{2}\b/.test(norm)) {
+    return {
+      intentClass: 'ambiguous',
+      needsSearch: false,
+      confidence: 'low',
+      language,
+      resolvedQuery: raw,
+      classifierSource: 'rule_fallback',
+    };
+  }
+
+  return {
+    intentClass: 'archive_search',
+    needsSearch: true,
+    confidence: 'medium',
+    language,
+    resolvedQuery: raw,
+    classifierSource: 'rule_fallback',
+  };
+}
+
+export function buildConfidenceNote(language: ResponseLanguage): string {
+  if (language === 'nepali') {
+    return 'आर्काइभमा ठ्याक्कै मिल्दो रेकर्ड प्रमाणित भएन; यी सबैभन्दा नजिकका सम्बन्धित रेकर्डहरू हुन्।';
+  }
+  if (language === 'romanized_nepali') {
+    return 'Archive ma thakkai mildo record pramanit bhayena; yi sabai bhanda najikka sambandhit record haru hun.';
+  }
+  return 'No exact match was confirmed in the archive; these are the closest related records.';
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function matchesTokenInText(text: string, tok: string): boolean {
+  if (!tok || !text) return false;
+  // Require strict word boundaries for short ASCII tokens so "hi" never matches "his" / "historical"
+  const isAscii = /^[a-z0-9]+$/.test(tok);
+  if (isAscii && tok.length <= 4) {
+    return new RegExp(`\\b${escapeRegExp(tok)}\\b`).test(text);
+  }
+  return text.includes(tok);
 }
 
 // -----------------------------------------------------------------------------
@@ -1160,32 +1504,32 @@ export function rankAndTierCandidates(
       matchedFields.add('title');
     }
 
-    // B. Keyword & domain-expanded token matching
+    // B. Keyword & domain-expanded token matching (word-boundary safe for short tokens)
     let directHits = 0;
     for (const tok of understanding.expandedTerms) {
       if (tok.length < 2) continue;
       let hit = false;
-      if (titleL.includes(tok)) {
+      if (matchesTokenInText(titleL, tok)) {
         contentScore += 9;
         matchedFields.add('title');
         hit = true;
       }
-      if (peopleL.includes(tok)) {
+      if (matchesTokenInText(peopleL, tok)) {
         contentScore += 7;
         matchedFields.add('people');
         hit = true;
       }
-      if (locL.includes(tok)) {
+      if (matchesTokenInText(locL, tok)) {
         contentScore += 7;
         matchedFields.add('location');
         hit = true;
       }
-      if (labelL.includes(tok)) {
+      if (matchesTokenInText(labelL, tok)) {
         contentScore += 5;
         matchedFields.add('label');
         hit = true;
       }
-      if (subL.includes(tok)) {
+      if (matchesTokenInText(subL, tok)) {
         contentScore += 4;
         matchedFields.add('subtitle');
         hit = true;
@@ -1195,7 +1539,7 @@ export function rankAndTierCandidates(
         matchedFields.add('category');
         hit = true;
       }
-      if (descL.includes(tok)) {
+      if (matchesTokenInText(descL, tok)) {
         contentScore += 4;
         matchedFields.add('description');
         hit = true;
@@ -1303,6 +1647,7 @@ export function rankAndTierCandidates(
     scored.push({
       record: rec,
       score,
+      contentScore,
       relevanceLevel,
       evidenceType,
       evidenceLabel,
@@ -1346,15 +1691,18 @@ export function rankAndTierCandidates(
   // If a concise favorite query has e.g. both a bare Favorite record AND a rich Memory recollection,
   // keep the primary concise and surface the extra Level 1/2 recollection cleanly under Related Memories
   const overflowSupporting = l12.slice(understanding.primaryLimit).filter((x) => !primaryKeys.has(x.record.key));
+  // If primary is empty, Related Memories must strictly stay empty (never show orphan related cards!)
   const related: RankedRecord[] = [];
-  const usedRelated = new Set<string>();
-  for (const cand of [...l3, ...overflowSupporting]) {
-    if (primaryKeys.has(cand.record.key) || usedRelated.has(cand.record.key)) continue;
-    // Only show genuinely relevant items in Related Memories (never fill just to hit a count)
-    if (cand.score < 10 && !linkedKeys.has(cand.record.key)) continue;
-    usedRelated.add(cand.record.key);
-    related.push(cand);
-    if (related.length >= understanding.relatedLimit) break;
+  if (primary.length > 0) {
+    const usedRelated = new Set<string>();
+    for (const cand of [...l3, ...overflowSupporting]) {
+      if (primaryKeys.has(cand.record.key) || usedRelated.has(cand.record.key)) continue;
+      // Only show genuinely relevant items in Related Memories (never fill just to hit a count)
+      if (cand.score < 12 && !linkedKeys.has(cand.record.key)) continue;
+      usedRelated.add(cand.record.key);
+      related.push(cand);
+      if (related.length >= understanding.relatedLimit) break;
+    }
   }
 
   // Check favorite confirmation caveat
@@ -1392,5 +1740,74 @@ export function rankAndTierCandidates(
     excludedCount,
     favoriteEvidenceNote,
     contradictions,
+  };
+}
+
+export interface ConfidenceAssessment {
+  responseMode: 'grounded' | 'partial_confidence' | 'no_match';
+  primary: RankedRecord[];
+  related: RankedRecord[];
+  confidenceNote?: string;
+}
+
+export function assessMatchConfidence(
+  primaryRanked: RankedRecord[],
+  relatedRanked: RankedRecord[],
+  understanding: QueryUnderstanding,
+  options?: { isExplicitOverview?: boolean; isCollectionRequest?: boolean },
+): ConfidenceAssessment {
+  if (primaryRanked.length === 0) {
+    return {
+      responseMode: 'no_match',
+      primary: [],
+      related: [],
+    };
+  }
+
+  // Explicit overview or collection requests with valid curated records are grounded
+  if (options?.isExplicitOverview || options?.isCollectionRequest) {
+    return {
+      responseMode: 'grounded',
+      primary: primaryRanked,
+      related: relatedRanked,
+    };
+  }
+
+  // Strong exact match: at least one Level 1 record OR solid Level 2 record with clear content overlap
+  const hasStrongMatch = primaryRanked.some((p) => {
+    const cScore = typeof p.contentScore === 'number' ? p.contentScore : p.score - 6;
+    if (p.relevanceLevel === 1) return true;
+    return p.relevanceLevel === 2 && p.score >= 20 && cScore >= 12;
+  });
+
+  if (hasStrongMatch) {
+    return {
+      responseMode: 'grounded',
+      primary: primaryRanked,
+      related: relatedRanked,
+    };
+  }
+
+  // Partial / close match: keep only genuinely close matches above minimum floor + explicit note
+  const closeHits = primaryRanked
+    .filter((p) => {
+      const cScore = typeof p.contentScore === 'number' ? p.contentScore : p.score - 6;
+      return cScore >= 8 && p.score >= 14;
+    })
+    .slice(0, 3);
+
+  if (closeHits.length === 0) {
+    return {
+      responseMode: 'no_match',
+      primary: [],
+      related: [],
+    };
+  }
+
+  return {
+    responseMode: 'partial_confidence',
+    primary: closeHits,
+    related: [],
+    confidenceNote: buildConfidenceNote(understanding.language),
   };
 }

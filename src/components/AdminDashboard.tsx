@@ -21,6 +21,7 @@ import {
   removeDocument,
   saveAdminRecord,
   saveCandleVarietiesConfig,
+  saveContinuingTimeConfig,
   saveGardenEvent,
   saveLegacyInitiative,
   saveMuseumItem,
@@ -35,11 +36,17 @@ import {
   updateTableEntryDetails,
   type AdminWorkspaceData,
 } from '../lib/memorialService';
+import {
+  DEFAULT_CONTINUING_TIME_CONFIG,
+  formatKathmanduDateTime,
+  kathmanduDateTimeToUtcMs,
+} from '../lib/continuingTime';
 import { GARDEN_BEDS, resolvePlantWorldPos, worldToLegacyPercent } from '../lib/gardenCatalog';
 import { auth, BOOTSTRAPPED_ADMIN_EMAIL, googleProvider } from '../lib/firebase';
 import { AUDIO_CATEGORY_LABELS } from '../lib/defaults';
 import type {
   AudioCategory,
+  ContinuingTimeConfig,
   GardenPlant,
   MemoryFormat,
   MemoryPromptKey,
@@ -145,6 +152,10 @@ export function AdminDashboard({
 
   // Editable Profile draft
   const [profileDraft, setProfileDraft] = useState<SiteConfig | null>(null);
+  const [timeConfigDraft, setTimeConfigDraft] = useState<ContinuingTimeConfig>(
+    DEFAULT_CONTINUING_TIME_CONFIG,
+  );
+  const [savingTimeConfig, setSavingTimeConfig] = useState(false);
 
   // Room & Museum Item creation/editing drafts
   const museumFormRef = useRef<HTMLFormElement | null>(null);
@@ -375,6 +386,7 @@ export function AdminDashboard({
         const data = await loadAdminWorkspace({ forceRefresh });
         setWorkspace(data);
         setProfileDraft(data.config);
+        setTimeConfigDraft(data.continuingTimeConfig || DEFAULT_CONTINUING_TIME_CONFIG);
         if (data.rooms[0]) {
           setNewItem((prev) => ({ ...prev, roomId: prev.roomId || data.rooms[0].id }));
         }
@@ -645,6 +657,7 @@ export function AdminDashboard({
 
         {/* A. Profile & Writing */}
         {activeTab === 'profile' && profileDraft && (
+          <div className="space-y-8 max-w-3xl">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -656,7 +669,7 @@ export function AdminDashboard({
                 setErrorMsg(err instanceof Error ? err.message : 'Could not save profile.');
               }
             }}
-            className="max-w-3xl space-y-5 bg-[#FAF7F2] border border-[#D8D1C6] p-7"
+            className="space-y-5 bg-[#FAF7F2] border border-[#D8D1C6] p-7"
           >
             <h2 className="font-serif text-3xl">Personal profile & editorial text</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -704,6 +717,134 @@ export function AdminDashboard({
               Save profile & copy
             </button>
           </form>
+
+          {/* The Time That Continues — Origin Date & Verified Passing Timestamp (Asia/Kathmandu) */}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (savingTimeConfig) return;
+              setErrorMsg('');
+              if (timeConfigDraft.startPrecision === 'exact' && !timeConfigDraft.startTime.trim()) {
+                setErrorMsg('Please enter a valid 24-hour time (HH:MM or HH:MM:SS) in Nepal Time, or select Date Only.');
+                return;
+              }
+              setSavingTimeConfig(true);
+              try {
+                const saved = await saveContinuingTimeConfig(timeConfigDraft);
+                setTimeConfigDraft(saved);
+                await refreshWorkspace();
+                flash('The Time That Continues anchor configuration saved.');
+              } catch (err) {
+                setErrorMsg(
+                  err instanceof Error ? err.message : 'Could not save time configuration.',
+                );
+              } finally {
+                setSavingTimeConfig(false);
+              }
+            }}
+            className="space-y-4 bg-[#FAF7F2] border border-[#D8D1C6] p-7"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-serif text-2xl">The Time That Continues · Origin Timestamp</h2>
+                <p className="text-xs text-[#5E584F] mt-0.5">
+                  Confirmed date is anchored in fixed Nepal Time (Asia/Kathmandu · UTC+05:45). Keep Date Only until an exact time of day is verified.
+                </p>
+              </div>
+              {onNavigate && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('time')}
+                  className="px-3 py-1.5 border border-[#445648] text-xs text-[#2E4234] hover:bg-[#EDE6DA] cursor-pointer"
+                >
+                  Open 3D Time Spiral →
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <label className="block space-y-1 text-xs text-[#5E584F]">
+                <span>Precision mode</span>
+                <select
+                  value={timeConfigDraft.startPrecision}
+                  onChange={(e) =>
+                    setTimeConfigDraft({
+                      ...timeConfigDraft,
+                      startPrecision: e.target.value as 'date_only' | 'exact',
+                    })
+                  }
+                  className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm"
+                >
+                  <option value="date_only">Confirmed Date Only (20 Dec 2026)</option>
+                  <option value="exact">Exact Confirmed Time (Nepal Time)</option>
+                </select>
+              </label>
+              <label className="block space-y-1 text-xs text-[#5E584F]">
+                <span>Confirmed date (YYYY-MM-DD)</span>
+                <input
+                  type="date"
+                  required
+                  value={timeConfigDraft.startDate}
+                  onChange={(e) =>
+                    setTimeConfigDraft({ ...timeConfigDraft, startDate: e.target.value })
+                  }
+                  className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm"
+                />
+              </label>
+              <label className="block space-y-1 text-xs text-[#5E584F]">
+                <span>Time of day · NPT (HH:MM:SS)</span>
+                <input
+                  type="time"
+                  step={1}
+                  disabled={timeConfigDraft.startPrecision === 'date_only'}
+                  value={timeConfigDraft.startTime}
+                  onChange={(e) =>
+                    setTimeConfigDraft({ ...timeConfigDraft, startTime: e.target.value })
+                  }
+                  className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm disabled:opacity-45"
+                />
+              </label>
+            </div>
+
+            <label className="block space-y-1 text-xs text-[#5E584F]">
+              <span>Optional verification note</span>
+              <input
+                type="text"
+                maxLength={400}
+                value={timeConfigDraft.note}
+                onChange={(e) =>
+                  setTimeConfigDraft({ ...timeConfigDraft, note: e.target.value })
+                }
+                placeholder="Shown subtly on The Time That Continues page if filled"
+                className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm"
+              />
+            </label>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-[#5E584F]">
+              <span className="tabular-nums">
+                {(() => {
+                  if (timeConfigDraft.startPrecision === 'exact' && timeConfigDraft.startTime) {
+                    const ms = kathmanduDateTimeToUtcMs(
+                      timeConfigDraft.startDate,
+                      timeConfigDraft.startTime,
+                    );
+                    if (ms !== null) {
+                      return `Active timestamp: ${formatKathmanduDateTime(ms, true, true)} · UTC: ${new Date(ms).toISOString()}`;
+                    }
+                  }
+                  return 'Date-only anchor: no exact time of day assumed or displayed.';
+                })()}
+              </span>
+              <button
+                type="submit"
+                disabled={savingTimeConfig}
+                className="px-5 py-2.5 bg-[#232323] text-[#F5F1E9] text-xs cursor-pointer disabled:opacity-50"
+              >
+                {savingTimeConfig ? 'Saving...' : 'Save time spiral anchor'}
+              </button>
+            </div>
+          </form>
+          </div>
         )}
 
         {/* Archive & Importers */}

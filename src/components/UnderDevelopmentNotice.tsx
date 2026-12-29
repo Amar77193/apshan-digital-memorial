@@ -51,13 +51,13 @@ export function UnderDevelopmentNotice({
     <section className="min-h-[68vh] flex items-center justify-center px-5 py-16 md:py-24 bg-[#F5F1E9]">
       <div className="max-w-2xl w-full bg-[#FAF7F2] border border-[#D8D1C6] p-8 md:p-12 text-center space-y-6">
         <div className="space-y-3">
-          <p className="text-[11px] uppercase tracking-[0.16em] text-[#6E5B4A]">
+          <p className="inline-flex items-center justify-center px-3 py-1 rounded-[2px] border border-[#0468C7] bg-[#057CEB] text-[10.5px] font-medium uppercase tracking-[0.16em] text-white shadow-[0_1px_3px_rgba(5,124,235,0.28)] nav-soon-box">
             {notice.statusLabel || 'Under Development'}
           </p>
           <h1 className="font-serif text-3xl md:text-4xl text-[#232323] leading-tight">
             {notice.heading}
           </h1>
-          <div className="w-12 h-px bg-[#C9BFAF] mx-auto" />
+          <div className="w-12 h-px bg-[#057CEB]/45 mx-auto" />
         </div>
 
         <p className="text-sm md:text-[15px] leading-[1.75] text-[#4E4840] max-w-xl mx-auto">

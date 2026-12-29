@@ -5,15 +5,25 @@ import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
 import { parseMemoryEntry } from '../src/lib/personalMemoryMeta.ts';
 import {
+  assessMatchConfidence,
+  buildConservativeFallbackDecision,
   buildEntityRelationships,
   classifyEvidenceType,
+  detectLanguage,
+  evaluateRuleGuardrail,
   findCorroboratedFavoriteTitles,
+  parseAiIntentDecision,
   rankAndTierCandidates,
   sanitizeCompanionReply,
   understandQuery,
+  type ClassifierSource,
   type EntityRelationship,
+  type IntentClass,
+  type IntentDecision,
   type QueryUnderstanding,
   type RankedRecord,
+  type ResponseLanguage,
+  type ResponseMode,
   type ResponseScope,
   type RetrievalIntent,
 } from './companionRetrieval.ts';
@@ -273,6 +283,9 @@ export interface CompanionSourcePayload {
 export interface RequestTiming {
   timestamp: string;
   intent: QueryIntent;
+  intentClass?: IntentClass;
+  responseMode?: ResponseMode;
+  classifierSource?: ClassifierSource;
   modelName: string;
   thinkingLevel: 'minimal' | 'low' | 'medium';
   cacheHit: boolean;
@@ -329,6 +342,8 @@ interface ScoredRecord {
 interface RetrievalResult {
   intent: QueryIntent;
   scope: ResponseScope;
+  responseMode: 'grounded' | 'partial_confidence' | 'no_match';
+  confidenceNote?: string;
   understanding: QueryUnderstanding;
   targetCategories: CompanionCategoryKey[];
   records: IndexedRecord[];
@@ -367,6 +382,8 @@ const queryCache = new Map<
   string,
   {
     indexVersion: number;
+    responseMode: 'grounded' | 'partial_confidence' | 'no_match';
+    confidenceNote?: string;
     records: IndexedRecord[];
     primaryRanked: RankedRecord[];
     relatedRecords: { record: IndexedRecord; reason: string; evidenceLabel?: string }[];
@@ -386,6 +403,8 @@ const answerCache = new Map<
     reply: string;
     sources: CompanionSourcePayload[];
     relatedMemories: CompanionSourcePayload[];
+    responseMode: ResponseMode;
+    confidenceNote?: string;
     intent: QueryIntent;
     modelName: string;
     thinkingLevel: 'minimal' | 'low' | 'medium';
@@ -2707,18 +2726,22 @@ function retrieveScopedEvidence(
   route: ReturnType<typeof classifyQuery>,
   dbRetrievalMs: number,
   context?: { activeSection?: string; selectedMemoryKey?: string; selectedConversationId?: string },
+  options?: { isExplicitOverview?: boolean },
 ): RetrievalResult {
   const searchStart = performance.now();
   const qLower = query.trim().toLowerCase();
   const understanding = route.understanding;
+  const isExplicitOverview = Boolean(options?.isExplicitOverview);
 
-  const cacheKey = `${idx.version}|${route.intent}|${qLower}|${context?.selectedMemoryKey || ''}|${context?.selectedConversationId || ''}`;
+  const cacheKey = `${idx.version}|${isExplicitOverview ? 'ov' : 'sr'}|${route.intent}|${qLower}|${context?.selectedMemoryKey || ''}|${context?.selectedConversationId || ''}`;
   const cached = queryCache.get(cacheKey);
   if (cached && cached.indexVersion === idx.version && Date.now() - cached.ts < INDEX_TTL_MS) {
     metrics.cacheHits += 1;
     return {
       intent: route.intent,
       scope: route.scope,
+      responseMode: cached.responseMode,
+      confidenceNote: cached.confidenceNote,
       understanding,
       targetCategories: route.targetCategories,
       records: cached.records,
@@ -2793,53 +2816,20 @@ function retrieveScopedEvidence(
     },
   );
 
-  let primaryRanked = tiered.primary;
-  const relatedMap = new Map<string, { record: IndexedRecord; reason: string; evidenceLabel?: string }>();
-  const primaryKeys = new Set(primaryRanked.map((p) => p.record.key));
+  let rawPrimary = tiered.primary;
+  const rawRelated: RankedRecord[] = tiered.related;
 
-  // Add strictly relevant Level 3 items from tiering (never padded!)
-  for (const r of tiered.related) {
-    if (primaryKeys.has(r.record.key) || relatedMap.has(r.record.key)) continue;
-    relatedMap.set(r.record.key, {
-      record: r.record,
-      reason: 'Related memory',
-      evidenceLabel: r.evidenceLabel,
-    });
-    if (relatedMap.size >= understanding.relatedLimit) break;
-  }
-
-  // Add explicit curator memoryLinks (only if within topic alignment and not already primary)
-  if (relatedMap.size < understanding.relatedLimit && primaryRanked.length > 0) {
-    for (const p of primaryRanked.slice(0, 3)) {
-      for (const ml of idx.linksByKey.get(p.record.key) || []) {
-        const otherKey = ml.sourceKey === p.record.key ? ml.targetKey : ml.sourceKey;
-        if (primaryKeys.has(otherKey) || relatedMap.has(otherKey)) continue;
-        const other = idx.byKey.get(otherKey);
-        if (!other) continue;
-        const ev = classifyEvidenceType(other, { corroboratedTitles: idx.corroboratedTitles });
-        if (ev.evidenceType === 'unverified_suggestion') continue;
-        relatedMap.set(otherKey, {
-          record: other,
-          reason: ml.note || 'Linked memory',
-          evidenceLabel: ev.evidenceLabel,
-        });
-        if (relatedMap.size >= understanding.relatedLimit) break;
-      }
-      if (relatedMap.size >= understanding.relatedLimit) break;
-    }
-  }
-
-  // ONLY populate broad overview / collection requests when the user asked broadly and nothing ranked
-  if (primaryRanked.length === 0 && (route.intent === 'overview' || route.intent === 'collection')) {
+  // Populate broad representative items ONLY when the user explicitly asked for an overview or collection
+  if (rawPrimary.length === 0 && (isExplicitOverview || route.intent === 'collection')) {
     const fallbackPool: IndexedRecord[] = [];
     if (route.intent === 'collection' && allowedCats.size < ALL_COMPANION_CATEGORIES.length) {
       for (const cat of allowedCats) {
         fallbackPool.push(...(idx.byCategoryKey.get(cat) || []));
       }
-    } else {
+    } else if (isExplicitOverview) {
       fallbackPool.push(...collectDiverseRepresentatives(idx, understanding.primaryLimit, new Set()));
     }
-    primaryRanked = fallbackPool
+    rawPrimary = fallbackPool
       .map((record) => ({
         record,
         ev: classifyEvidenceType(record, { corroboratedTitles: idx.corroboratedTitles }),
@@ -2848,13 +2838,58 @@ function retrieveScopedEvidence(
       .slice(0, understanding.primaryLimit)
       .map(({ record, ev }) => ({
         record,
-        score: 10,
+        score: 12,
+        contentScore: 12,
         relevanceLevel: 2 as const,
         evidenceType: ev.evidenceType,
         evidenceLabel: ev.evidenceLabel,
         matchedFields: [],
         semanticOverlap: 0,
       }));
+  }
+
+  // Assess match confidence BEFORE attaching related memories or curator links
+  const assessment = assessMatchConfidence(rawPrimary, rawRelated, understanding, {
+    isExplicitOverview,
+    isCollectionRequest: route.intent === 'collection',
+  });
+
+  const primaryRanked = assessment.primary;
+  const relatedMap = new Map<string, { record: IndexedRecord; reason: string; evidenceLabel?: string }>();
+  const primaryKeys = new Set(primaryRanked.map((p) => p.record.key));
+
+  // Add strictly relevant Level 3 items only when primary is strong/grounded
+  if (assessment.responseMode === 'grounded' && primaryRanked.length > 0) {
+    for (const r of assessment.related) {
+      if (primaryKeys.has(r.record.key) || relatedMap.has(r.record.key)) continue;
+      relatedMap.set(r.record.key, {
+        record: r.record as IndexedRecord,
+        reason: 'Related memory',
+        evidenceLabel: r.evidenceLabel,
+      });
+      if (relatedMap.size >= understanding.relatedLimit) break;
+    }
+
+    // Add explicit curator memoryLinks only to verified high-confidence primary hits
+    if (relatedMap.size < understanding.relatedLimit) {
+      for (const p of primaryRanked.slice(0, 3)) {
+        for (const ml of idx.linksByKey.get(p.record.key) || []) {
+          const otherKey = ml.sourceKey === p.record.key ? ml.targetKey : ml.sourceKey;
+          if (primaryKeys.has(otherKey) || relatedMap.has(otherKey)) continue;
+          const other = idx.byKey.get(otherKey);
+          if (!other) continue;
+          const ev = classifyEvidenceType(other, { corroboratedTitles: idx.corroboratedTitles });
+          if (ev.evidenceType === 'unverified_suggestion') continue;
+          relatedMap.set(otherKey, {
+            record: other,
+            reason: ml.note || 'Linked memory',
+            evidenceLabel: ev.evidenceLabel,
+          });
+          if (relatedMap.size >= understanding.relatedLimit) break;
+        }
+        if (relatedMap.size >= understanding.relatedLimit) break;
+      }
+    }
   }
 
   // Conversation chunk retrieval (only when conversations are actually relevant)
@@ -2902,7 +2937,7 @@ function retrieveScopedEvidence(
       (rel.confidence === 'confirmed_in_record' || rel.confidence === 'remembered_by_contributor'),
   );
 
-  const finalRecords = primaryRanked.map((p) => p.record);
+  const finalRecords = primaryRanked.map((p) => p.record as IndexedRecord);
   const relatedRecords = Array.from(relatedMap.values()).slice(0, understanding.relatedLimit);
   const matchReasons = new Map<string, string>();
 
@@ -2912,6 +2947,8 @@ function retrieveScopedEvidence(
   }
   queryCache.set(cacheKey, {
     indexVersion: idx.version,
+    responseMode: assessment.responseMode,
+    confidenceNote: assessment.confidenceNote,
     records: finalRecords,
     primaryRanked,
     relatedRecords,
@@ -2926,6 +2963,8 @@ function retrieveScopedEvidence(
   return {
     intent: route.intent,
     scope: route.scope,
+    responseMode: assessment.responseMode,
+    confidenceNote: assessment.confidenceNote,
     understanding,
     targetCategories: route.targetCategories,
     records: finalRecords,
@@ -2965,6 +3004,11 @@ function buildRichContext(idx: ArchiveIndex, result: RetrievalResult): string {
   };
   parts.push(scopeGuidance[result.scope]);
 
+  if (result.responseMode === 'partial_confidence') {
+    parts.push(
+      'CONFIDENCE NOTE: No exact matching record was confirmed in the archive. Answer cautiously using only the closest related records below, and clearly note what is not confirmed.',
+    );
+  }
   if (result.favoriteEvidenceNote) {
     parts.push(`EVIDENCE NOTE: ${result.favoriteEvidenceNote}`);
   }
@@ -3100,7 +3144,265 @@ function buildPromptInput(
 }
 
 // -----------------------------------------------------------------------------
-// Streamed Execution (Hides Intermediate Search, Separates Primary vs Related)
+// Stage 2: Fast AI Intent Classifier (Rule Guardrail -> Gemini Helium JSON)
+// -----------------------------------------------------------------------------
+const INTENT_CLASSIFIER_SCHEMA = {
+  type: 'object',
+  properties: {
+    intentClass: {
+      type: 'string',
+      enum: [
+        'greeting',
+        'thanks',
+        'farewell',
+        'acknowledgement',
+        'meta_about_bot',
+        'chitchat',
+        'off_topic',
+        'ambiguous',
+        'archive_overview',
+        'archive_search',
+      ],
+    },
+    confidence: {
+      type: 'string',
+      enum: ['high', 'medium', 'low'],
+    },
+    language: {
+      type: 'string',
+      enum: ['english', 'nepali', 'romanized_nepali'],
+    },
+    resolvedQuery: {
+      type: 'string',
+    },
+    topicHint: {
+      type: 'string',
+    },
+    clarificationPrompt: {
+      type: 'string',
+    },
+  },
+  required: ['intentClass', 'confidence', 'language', 'resolvedQuery'],
+};
+
+async function classifyIntentWithAI(
+  message: string,
+  history: { role: 'user' | 'assistant'; text: string }[] | undefined,
+  activeSection: string | undefined,
+  personName: string,
+  parentSignal?: AbortSignal,
+): Promise<IntentDecision> {
+  const defaultLanguage = detectLanguage(message);
+  if (!isGeminiConfigured()) {
+    return buildConservativeFallbackDecision(message, history, cachedIndex?.personAliases);
+  }
+
+  const recentTurns = (history || [])
+    .filter((h) => (h.role === 'user' || h.role === 'assistant') && typeof h.text === 'string' && h.text.trim())
+    .slice(-4)
+    .map((h) => `${h.role === 'user' ? 'Visitor' : 'Companion'}: ${h.text.trim().slice(0, 220)}`)
+    .join('\n');
+
+  const prompt = [
+    `Recent conversation:\n${recentTurns || '(none)'}`,
+    `Active page section (passive hint only, NEVER turn a greeting into a search): ${activeSection || 'home'}`,
+    `Visitor message:\n${message.trim().slice(0, 600)}`,
+  ].join('\n\n');
+
+  const systemInstruction = [
+    `You are the intent classifier for The Memory Companion, a memorial archive guide dedicated to ${personName || 'Apshan Thapa Magar'}.`,
+    `Classify the visitor's message BEFORE any database search happens. Return ONLY valid JSON matching the schema.`,
+    `Categories:`,
+    `- greeting: greetings or casual check-ins ("hi", "hello", "namaste", "how are you", "hi there!")`,
+    `- thanks: expressions of gratitude ("thank you", "dhanyabad", "appreciate that")`,
+    `- farewell: goodbyes ("bye", "take care", "see you")`,
+    `- acknowledgement: brief replies ("ok", "got it", "nice", "interesting", "sounds good")`,
+    `- meta_about_bot: questions about the companion or how to use it ("who are you", "what can you help with")`,
+    `- chitchat: friendly casual remarks not asking for facts from the memorial archive`,
+    `- off_topic: unrelated tasks or world trivia (weather, coding, math, jokes, recipes, sports news not about him)`,
+    `- ambiguous: vague fragments or unresolved pronouns ("tell me more", "that one", "what about him?", "anything else?") whose subject CANNOT be clearly determined from recent conversation`,
+    `- archive_overview: EXPLICIT requests for an overall summary of the archive or ${personName || 'Apshan'}'s life ("what is in this archive?", "give me an overview of his life", "who was he?")`,
+    `- archive_search: specific questions about ${personName || 'Apshan'}'s life, memories, family, friends, work, EPS, Korea, music, movies, games, fashion, places, photos, videos, audio, conversations, or dates. Also use archive_search when the visitor clearly answers a previous clarifying question (e.g. "his EPS exam", "his friends").`,
+    `Rules:`,
+    `- Set resolvedQuery to a clean standalone English/Nepali search phrase resolving pronouns from recent conversation when clear.`,
+    `- When intentClass is "ambiguous", provide a brief, warm, respectful clarificationPrompt (1–2 sentences) in the visitor's language suggesting 2–3 natural topics (such as his work, friends, or favorite music).`,
+    `- Do NOT invent facts or assume a greeting is asking about the active page section.`,
+  ].join('\n');
+
+  const timeoutController = new AbortController();
+  const timer = setTimeout(() => timeoutController.abort(), 4500);
+  const onParentAbort = () => timeoutController.abort();
+  if (parentSignal) {
+    if (parentSignal.aborted) {
+      clearTimeout(timer);
+      return buildConservativeFallbackDecision(message, history, cachedIndex?.personAliases);
+    }
+    parentSignal.addEventListener('abort', onParentAbort, { once: true });
+  }
+
+  try {
+    const ai = getGeminiClient();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const response: any = await ai.interactions.create(
+      {
+        model: DEFAULT_MODEL,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        input: [{ type: 'user_input', content: [{ type: 'text', text: prompt }] }] as any,
+        system_instruction: systemInstruction,
+        generation_config: { thinking_level: 'minimal' },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: INTENT_CLASSIFIER_SCHEMA,
+        },
+        store: false,
+      },
+      { signal: timeoutController.signal },
+    );
+
+    const outText =
+      (typeof response?.output_text === 'string' && response.output_text) ||
+      (Array.isArray(response?.outputs)
+        ? response.outputs
+            .filter((o: { text?: unknown } | null) => o && typeof o.text === 'string')
+            .map((o: { text: string }) => o.text)
+            .join('')
+        : '');
+
+    const parsed = parseAiIntentDecision(outText, message, defaultLanguage);
+    if (parsed) return parsed;
+  } catch {
+    // Graceful conservative fallback on timeout or upstream error
+  } finally {
+    clearTimeout(timer);
+    if (parentSignal) parentSignal.removeEventListener('abort', onParentAbort);
+  }
+
+  return buildConservativeFallbackDecision(message, history, cachedIndex?.personAliases);
+}
+
+function buildDirectNonSearchReply(decision: IntentDecision, personName: string): string {
+  const name = personName || 'Apshan Thapa Magar';
+  const lang: ResponseLanguage = decision.language;
+
+  if (decision.intentClass === 'ambiguous' && decision.clarificationPrompt) {
+    return decision.clarificationPrompt;
+  }
+
+  if (lang === 'nepali') {
+    switch (decision.intentClass) {
+      case 'greeting':
+        return `नमस्ते। म ${name} को डिजिटल स्मृति आर्काइभको साथी (Memory Companion) हुँ। उहाँको जीवन, साथीभाइ, सम्झना, संगीत वा यात्राबारे के जान्न चाहनुहुन्छ?`;
+      case 'thanks':
+        return `स्वागत छ। ${name} को जीवन र आर्काइभका सम्झनाहरूबारे अरु केही जान्न मन लागेमा निस्फिक्री सोध्नुहोस्।`;
+      case 'farewell':
+        return `भेट्नु भएकोमा धन्यवाद। फेरि सम्झना हेर्न मन लागेमा म सधैं यहाँ छु।`;
+      case 'acknowledgement':
+        return `हुन्छ। ${name} को जीवन, परिवार, काम वा आर्काइभका अन्य सम्झनाबारे कुनै प्रश्न भए सोध्नुहोला।`;
+      case 'meta_about_bot':
+        return `म ${name} को स्वीकृत स्मृति आर्काइभमा आधारित भएर तपाईंको प्रश्नको उत्तर दिन मद्दत गर्छु। उहाँको जीवनयात्रा, साथीहरू, संगीत, काम वा कुनै खास सम्झनाबारे सोध्न सक्नुहुन्छ।`;
+      case 'ambiguous':
+        return `तपाईं कुन विषयमा थप जान्न चाहनुहुन्छ? उदाहरणका लागि उहाँको काम र कोरिया यात्रा, साथीभाइ र परिवारका सम्झना, वा मनपर्ने संगीत र चलचित्रबारे सोध्न सक्नुहुन्छ।`;
+      case 'off_topic':
+        return `म ${name} को डिजिटल स्मृति आर्काइभसँग सम्बन्धित प्रश्नहरूमा मात्र मद्दत गर्न सक्छु। उहाँको जीवन, सम्झना वा आर्काइभका रेकर्डहरूबारे सोध्न चाहनुहुन्छ भने मलाई भन्नुहोस्।`;
+      default:
+        return `नमस्ते। म ${name} को स्मृति आर्काइभबारे तपाईंको प्रश्न सुन्न तयार छु।`;
+    }
+  }
+
+  if (lang === 'romanized_nepali') {
+    switch (decision.intentClass) {
+      case 'greeting':
+        return `Namaste. Ma ${name} ko digital memorial archive ko Memory Companion hu. Unako jivan, sathi, samjhana, sangit wa yatra bare ke janna chahanuhuncha?`;
+      case 'thanks':
+        return `Swagat cha. ${name} ko jivan ra archive ka samjhana bare aru kehi janna man lagema sodhnuhola.`;
+      case 'farewell':
+        return `Dhanyabad. Pheri samjhana herna man lagema ma yahi chu.`;
+      case 'acknowledgement':
+        return `Huncha. ${name} ko jivan, parivar, kaam wa archive bare kehi prashna bhaye sodhnuhola.`;
+      case 'meta_about_bot':
+        return `Ma ${name} ko swikrit memorial archive ma aadharit bhayera tapai ko prashna ko uttar dinchu. Unako jivan, sathi, sangit, EPS ra Korea yatra, wa kunai khas samjhana bare sodhna saknuhuncha.`;
+      case 'ambiguous':
+        return `Tapai kun bishaya ma thap janna chahanuhuncha? Udaharan ko lagi unako kaam ra Korea yatra, sathiharu ra parivar ka samjhana, wa manparne sangit ra film bare sodhna saknuhuncha.`;
+      case 'off_topic':
+        return `Ma ${name} ko digital memorial archive sanga sambandhit prashna ma matra maddat garna sakchu. Unako jivan wa samjhana bare kei sodhna chahanuhuncha?`;
+      default:
+        return `Namaste. Ma ${name} ko archive bare tapai ko prashna sunna tayar chu.`;
+    }
+  }
+
+  switch (decision.intentClass) {
+    case 'greeting':
+      return `Hello. I am The Memory Companion for the memorial archive of ${name}. What would you like to explore about his life, memories, or stories preserved here?`;
+    case 'thanks':
+      return `You're welcome. Feel free to ask anytime if you would like to explore more of ${name}'s life and memories in the archive.`;
+    case 'farewell':
+      return `Take care. Thank you for spending time remembering ${name}.`;
+    case 'acknowledgement':
+      return `Of course. Let me know if you'd like to ask about a specific memory, person, place, or moment from ${name}'s life.`;
+    case 'meta_about_bot':
+      return `I am The Memory Companion for ${name}'s memorial archive. I answer questions strictly from approved public records here—feel free to ask about his life journey, work, friends and family, music, films, or specific memories.`;
+    case 'ambiguous':
+      return `Which part of ${name}'s life or archive would you like to hear more about? You could ask about his work and journey toward South Korea, memories shared by his family and friends, or his favorite music and movies.`;
+    case 'off_topic':
+      return `I can only help with questions about ${name}'s life and the records preserved in this memorial archive. Would you like to ask about one of his memories, milestones, or interests instead?`;
+    default:
+      return `Hello. I'm here to help you explore ${name}'s memorial archive whenever you have a question.`;
+  }
+}
+
+async function generateChitchatReply(
+  message: string,
+  language: ResponseLanguage,
+  personName: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const ai = getGeminiClient();
+  const langHint =
+    language === 'nepali'
+      ? 'Reply in Nepali (Devanagari).'
+      : language === 'romanized_nepali'
+        ? 'Reply in Romanized Nepali.'
+        : 'Reply in English.';
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const res: any = await ai.interactions.create(
+    {
+      model: DEFAULT_MODEL,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      input: [{ type: 'user_input', content: [{ type: 'text', text: message.trim().slice(0, 600) }] }] as any,
+      system_instruction: `You are The Memory Companion for the digital memorial archive of ${personName || 'Apshan Thapa Magar'}. Respond warmly, briefly (1–2 sentences), and respectfully to this casual remark without citing or inventing any archive facts. ${langHint}`,
+      generation_config: { thinking_level: 'minimal' },
+      store: false,
+    },
+    signal ? { signal } : undefined,
+  );
+
+  const outText =
+    (typeof res?.output_text === 'string' && res.output_text) ||
+    (Array.isArray(res?.outputs)
+      ? res.outputs
+          .filter((o: { text?: unknown } | null) => o && typeof o.text === 'string')
+          .map((o: { text: string }) => o.text)
+          .join('')
+      : '');
+  return outText.trim();
+}
+
+function decisionToResponseMode(intentClass: IntentClass): ResponseMode {
+  if (intentClass === 'ambiguous') return 'clarifying';
+  if (intentClass === 'off_topic') return 'off_topic';
+  return 'conversational';
+}
+
+function decisionToStreamIntent(intentClass: IntentClass): QueryIntent {
+  if (intentClass === 'ambiguous') return 'clarifying';
+  if (intentClass === 'off_topic') return 'off_topic';
+  return 'conversational';
+}
+
+// -----------------------------------------------------------------------------
+// Streamed Execution (Two-Stage Intent Gate -> Search ONLY When Needed)
 // -----------------------------------------------------------------------------
 export interface StreamChatCallbacks {
   onStatus: (stage: string, label: string, intent: QueryIntent) => void;
@@ -3115,6 +3417,8 @@ export interface StreamChatCallbacks {
     reply?: string;
     sources: CompanionSourcePayload[];
     relatedMemories: CompanionSourcePayload[];
+    responseMode: ResponseMode;
+    confidenceNote?: string;
     timing: RequestTiming;
     modelName: string;
     intent: QueryIntent;
@@ -3137,10 +3441,97 @@ export async function runCompanionChatStream(
 ): Promise<void> {
   const totalStart = performance.now();
 
-  // Single clean loading state — NEVER expose route internals or candidate matches
+  // Phase 1: neutral status while deciding whether this message needs an archive lookup
+  cb.onStatus('understanding', 'Understanding your question...', 'general');
+
+  // Stage 1: Instant Rule Guardrails (0ms, zero DB reads)
+  const classifyStart = performance.now();
+  let decision: IntentDecision | null = evaluateRuleGuardrail(input.message, input.history);
+  const warmPersonName = cachedIndex?.profile?.personFullName || 'Apshan Thapa Magar';
+
+  // Stage 2: Fast AI Intent Classifier (runs only when message isn't caught by instant guardrails)
+  if (!decision) {
+    decision = await classifyIntentWithAI(
+      input.message,
+      input.history,
+      input.context?.activeSection,
+      warmPersonName,
+      cb.signal,
+    );
+  }
+  const classifyMs = Number((performance.now() - classifyStart).toFixed(2));
+  if (cb.signal?.aborted) return;
+
+  // Short-circuit: Non-search intents NEVER query the archive database or display Sources / Related Memories
+  if (!decision.needsSearch) {
+    if (cachedIndex && !cachedIndex.config.enabled) {
+      throw Object.assign(
+        new Error('The Memory Companion is currently paused by the archive administrator.'),
+        { statusCode: 503 },
+      );
+    }
+
+    const responseMode = decisionToResponseMode(decision.intentClass);
+    const streamIntent = decisionToStreamIntent(decision.intentClass);
+    let reply = '';
+    let geminiInitMs = 0;
+    let generationMs = 0;
+
+    if (decision.intentClass === 'chitchat' && isGeminiConfigured()) {
+      try {
+        const gStart = performance.now();
+        reply = await generateChitchatReply(input.message, decision.language, warmPersonName, cb.signal);
+        geminiInitMs = Number((performance.now() - gStart).toFixed(2));
+        generationMs = geminiInitMs;
+      } catch {
+        reply = '';
+      }
+    }
+    if (!reply) {
+      reply = buildDirectNonSearchReply(decision, warmPersonName);
+    }
+    if (cb.signal?.aborted) return;
+
+    metrics.questionsAsked += 1;
+    cb.onDelta(reply);
+    const totalMs = Math.round(performance.now() - totalStart);
+    const timing: RequestTiming = {
+      timestamp: new Date().toISOString(),
+      intent: streamIntent,
+      intentClass: decision.intentClass,
+      responseMode,
+      classifierSource: decision.classifierSource,
+      modelName: decision.intentClass === 'chitchat' ? DEFAULT_MODEL : 'intent-gate',
+      thinkingLevel: 'minimal',
+      cacheHit: false,
+      sourceCount: 0,
+      classifyMs,
+      dbRetrievalMs: 0,
+      searchMs: 0,
+      contextPrepMs: 0,
+      geminiInitMs,
+      ttftMs: totalMs,
+      generationMs,
+      totalMs,
+    };
+    recordPerf(timing);
+
+    cb.onDone({
+      reply,
+      sources: [],
+      relatedMemories: [],
+      responseMode,
+      timing,
+      modelName: timing.modelName,
+      intent: streamIntent,
+      cacheHit: false,
+    });
+    return;
+  }
+
+  // Phase 2: Confirmed archive question — now notify visitor & load warm/cached public archive index
   cb.onStatus('searching', 'Searching the memory archive...', 'general');
 
-  // 1. Load warm/cached public archive index (permissions enforced at query time)
   const dbStart = performance.now();
   const idx = await getArchiveIndex(false);
   const dbRetrievalMs = Number((performance.now() - dbStart).toFixed(2));
@@ -3152,14 +3543,38 @@ export async function runCompanionChatStream(
     );
   }
 
-  // 2. Understand question intent, scope, language, and aliases internally
-  const classifyStart = performance.now();
-  const route = classifyQuery(input.message, input.context, idx.personAliases);
-  const classifyMs = Number((performance.now() - classifyStart).toFixed(2));
+  const isExplicitOverview = decision.intentClass === 'archive_overview';
+  const searchQuery = decision.resolvedQuery.trim() || input.message.trim();
+  const route = classifyQuery(searchQuery, input.context, idx.personAliases);
 
-  // Check cached factual answer (only when no multi-turn history or selected memory context)
+  // Prevent silent overview fallthrough unless the intent gate explicitly confirmed archive_overview
+  if (isExplicitOverview && route.intent !== 'overview') {
+    route.intent = 'overview';
+    route.scope = 'broad';
+    route.includeFullDossier = true;
+    route.targetCategories = [...ALL_COMPANION_CATEGORIES];
+    route.understanding = {
+      ...route.understanding,
+      intent: 'overview',
+      scope: 'broad',
+      includeFullDossier: true,
+      targetCategories: [...ALL_COMPANION_CATEGORIES],
+    };
+  } else if (!isExplicitOverview && route.intent === 'overview') {
+    route.intent = 'specific_memory';
+    route.scope = 'context';
+    route.includeFullDossier = false;
+    route.understanding = {
+      ...route.understanding,
+      intent: 'specific_memory',
+      scope: 'context',
+      includeFullDossier: false,
+    };
+  }
+
+  // Check cached factual answer (keyed with intentClass, section, context, and resolved searchQuery)
   const hasHistory = Boolean(input.history && input.history.length > 0);
-  const ansCacheKey = `${idx.version}|${input.message.trim().toLowerCase()}`;
+  const ansCacheKey = `${idx.version}|${decision.intentClass}|${input.context?.activeSection || ''}|${searchQuery.toLowerCase()}`;
   if (!hasHistory && !input.context?.selectedMemoryKey && (route.scope === 'concise' || route.scope === 'context')) {
     const hit = answerCache.get(ansCacheKey);
     if (hit && hit.indexVersion === idx.version && Date.now() - hit.ts < INDEX_TTL_MS) {
@@ -3171,6 +3586,9 @@ export async function runCompanionChatStream(
       const timing: RequestTiming = {
         timestamp: new Date().toISOString(),
         intent: hit.intent,
+        intentClass: decision.intentClass,
+        responseMode: hit.responseMode,
+        classifierSource: decision.classifierSource,
         modelName: hit.modelName,
         thinkingLevel: hit.thinkingLevel,
         cacheHit: true,
@@ -3186,8 +3604,11 @@ export async function runCompanionChatStream(
       };
       recordPerf(timing);
       cb.onDone({
+        reply: hit.reply,
         sources: hit.sources,
         relatedMemories: hit.relatedMemories,
+        responseMode: hit.responseMode,
+        confidenceNote: hit.confidenceNote,
         timing,
         modelName: hit.modelName,
         intent: hit.intent,
@@ -3197,8 +3618,10 @@ export async function runCompanionChatStream(
     }
   }
 
-  // 3. Hybrid multi-stage retrieval, deduplication, and Relevance Level 1–4 tiering
-  const retrieval = retrieveScopedEvidence(idx, input.message, route, dbRetrievalMs, input.context);
+  // 3. Hybrid multi-stage retrieval, strict confidence assessment, and Related Memories gating
+  const retrieval = retrieveScopedEvidence(idx, searchQuery, route, dbRetrievalMs, input.context, {
+    isExplicitOverview,
+  });
 
   // 4. Assemble strictly scoped grounded context bundle
   const prepStart = performance.now();
@@ -3243,7 +3666,6 @@ export async function runCompanionChatStream(
         firstTokenAt = performance.now();
       }
       fullReply += event.delta.text;
-      // Stream ONLY final answer text — never raw search results or intermediate metadata
       cb.onDelta(event.delta.text);
     }
   }
@@ -3255,24 +3677,39 @@ export async function runCompanionChatStream(
   const generationMs = firstTokenAt !== null ? Math.round(endAt - firstTokenAt) : 0;
   const totalMs = Math.round(endAt - totalStart);
 
-  // Build final separated Primary Sources (Levels 1–2) & Related Memories (0–3 genuine Level 3 items)
-  // NEVER expose matchReason, similarity scores, internal search terms, or collection names.
+  // Build final separated Primary Sources & Related Memories respecting responseMode
   const sanitizedReply = sanitizeCompanionReply(fullReply);
   const replyLower = sanitizedReply.toLowerCase();
-  const primarySources: CompanionSourcePayload[] = retrieval.primaryRanked
-    .map((p) => toSourcePayload(p.record, { evidenceLabel: p.evidenceLabel, includeMatchReason: false }))
-    .sort((a, b) => {
-      const aHit = a.title.length >= 3 && replyLower.includes(a.title.toLowerCase()) ? 1 : 0;
-      const bHit = b.title.length >= 3 && replyLower.includes(b.title.toLowerCase()) ? 1 : 0;
-      return bHit - aHit;
-    })
-    .slice(0, route.scope === 'concise' ? 3 : route.scope === 'collection' ? 16 : 6);
 
-  const primaryKeys = new Set(primarySources.map((s) => s.key));
-  const relatedMemories: CompanionSourcePayload[] = retrieval.relatedRecords
-    .filter((r) => !primaryKeys.has(r.record.key))
-    .slice(0, 3)
-    .map((r) => toSourcePayload(r.record, { evidenceLabel: r.evidenceLabel, includeMatchReason: false }));
+  let primarySources: CompanionSourcePayload[] = [];
+  let relatedMemories: CompanionSourcePayload[] = [];
+
+  if (retrieval.responseMode === 'grounded' || retrieval.responseMode === 'partial_confidence') {
+    const cap =
+      retrieval.responseMode === 'partial_confidence'
+        ? 3
+        : route.scope === 'concise'
+          ? 3
+          : route.scope === 'collection'
+            ? 16
+            : 6;
+    primarySources = retrieval.primaryRanked
+      .map((p) => toSourcePayload(p.record, { evidenceLabel: p.evidenceLabel, includeMatchReason: false }))
+      .sort((a, b) => {
+        const aHit = a.title.length >= 3 && replyLower.includes(a.title.toLowerCase()) ? 1 : 0;
+        const bHit = b.title.length >= 3 && replyLower.includes(b.title.toLowerCase()) ? 1 : 0;
+        return bHit - aHit;
+      })
+      .slice(0, cap);
+
+    if (retrieval.responseMode === 'grounded' && primarySources.length > 0) {
+      const primaryKeys = new Set(primarySources.map((s) => s.key));
+      relatedMemories = retrieval.relatedRecords
+        .filter((r) => !primaryKeys.has(r.record.key))
+        .slice(0, 3)
+        .map((r) => toSourcePayload(r.record, { evidenceLabel: r.evidenceLabel, includeMatchReason: false }));
+    }
+  }
 
   if (!hasHistory && !input.context?.selectedMemoryKey && sanitizedReply && (route.scope === 'concise' || route.scope === 'context')) {
     if (answerCache.size >= MAX_QUERY_CACHE) {
@@ -3284,6 +3721,8 @@ export async function runCompanionChatStream(
       reply: sanitizedReply,
       sources: primarySources,
       relatedMemories,
+      responseMode: retrieval.responseMode,
+      confidenceNote: retrieval.confidenceNote,
       intent: route.intent,
       modelName,
       thinkingLevel,
@@ -3297,6 +3736,9 @@ export async function runCompanionChatStream(
   const timing: RequestTiming = {
     timestamp: new Date().toISOString(),
     intent: route.intent,
+    intentClass: decision.intentClass,
+    responseMode: retrieval.responseMode,
+    classifierSource: decision.classifierSource,
     modelName,
     thinkingLevel,
     cacheHit: retrieval.cacheHit,
@@ -3316,6 +3758,8 @@ export async function runCompanionChatStream(
     reply: sanitizedReply,
     sources: primarySources,
     relatedMemories,
+    responseMode: retrieval.responseMode,
+    confidenceNote: retrieval.confidenceNote,
     timing,
     modelName,
     intent: route.intent,
@@ -3336,6 +3780,8 @@ export async function runCompanionChat(input: {
   reply: string;
   sources: CompanionSourcePayload[];
   relatedMemories: CompanionSourcePayload[];
+  responseMode: ResponseMode;
+  confidenceNote?: string;
   toolsUsed: string[];
   modelName: string;
   intent: QueryIntent;
@@ -3344,6 +3790,8 @@ export async function runCompanionChat(input: {
   let reply = '';
   let finalSources: CompanionSourcePayload[] = [];
   let finalRelated: CompanionSourcePayload[] = [];
+  let finalMode: ResponseMode = 'grounded';
+  let finalConfidenceNote: string | undefined;
   let finalTiming!: RequestTiming;
   let finalModel = DEFAULT_MODEL;
   let finalIntent: QueryIntent = 'general';
@@ -3357,6 +3805,8 @@ export async function runCompanionChat(input: {
     onDone: (payload) => {
       finalSources = payload.sources;
       finalRelated = payload.relatedMemories;
+      finalMode = payload.responseMode;
+      finalConfidenceNote = payload.confidenceNote;
       finalTiming = payload.timing;
       finalModel = payload.modelName;
       finalIntent = payload.intent;
@@ -3367,7 +3817,9 @@ export async function runCompanionChat(input: {
     reply: reply.trim(),
     sources: finalSources,
     relatedMemories: finalRelated,
-    toolsUsed: [`route:${finalIntent}`, 'hybrid:tiered'],
+    responseMode: finalMode,
+    confidenceNote: finalConfidenceNote,
+    toolsUsed: [`route:${finalIntent}`, `mode:${finalMode}`],
     modelName: finalModel,
     intent: finalIntent,
     timing: finalTiming,
@@ -3400,12 +3852,22 @@ export function getPerformanceReport() {
     total === 0 ? 0 : Math.round(perfHistory.reduce((s, t) => s + fn(t), 0) / total);
 
   const byIntent: Record<string, { count: number; avgTtftMs: number; avgTotalMs: number }> = {};
+  const byIntentClass: Record<string, number> = {};
+  let fallbackCount = 0;
+
   for (const entry of perfHistory) {
     const bucket = byIntent[entry.intent] || { count: 0, avgTtftMs: 0, avgTotalMs: 0 };
     bucket.count += 1;
     bucket.avgTtftMs += entry.ttftMs;
     bucket.avgTotalMs += entry.totalMs;
     byIntent[entry.intent] = bucket;
+
+    if (entry.intentClass) {
+      byIntentClass[entry.intentClass] = (byIntentClass[entry.intentClass] || 0) + 1;
+    }
+    if (entry.classifierSource === 'rule_fallback') {
+      fallbackCount += 1;
+    }
   }
   for (const k of Object.keys(byIntent)) {
     byIntent[k].avgTtftMs = Math.round(byIntent[k].avgTtftMs / byIntent[k].count);
@@ -3424,11 +3886,13 @@ export function getPerformanceReport() {
     avgGenerationMs: avg((t) => t.generationMs),
     avgTotalMs: avg((t) => t.totalMs),
     cacheHitRate: total === 0 ? 0 : Math.round((cacheHits / total) * 100),
+    classifierFallbackRate: total === 0 ? 0 : Math.round((fallbackCount / total) * 100),
     indexBuildMs: cachedIndex?.indexBuildMs ?? 0,
     queryCacheSize: queryCache.size,
     dossierActive: Boolean(cachedIndex?.dossier.charCount),
     dossierChars: cachedIndex?.dossier.charCount ?? 0,
     byIntent,
+    byIntentClass,
     recent: perfHistory.slice(-15).reverse(),
   };
 }

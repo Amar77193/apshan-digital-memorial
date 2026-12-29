@@ -1039,6 +1039,23 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["logId", "action", "targetType", "targetKey", "previousValue", "newValue", "summary", "actorUid", "actorEmail", "createdAt"]
+    },
+    "ContinuingTimeConfig": {
+      "title": "ContinuingTimeConfig",
+      "description": "Configuration for The Time That Continues 3D conical spiral origin date, optional verified passing time in Asia/Kathmandu, and curator note (doc ID 'main').",
+      "type": "object",
+      "properties": {
+        "configId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "startDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "startTime": { "type": "string", "maxLength": 12 },
+        "startPrecision": { "type": "string", "enum": ["date_only", "exact"] },
+        "timezone": { "type": "string", "enum": ["Asia/Kathmandu"] },
+        "startTimestampIso": { "type": "string", "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 400 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["configId", "startDate", "startTime", "startPrecision", "timezone", "startTimestampIso", "note", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -1217,6 +1234,10 @@
     "/visibilityAuditLog/{logId}": {
       "schema": { "$ref": "#/entities/VisibilityAuditEntry" },
       "description": "Immutable admin-only audit log of visibility and publication control changes."
+    },
+    "/continuingTimeConfig/{configId}": {
+      "schema": { "$ref": "#/entities/ContinuingTimeConfig" },
+      "description": "Origin date and optional verified time configuration for The Time That Continues visualization (doc ID 'main')."
     }
   }
 }

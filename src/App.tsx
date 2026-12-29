@@ -72,6 +72,9 @@ const ConversationsSection = lazy(() =>
 const GardenSection = lazy(() =>
   import('./components/GardenSection').then((m) => ({ default: m.GardenSection })),
 );
+const ContinuingTimeSection = lazy(() =>
+  import('./components/ContinuingTimeSection').then((m) => ({ default: m.ContinuingTimeSection })),
+);
 const LegacySection = lazy(() =>
   import('./components/LegacySection').then((m) => ({ default: m.LegacySection })),
 );
@@ -350,7 +353,7 @@ function MemorialShell() {
     else if (target === 'table') navigateTo('table');
   };
 
-  const darkHeader = activeSection === 'voices';
+  const darkHeader = activeSection === 'voices' || activeSection === 'time';
 
   return (
     <MotionConfig reducedMotion="user">
@@ -538,6 +541,13 @@ function MemorialShell() {
                     candleVarieties={visibleArchive.candleVarieties}
                     autoOpenForm={autoOpenTarget === 'garden'}
                     onConsumeAutoOpen={() => setAutoOpenTarget(null)}
+                  />
+                )}
+                {activeSection === 'time' && (
+                  <ContinuingTimeSection
+                    personName={visibleArchive.config.personFullName}
+                    isAdmin={isAdmin && !previewAsVisitor}
+                    onConfigureInAdmin={() => navigateTo('admin')}
                   />
                 )}
                 {activeSection === 'legacy' && (

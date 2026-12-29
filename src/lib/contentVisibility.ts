@@ -266,6 +266,14 @@ export const DEFAULT_UNDER_DEV_NOTICES: Record<string, UnderDevelopmentNoticeCon
     expectedDate: '',
     contactNote: '',
   },
+  time: {
+    heading: 'The Time That Continues Is Being Prepared',
+    message:
+      'The interactive 3D conical time spiral and chronological milestones are being calibrated prior to public display.',
+    statusLabel: 'Under Development',
+    expectedDate: '',
+    contactNote: '',
+  },
 };
 
 export function resolveNoticeForTarget(
@@ -523,13 +531,27 @@ export const DEFAULT_MENU_ITEMS: MenuItemConfig[] = [
     showInFooter: true,
   },
   {
+    id: 'time',
+    label: 'The Time That Continues',
+    shortLabel: 'Time',
+    description: 'Expanding 3D conical spiral of elapsed hours',
+    group: 'memorial_spaces',
+    mode: 'public_demo',
+    orderIndex: 18,
+    showDesktop: true,
+    showMobile: true,
+    showInPrimaryBar: true,
+    showInMobileQuickNav: true,
+    showInFooter: true,
+  },
+  {
     id: 'legacy',
     label: 'Legacy Project',
     shortLabel: 'Legacy',
     description: 'Ongoing good acts & projects',
     group: 'memorial_spaces',
     mode: 'published',
-    orderIndex: 18,
+    orderIndex: 19,
     showDesktop: true,
     showMobile: true,
     showInPrimaryBar: false,
@@ -543,7 +565,7 @@ export const DEFAULT_MENU_ITEMS: MenuItemConfig[] = [
     description: 'Notes left at a familiar seat',
     group: 'memorial_spaces',
     mode: 'published',
-    orderIndex: 19,
+    orderIndex: 20,
     showDesktop: true,
     showMobile: true,
     showInPrimaryBar: false,
@@ -557,7 +579,7 @@ export const DEFAULT_MENU_ITEMS: MenuItemConfig[] = [
     description: 'Passages on life & remembrance',
     group: 'reflections_care',
     mode: 'public_demo',
-    orderIndex: 20,
+    orderIndex: 21,
     showDesktop: true,
     showMobile: true,
     showInPrimaryBar: false,
@@ -571,7 +593,7 @@ export const DEFAULT_MENU_ITEMS: MenuItemConfig[] = [
     description: 'Quiet closing tribute',
     group: 'reflections_care',
     mode: 'public_demo',
-    orderIndex: 21,
+    orderIndex: 22,
     showDesktop: true,
     showMobile: true,
     showInPrimaryBar: false,
@@ -585,7 +607,7 @@ export const DEFAULT_MENU_ITEMS: MenuItemConfig[] = [
     description: 'Share files via private Google Form',
     group: 'reflections_care',
     mode: 'public_demo',
-    orderIndex: 22,
+    orderIndex: 23,
     showDesktop: true,
     showMobile: true,
     showInPrimaryBar: false,
@@ -599,7 +621,7 @@ export const DEFAULT_MENU_ITEMS: MenuItemConfig[] = [
     description: 'Purpose, consent & stewardship',
     group: 'reflections_care',
     mode: 'public_demo',
-    orderIndex: 23,
+    orderIndex: 24,
     showDesktop: true,
     showMobile: true,
     showInPrimaryBar: false,
@@ -714,6 +736,12 @@ export function createDefaultPublicVisibilityConfig(): PublicContentVisibilityCo
       emptyPolicy: 'hide',
     }),
     garden: makePageRule('garden', 'Living Remembrance Garden', {
+      status: 'demo_preview',
+      includeInDemo: true,
+      emptyPolicy: 'keep_visible',
+      showInFooter: true,
+    }),
+    time: makePageRule('time', 'The Time That Continues', {
       status: 'demo_preview',
       includeInDemo: true,
       emptyPolicy: 'keep_visible',
@@ -1124,7 +1152,8 @@ export function isSectionEffectivelyEmpty(
       return total === 0;
     }
     case 'garden':
-      // The interactive 3D memorial park itself is always explorable even with 0 visitor flowers.
+    case 'time':
+      // The interactive 3D memorial park and conical time visualization are always explorable.
       return false;
     case 'home':
     case 'about':
@@ -2112,6 +2141,7 @@ export function analyzeContentReadiness(
       true,
     );
     buildReport('garden_expanded_districts', 1, 1, 0, [], true);
+    buildReport('time', 1, 1, 0, [], true);
   }
 
   // --- Aggregate Wall & Search ---

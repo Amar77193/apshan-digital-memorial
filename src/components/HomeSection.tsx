@@ -1218,6 +1218,7 @@ export function HomeSection({
             { id: 'museum' as SectionId, title: 'The Museum', note: 'Objects, rooms, and saved details.' },
             { id: 'quilt' as SectionId, title: 'Quilt of Memories', note: 'Short patches written by many hands.' },
             { id: 'garden' as SectionId, title: 'Garden We Keep', note: 'Living park, trees, and remembrance candles.' },
+            { id: 'time' as SectionId, title: 'Time That Continues', note: 'Expanding 3D conical spiral of elapsed hours.' },
             { id: 'table' as SectionId, title: 'Table of Memories', note: 'Notes left at a familiar seat.' },
             { id: 'legacy' as SectionId, title: 'Legacy Project', note: 'Good acts carried out in their name.' },
           ].filter((item) => !visibleSections || visibleSections.has(item.id));
@@ -1229,8 +1230,9 @@ export function HomeSection({
             3: 'lg:grid-cols-3',
             4: 'lg:grid-cols-4',
             5: 'lg:grid-cols-5',
+            6: 'lg:grid-cols-3',
           };
-          const colCls = colClassMap[Math.min(spaces.length, 5)] || 'lg:grid-cols-3';
+          const colCls = colClassMap[Math.min(spaces.length, 6)] || 'lg:grid-cols-3';
           return (
             <div className={`grid grid-cols-1 sm:grid-cols-2 ${colCls} gap-6 ${catLength > 0 ? 'mt-16 pt-10 border-t border-[#D8D1C6]' : ''}`}>
               {spaces.map((item) => (

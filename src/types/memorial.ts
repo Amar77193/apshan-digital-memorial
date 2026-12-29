@@ -16,6 +16,7 @@ export type SectionId =
   | 'memories'
   | 'quilt'
   | 'garden'
+  | 'time'
   | 'legacy'
   | 'table'
   | 'reflection'
@@ -517,6 +518,19 @@ export interface MemorialArchiveData {
   audioAssets?: AudioAsset[];
   pageMusicSettings?: PageMusicSettings[];
   youtubeMusicTracks?: YoutubeMusicTrack[];
+  continuingTimeConfig?: ContinuingTimeConfig;
+}
+
+export interface ContinuingTimeConfig {
+  configId: 'main';
+  startDate: string;
+  startTime: string;
+  startPrecision: 'date_only' | 'exact';
+  timezone: 'Asia/Kathmandu';
+  startTimestampIso: string;
+  note: string;
+  updatedBy?: string;
+  updatedAt?: unknown;
 }
 
 export type ContributionTarget = 'drive' | 'memory' | 'voice' | 'quilt' | 'garden' | 'table';
@@ -565,6 +579,28 @@ export interface CompanionSource {
   matchReason?: string;
 }
 
+export type CompanionIntentClass =
+  | 'greeting'
+  | 'thanks'
+  | 'farewell'
+  | 'acknowledgement'
+  | 'meta_about_bot'
+  | 'chitchat'
+  | 'off_topic'
+  | 'ambiguous'
+  | 'archive_overview'
+  | 'archive_search';
+
+export type CompanionResponseMode =
+  | 'conversational'
+  | 'clarifying'
+  | 'off_topic'
+  | 'grounded'
+  | 'partial_confidence'
+  | 'no_match';
+
+export type CompanionClassifierSource = 'rule_guardrail' | 'ai_classifier' | 'rule_fallback';
+
 export type CompanionQueryIntent =
   | 'factual'
   | 'preference'
@@ -586,11 +622,17 @@ export type CompanionQueryIntent =
   | 'date'
   | 'related'
   | 'complex'
+  | 'conversational'
+  | 'clarifying'
+  | 'off_topic'
   | 'general';
 
 export interface CompanionTiming {
   timestamp: string;
   intent: CompanionQueryIntent;
+  intentClass?: CompanionIntentClass;
+  responseMode?: CompanionResponseMode;
+  classifierSource?: CompanionClassifierSource;
   modelName: string;
   thinkingLevel: 'minimal' | 'low' | 'medium';
   cacheHit: boolean;
@@ -616,11 +658,13 @@ export interface CompanionPerformanceReport {
   avgGenerationMs: number;
   avgTotalMs: number;
   cacheHitRate: number;
+  classifierFallbackRate?: number;
   indexBuildMs: number;
   queryCacheSize: number;
   dossierActive?: boolean;
   dossierChars?: number;
   byIntent: Record<string, { count: number; avgTtftMs: number; avgTotalMs: number }>;
+  byIntentClass?: Record<string, number>;
   recent: CompanionTiming[];
 }
 
@@ -630,6 +674,8 @@ export interface CompanionChatMessage {
   text: string;
   sources?: CompanionSource[];
   relatedMemories?: CompanionSource[];
+  responseMode?: CompanionResponseMode;
+  confidenceNote?: string;
   toolsUsed?: string[];
   createdAt: string;
   error?: boolean;
@@ -954,6 +1000,7 @@ export type MusicPageKey =
   | 'constellation'
   | 'garden'
   | 'candles'
+  | 'time'
   | 'voices'
   | 'memories'
   | 'media'
