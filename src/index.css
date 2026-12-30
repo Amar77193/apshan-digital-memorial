@@ -425,6 +425,9 @@
   .companion-cat-bob,
   .companion-cat-breathe,
   .companion-cat-breathe-sleep,
+  .companion-cat-purr,
+  .companion-cat-purr-soft,
+  .companion-cat-wave,
   .companion-sleep-z,
   .companion-bubble-in {
     animation: none !important;
@@ -497,6 +500,63 @@
 
 .companion-cat-breathe-sleep {
   animation: companion-cat-breathe-sleep 4.6s ease-in-out infinite;
+}
+
+@keyframes companion-cat-purr {
+  0%, 100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  20% {
+    transform: translate(-0.7px, 0.5px) rotate(-1.3deg);
+  }
+  45% {
+    transform: translate(0.7px, 0.3px) rotate(1.3deg);
+  }
+  70% {
+    transform: translate(-0.5px, 0.4px) rotate(-0.9deg);
+  }
+  88% {
+    transform: translate(0.4px, 0.1px) rotate(0.7deg);
+  }
+}
+
+@keyframes companion-cat-purr-soft {
+  0%, 100% {
+    transform: translateY(0px) scale(1, 1);
+  }
+  50% {
+    transform: translateY(0.4px) scale(1.01, 0.992);
+  }
+}
+
+@keyframes companion-cat-wave {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(-16deg);
+  }
+  42% {
+    transform: rotate(12deg);
+  }
+  64% {
+    transform: rotate(-14deg);
+  }
+  84% {
+    transform: rotate(8deg);
+  }
+}
+
+.companion-cat-purr {
+  animation: companion-cat-purr 680ms ease-in-out 3;
+}
+
+.companion-cat-purr-soft {
+  animation: companion-cat-purr-soft 680ms ease-in-out 3;
+}
+
+.companion-cat-wave {
+  animation: companion-cat-wave 1350ms ease-in-out 1;
 }
 
 .companion-sleep-z {
