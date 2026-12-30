@@ -3,8 +3,6 @@ import {
   AnimatePresence,
   motion,
   useReducedMotion,
-  useScroll,
-  useSpring,
 } from 'framer-motion';
 import {
   Check,
@@ -60,7 +58,7 @@ import type {
   SectionId,
 } from '../types/memorial';
 import { LifeEventIcon, LifeMarkerNode } from './LifeEventIcon';
-import { LuminousBorderFrame } from './LuminousBorderFrame';
+import { TimelineSurfacingCard } from './timeline/TimelineSurfacingCard';
 import {
   ChapterManagerModal,
   LifeEventEditorModal,
@@ -68,6 +66,12 @@ import {
 } from './LifeEventEditorModal';
 import { CategoryAppearanceModal } from './CategoryAppearanceModal';
 import { InfiniteUnknownExperience } from './InfiniteUnknownExperience';
+import { subscribeWaterState } from '../lib/livingWaterEngine';
+import {
+  buildCategoryCssVars,
+  computeTimelineStreamProgress,
+  getAccessibleCategoryTokens,
+} from '../lib/timelineStillWater';
 
 interface LifeInTimeSectionProps {
   isAdmin: boolean;
@@ -90,26 +94,13 @@ interface TimelineChapterGroup {
 }
 
 const CHAPTER_BG_TONES = [
-  'rgba(248, 243, 234, 0.5)',
-  'rgba(239, 243, 239, 0.48)',
-  'rgba(244, 239, 230, 0.52)',
-  'rgba(240, 239, 235, 0.52)',
-  'rgba(238, 241, 237, 0.48)',
-  'rgba(243, 238, 231, 0.5)',
+  'rgba(221, 237, 236, 0.24)',
+  'rgba(245, 241, 233, 0.42)',
+  'rgba(221, 237, 236, 0.18)',
+  'rgba(240, 238, 231, 0.36)',
+  'rgba(221, 237, 236, 0.22)',
+  'rgba(245, 241, 233, 0.38)',
 ];
-
-function buildWaveSpinePath(steps = 16): string {
-  let d = 'M 50 0';
-  for (let i = 0; i < steps; i += 1) {
-    const y0 = i * 100;
-    const yMid = y0 + 50;
-    const y1 = y0 + 100;
-    const dir = i % 2 === 0 ? 1 : -1;
-    const cx = 50 + dir * 20;
-    d += ` C ${cx} ${yMid - 18}, ${50 - dir * 16} ${yMid + 18}, 50 ${y1}`;
-  }
-  return d;
-}
 
 export function LifeInTimeSection({
   isAdmin,
@@ -120,6 +111,13 @@ export function LifeInTimeSection({
   onSearchArchive,
 }: LifeInTimeSectionProps) {
   const shouldReduceMotion = Boolean(useReducedMotion());
+  const [waterPaused, setWaterPaused] = useState(false);
+  const [waterTabHidden, setWaterTabHidden] = useState(false);
+  const isStill = shouldReduceMotion || waterPaused || waterTabHidden;
+  const [arrivedIds, setArrivedIds] = useState<Record<string, boolean>>({});
+  const markNodeArrived = useCallback((id: string) => {
+    setArrivedIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+  }, []);
   const [chapters, setChapters] = useState<LifeChapter[]>([]);
   const [events, setEvents] = useState<LifeEvent[]>([]);
   const [appearance, setAppearance] = useState<LifeCategoryAppearanceState>(() =>
@@ -170,17 +168,48 @@ export function LifeInTimeSection({
   const [unknownSkyOpen, setUnknownSkyOpen] = useState(false);
   const [lastPointOrigin, setLastPointOrigin] = useState<{ x: number; y: number } | null>(null);
 
-  const { scrollYProgress } = useScroll({
-    target: timelineContainerRef,
-    offset: ['start 75%', 'end 80%'],
-  });
-  const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 95,
-    damping: 28,
-    restDelta: 0.001,
-  });
+  // Subscribe to navbar "Pause motion" & hidden-tab state
+  useEffect(() => {
+    return subscribeWaterState((s) => {
+      setWaterPaused(s.paused);
+      setWaterTabHidden(s.tabHidden);
+    });
+  }, []);
 
-  const wavePathD = useMemo(() => buildWaveSpinePath(16), []);
+  // Scroll-filled thin vertical stream driven purely via CSS custom property (no React re-renders)
+  useEffect(() => {
+    if (isStill) {
+      if (timelineContainerRef.current) {
+        timelineContainerRef.current.style.setProperty('--tl-stream-progress', '1');
+      }
+      return;
+    }
+
+    let rafId: number | null = null;
+    const updateStream = () => {
+      rafId = null;
+      const el = timelineContainerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const viewH = window.innerHeight || document.documentElement.clientHeight || 800;
+      const progress = computeTimelineStreamProgress(rect.top, rect.height, viewH);
+      el.style.setProperty('--tl-stream-progress', String(progress));
+    };
+
+    const schedule = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(updateStream);
+    };
+
+    updateStream();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule, { passive: true });
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+    };
+  }, [isStill, loading, chapters.length, events.length, collapsedChapters]);
 
   const flashToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -675,8 +704,14 @@ export function LifeInTimeSection({
     }
   };
 
+  const headerTokens = getAccessibleCategoryTokens(activeHeaderColor);
+
   return (
-    <div className="relative bg-[#F5F1E9] min-h-screen paper-grain pb-28">
+    <div
+      className="tl-root relative bg-[#F5F1E9] min-h-screen paper-grain pb-28 overflow-x-clip"
+      data-tl-still={isStill ? 'true' : 'false'}
+      data-tl-js="ready"
+    >
       {/* Subtle toast feedback */}
       <AnimatePresence>
         {toastMessage && (
@@ -697,321 +732,279 @@ export function LifeInTimeSection({
       {/* ===================================================================== */}
       <header
         ref={openingRef}
-        className="relative max-w-4xl mx-auto px-3 sm:px-8 pt-6 sm:pt-20 md:pt-28 pb-4 sm:pb-8 text-center"
+        className="relative max-w-4xl mx-auto px-3.5 sm:px-8 pt-6 sm:pt-20 md:pt-24 pb-4 sm:pb-8 text-center"
       >
-        <motion.div
-          initial={shouldReduceMotion ? undefined : { opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease: 'easeOut' }}
+        <div
+          className="tl-opening-card relative rounded-[12px] px-5 py-7 sm:px-12 sm:py-12 transition-colors duration-300"
+          style={
+            {
+              '--tl-header-bg': headerTokens.headerBgHex,
+              '--tl-header-ink': headerTokens.headerInkHex,
+              '--tl-header-body': headerTokens.headerBodyHex,
+              '--tl-header-meta': headerTokens.headerMetaHex,
+              backgroundColor: 'var(--tl-header-bg)',
+            } as React.CSSProperties
+          }
+          onMouseEnter={() => setHoveredTraceId('__header__')}
+          onMouseLeave={() => setHoveredTraceId(null)}
         >
-          <LuminousBorderFrame
-            accentColor={activeHeaderColor}
-            contrastColor={headerBox.traceColor}
-            isHovered={isHeaderHovered}
-            isTracing={isHeaderTracing}
-            reducedMotion={shouldReduceMotion}
-            importance="major"
-            borderRadius={8}
-            staggerIndex={0}
-            onMouseEnter={() => setHoveredTraceId('__header__')}
-            onMouseLeave={() => setHoveredTraceId(null)}
-          >
-            <div
-              className="relative rounded-[6px] px-4 py-5 sm:px-12 sm:py-12 transition-colors duration-300"
-              style={{ backgroundColor: headerBox.surfaceBg }}
-            >
-            {/* Admin-only quick Box Color button + live popover */}
-            {isAdmin && (
-              <div className="sm:absolute sm:top-4 sm:right-4 mb-5 sm:mb-0 flex justify-end z-30">
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (headerColorOpen) {
-                        setHeaderColorOpen(false);
-                        setHeaderColorDraft(null);
-                      } else {
-                        setHeaderColorDraft(savedHeaderColor);
-                        setHeaderColorOpen(true);
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium border rounded-[4px] transition-opacity hover:opacity-85 cursor-pointer"
+          {/* Admin-only quick Box Color button + live popover */}
+          {isAdmin && (
+            <div className="sm:absolute sm:top-4 sm:right-4 mb-5 sm:mb-0 flex justify-end z-30">
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (headerColorOpen) {
+                      setHeaderColorOpen(false);
+                      setHeaderColorDraft(null);
+                    } else {
+                      setHeaderColorDraft(savedHeaderColor);
+                      setHeaderColorOpen(true);
+                    }
+                  }}
+                  className="tl-btn-outline inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-colors cursor-pointer"
+                  style={{
+                    borderColor: headerBox.badgeBorder,
+                    color: 'var(--tl-header-ink)',
+                  }}
+                  title="Select fill color for this opening box"
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full border shrink-0"
                     style={{
-                      backgroundColor: headerBox.badgeBg,
+                      backgroundColor: activeHeaderColor,
                       borderColor: headerBox.badgeBorder,
-                      color: headerBox.titleColor,
                     }}
-                    title="Select fill color for this opening box"
-                  >
-                    <span
-                      className="w-2.5 h-2.5 rounded-full border shrink-0"
-                      style={{
-                        backgroundColor: activeHeaderColor,
-                        borderColor: headerBox.badgeBorder,
-                      }}
-                    />
-                    <span>Box Color</span>
-                  </button>
+                  />
+                  <span>Box Color</span>
+                </button>
 
-                  {headerColorOpen && (
-                    <div
-                      className="absolute right-0 mt-2 w-[min(18rem,calc(100vw-2.5rem))] bg-[#FAF7F2] border border-[#D8D1C6] rounded-[6px] shadow-xl p-4 text-left z-40"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <div className="flex items-center justify-between gap-2 mb-2.5">
-                        <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#685545]">
-                          Header Box Fill Color
-                        </span>
+                {headerColorOpen && (
+                  <div
+                    className="absolute right-0 mt-2 w-[min(18rem,calc(100vw-2.5rem))] bg-[#FAF7F2] border border-[#D8D1C6] rounded-[8px] shadow-xl p-4 text-left z-40"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2.5">
+                      <span className="text-[11px] font-serif uppercase tracking-[0.14em] text-[#3E5C63]">
+                        Header Box Fill Color
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHeaderColorOpen(false);
+                          setHeaderColorDraft(null);
+                        }}
+                        aria-label="Close header color picker"
+                        className="p-1 text-[#526B72] hover:text-[#14343C] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2 mb-3">
+                      <input
+                        type="color"
+                        value={
+                          /^#[0-9a-fA-F]{6}$/.test(headerColorDraft || activeHeaderColor)
+                            ? headerColorDraft || activeHeaderColor
+                            : DEFAULT_HEADER_BOX_COLOR
+                        }
+                        onChange={(e) =>
+                          setHeaderColorDraft(e.target.value.toUpperCase())
+                        }
+                        aria-label="Choose opening header box color"
+                        className="w-9 h-8 p-0.5 bg-[#FCFBF8] border border-[#C6D5D4] cursor-pointer shrink-0"
+                      />
+                      <input
+                        type="text"
+                        maxLength={7}
+                        value={headerColorDraft ?? activeHeaderColor}
+                        onChange={(e) =>
+                          setHeaderColorDraft(e.target.value.toUpperCase())
+                        }
+                        placeholder="#EAE3D5"
+                        aria-label="Opening header hex color"
+                        className="w-full bg-[#FCFBF8] border border-[#C6D5D4] px-2.5 py-1.5 text-xs font-serif text-[#14343C] focus:outline-none focus:border-[#3E7F8A]"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 mb-3">
+                      <button
+                        type="button"
+                        onClick={() => setHeaderColorDraft(DEFAULT_HEADER_BOX_COLOR)}
+                        title={`Archival Cream (${DEFAULT_HEADER_BOX_COLOR})`}
+                        className={`w-5 h-5 rounded-full border transition-transform cursor-pointer ${
+                          activeHeaderColor.toUpperCase() ===
+                          DEFAULT_HEADER_BOX_COLOR.toUpperCase()
+                            ? 'border-[#14343C] scale-115'
+                            : 'border-[#C6D5D4]'
+                        }`}
+                        style={{ backgroundColor: DEFAULT_HEADER_BOX_COLOR }}
+                      />
+                      {CURATED_MUSEUM_PALETTE.map((swatch) => (
+                        <button
+                          key={swatch.hex}
+                          type="button"
+                          onClick={() => setHeaderColorDraft(swatch.hex)}
+                          title={`${swatch.name} (${swatch.hex})`}
+                          className={`w-5 h-5 rounded-full border transition-transform cursor-pointer ${
+                            activeHeaderColor.toUpperCase() === swatch.hex.toUpperCase()
+                              ? 'border-[#14343C] scale-115'
+                              : 'border-[#C6D5D4]'
+                          }`}
+                          style={{ backgroundColor: swatch.hex }}
+                        />
+                      ))}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E5DEC9]">
+                      <button
+                        type="button"
+                        onClick={() => setHeaderColorDraft(DEFAULT_HEADER_BOX_COLOR)}
+                        className="text-[11px] text-[#3E5C63] underline underline-offset-4 hover:text-[#14343C] cursor-pointer"
+                      >
+                        Default
+                      </button>
+                      <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => {
                             setHeaderColorOpen(false);
                             setHeaderColorDraft(null);
                           }}
-                          aria-label="Close header color picker"
-                          className="p-1 text-[#6B645B] hover:text-[#232323] cursor-pointer"
+                          className="tl-btn-outline px-2.5 py-1 text-[11px] rounded-[6px] cursor-pointer"
                         >
-                          <X className="w-3.5 h-3.5" />
+                          Cancel
                         </button>
-                      </div>
-
-                      <div className="flex items-center gap-2 mb-3">
-                        <input
-                          type="color"
-                          value={
-                            /^#[0-9a-fA-F]{6}$/.test(headerColorDraft || activeHeaderColor)
-                              ? headerColorDraft || activeHeaderColor
-                              : DEFAULT_HEADER_BOX_COLOR
-                          }
-                          onChange={(e) =>
-                            setHeaderColorDraft(e.target.value.toUpperCase())
-                          }
-                          aria-label="Choose opening header box color"
-                          className="w-9 h-8 p-0.5 bg-[#FCFBF8] border border-[#D8D1C6] cursor-pointer shrink-0"
-                        />
-                        <input
-                          type="text"
-                          maxLength={7}
-                          value={headerColorDraft ?? activeHeaderColor}
-                          onChange={(e) =>
-                            setHeaderColorDraft(e.target.value.toUpperCase())
-                          }
-                          placeholder="#EAE3D5"
-                          aria-label="Opening header hex color"
-                          className="w-full bg-[#FCFBF8] border border-[#D8D1C6] px-2.5 py-1.5 text-xs font-mono text-[#232323] focus:outline-none focus:border-[#445648]"
-                        />
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5 mb-3">
                         <button
                           type="button"
-                          onClick={() => setHeaderColorDraft(DEFAULT_HEADER_BOX_COLOR)}
-                          title={`Archival Cream (${DEFAULT_HEADER_BOX_COLOR})`}
-                          className={`w-5 h-5 rounded-full border transition-transform cursor-pointer ${
-                            activeHeaderColor.toUpperCase() ===
-                            DEFAULT_HEADER_BOX_COLOR.toUpperCase()
-                              ? 'border-[#232323] scale-115'
-                              : 'border-[#D8D1C6]'
-                          }`}
-                          style={{ backgroundColor: DEFAULT_HEADER_BOX_COLOR }}
-                        />
-                        {CURATED_MUSEUM_PALETTE.map((swatch) => (
-                          <button
-                            key={swatch.hex}
-                            type="button"
-                            onClick={() => setHeaderColorDraft(swatch.hex)}
-                            title={`${swatch.name} (${swatch.hex})`}
-                            className={`w-5 h-5 rounded-full border transition-transform cursor-pointer ${
-                              activeHeaderColor.toUpperCase() === swatch.hex.toUpperCase()
-                                ? 'border-[#232323] scale-115'
-                                : 'border-[#D8D1C6]'
-                            }`}
-                            style={{ backgroundColor: swatch.hex }}
-                          />
-                        ))}
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E5DEC9]">
-                        <button
-                          type="button"
-                          onClick={() => setHeaderColorDraft(DEFAULT_HEADER_BOX_COLOR)}
-                          className="text-[11px] text-[#685545] underline underline-offset-4 hover:text-[#232323] cursor-pointer"
+                          disabled={savingHeaderColor}
+                          onClick={() => void handleSaveHeaderColor()}
+                          className="inline-flex items-center gap-1 px-3 py-1 text-[11px] bg-[#14343C] text-[#FAF7F2] rounded-[6px] hover:bg-[#1E4A55] disabled:opacity-60 cursor-pointer"
                         >
-                          Default
+                          {savingHeaderColor ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Check className="w-3 h-3" />
+                          )}
+                          Save
                         </button>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setHeaderColorOpen(false);
-                              setHeaderColorDraft(null);
-                            }}
-                            className="px-2.5 py-1 text-[11px] border border-[#D8D1C6] rounded-[4px] text-[#5C554C] hover:bg-[#EFE8DC] cursor-pointer"
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="button"
-                            disabled={savingHeaderColor}
-                            onClick={() => void handleSaveHeaderColor()}
-                            className="inline-flex items-center gap-1 px-3 py-1 text-[11px] bg-[#445648] text-[#FAF7F2] rounded-[4px] hover:bg-[#37463A] disabled:opacity-60 cursor-pointer"
-                          >
-                            {savingHeaderColor ? (
-                              <Loader2 className="w-3 h-3 animate-spin" />
-                            ) : (
-                              <Check className="w-3 h-3" />
-                            )}
-                            Save
-                          </button>
-                        </div>
                       </div>
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
-            )}
-
-            <motion.div
-              initial={shouldReduceMotion ? undefined : { opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.75, ease: 'easeOut' }}
-            >
-              <p
-                className="font-mono text-[8.5px] sm:text-[11px] tracking-[0.16em] sm:tracking-[0.26em] mb-1.5 sm:mb-4"
-                style={{ color: headerBox.metaColor }}
-              >
-                Chronological Record
-              </p>
-              <h1
-                className="font-serif text-[18px] sm:text-6xl md:text-[4.75rem] font-normal tracking-[0.025em] sm:tracking-[0.04em] leading-[1.06]"
-                style={{ color: headerBox.titleColor }}
-              >
-                A LIFE IN TIME
-              </h1>
-            </motion.div>
-
-            <motion.div
-              initial={shouldReduceMotion ? undefined : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.7, delay: shouldReduceMotion ? 0 : 0.2 }}
-            >
-              <p
-                className="font-serif italic text-[11px] sm:text-2xl mt-1.5 sm:mt-3.5"
-                style={{ color: headerBox.bodyColor }}
-              >
-                Years, turning points, and quiet chapters placed in sequence.
-              </p>
-              <p
-                className="editorial-prose mx-auto text-[10px] sm:text-[15px] leading-[1.35] sm:leading-[1.78] mt-2 sm:mt-6"
-                style={{ color: headerBox.bodyColor }}
-              >
-                Setting major decisions, everyday seasons, relationships, and changes side by
-                side shows how one life actually unfolded—grounded in verified records with
-                nothing invented between the dates.
-              </p>
-              {(personName || lifeDatesLabel) && (
-                <p
-                  className="mt-3 sm:mt-5 font-mono tabular-nums text-[11px] sm:text-xs tracking-[0.1em] sm:tracking-[0.14em]"
-                  style={{ color: headerBox.metaColor }}
-                >
-                  {personName}
-                  {personName && lifeDatesLabel ? ' · ' : ''}
-                  {lifeDatesLabel}
-                </p>
-              )}
-            </motion.div>
-
-            {/* Admin Primary Actions (completely hidden from public visitors) */}
-            {isAdmin && (
-              <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => openCreateEvent()}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-xs tracking-[0.08em] font-medium rounded-[4px] transition-opacity hover:opacity-90 cursor-pointer min-h-[24px] sm:min-h-[40px]"
-                  style={{
-                    backgroundColor: headerBox.isDarkBg ? '#FAF7F2' : '#2B352D',
-                    color: headerBox.isDarkBg ? '#1B1A17' : '#FAF7F2',
-                  }}
-                >
-                  <Plus className="w-4 h-4" />
-                  Add Life Event
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChapterModalOpen(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 border text-xs tracking-[0.08em] font-medium rounded-[4px] transition-opacity hover:opacity-85 cursor-pointer min-h-[24px] sm:min-h-[40px]"
-                  style={{
-                    backgroundColor: headerBox.badgeBg,
-                    borderColor: headerBox.badgeBorder,
-                    color: headerBox.titleColor,
-                  }}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  Manage Chapters
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAppearanceModalOpen(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 border text-xs tracking-[0.08em] font-medium rounded-[4px] transition-opacity hover:opacity-85 cursor-pointer min-h-[24px] sm:min-h-[40px]"
-                  style={{
-                    backgroundColor: headerBox.badgeBg,
-                    borderColor: headerBox.badgeBorder,
-                    color: headerBox.titleColor,
-                  }}
-                >
-                  <Palette className="w-3.5 h-3.5" />
-                  Category Appearance
-                </button>
-              </div>
-            )}
             </div>
-          </LuminousBorderFrame>
-        </motion.div>
+          )}
 
-        {/* Luminous Origin Point + Extending Vertical Opening Filament */}
-        <div className="mt-7 flex flex-col items-center" aria-hidden="true">
-          <motion.span
-            initial={shouldReduceMotion ? undefined : { opacity: 0, scale: 0.6 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.5, delay: shouldReduceMotion ? 0 : 0.38 }}
-            className="w-2.5 h-2.5 rounded-full"
-            style={{
-              backgroundColor: birthMeta.color,
-              boxShadow: `0 0 12px ${birthMeta.color}B3`,
-            }}
-          />
-          <motion.span
-            initial={shouldReduceMotion ? undefined : { scaleY: 0 }}
-            animate={{ scaleY: 1 }}
-            transition={{ duration: 0.85, delay: shouldReduceMotion ? 0 : 0.52, ease: [0.22, 1, 0.36, 1] }}
-            style={{
-              transformOrigin: 'top',
-              background: `linear-gradient(to bottom, ${birthMeta.color}, #8B7460, #D8D1C6)`,
-            }}
-            className="w-[1.5px] h-12 sm:h-14"
-          />
+          <p
+            className="font-serif text-xs sm:text-sm tracking-[0.18em] uppercase mb-2 sm:mb-4"
+            style={{ color: 'var(--tl-header-meta)' }}
+          >
+            Chronological Record
+          </p>
+          <h1
+            className="font-serif text-3xl sm:text-6xl md:text-[4.5rem] font-normal tracking-[0.03em] leading-[1.08]"
+            style={{ color: 'var(--tl-header-ink)' }}
+          >
+            A LIFE IN TIME
+          </h1>
+          <p
+            className="font-serif italic text-base sm:text-2xl mt-2 sm:mt-3.5"
+            style={{ color: 'var(--tl-header-body)' }}
+          >
+            Years, turning points, and quiet chapters placed in sequence.
+          </p>
+          <p
+            className="editorial-prose mx-auto text-[14px] sm:text-[15.5px] leading-[1.6] sm:leading-[1.7] mt-3.5 sm:mt-6"
+            style={{ color: 'var(--tl-header-body)' }}
+          >
+            Setting major decisions, everyday seasons, relationships, and changes side by
+            side shows how one life actually unfolded—grounded in verified records with
+            nothing invented between the dates.
+          </p>
+          {(personName || lifeDatesLabel) && (
+            <p
+              className="mt-4 sm:mt-5 font-serif tabular-nums text-[15px] sm:text-base tracking-[0.06em]"
+              style={{ color: 'var(--tl-header-meta)' }}
+            >
+              {personName}
+              {personName && lifeDatesLabel ? ' · ' : ''}
+              {lifeDatesLabel}
+            </p>
+          )}
+
+          {/* Admin Primary Actions — quiet outline style */}
+          {isAdmin && (
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => openCreateEvent()}
+                className="tl-btn-outline inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-[13px] tracking-[0.04em] font-medium rounded-full cursor-pointer min-h-[40px]"
+                style={{
+                  borderColor: headerBox.isDarkBg ? 'rgba(250,247,242,0.48)' : 'rgba(20,52,60,0.32)',
+                  color: 'var(--tl-header-ink)',
+                }}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Life Event
+              </button>
+              <button
+                type="button"
+                onClick={() => setChapterModalOpen(true)}
+                className="tl-btn-outline inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-[13px] tracking-[0.04em] font-medium rounded-full cursor-pointer min-h-[40px]"
+                style={{
+                  borderColor: headerBox.isDarkBg ? 'rgba(250,247,242,0.4)' : 'rgba(20,52,60,0.26)',
+                  color: 'var(--tl-header-ink)',
+                }}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                Manage Chapters
+              </button>
+              <button
+                type="button"
+                onClick={() => setAppearanceModalOpen(true)}
+                className="tl-btn-outline inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-[13px] tracking-[0.04em] font-medium rounded-full cursor-pointer min-h-[40px]"
+                style={{
+                  borderColor: headerBox.isDarkBg ? 'rgba(250,247,242,0.4)' : 'rgba(20,52,60,0.26)',
+                  color: 'var(--tl-header-ink)',
+                }}
+              >
+                <Palette className="w-3.5 h-3.5" />
+                Category Appearance
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Quiet Origin Droplet + Thin Stream Filament */}
+        <div className="mt-6 flex flex-col items-center" aria-hidden="true">
+          <span className="w-2 h-2 rounded-full bg-[#3E7F8A]/70 ring-4 ring-[#DDEDEC]/80" />
+          <span className="w-[2px] h-10 sm:h-12 bg-gradient-to-b from-[#3E7F8A]/60 via-[#95B8BD]/55 to-transparent" />
         </div>
       </header>
 
       {/* ===================================================================== */}
-      {/* STICKY NAVIGATION & EXPLORATION BAR                                   */}
+      {/* STICKY NAVIGATION & EXPLORATION BAR — ONE TIDY GLASS PILL             */}
+      {/* Wraps cleanly to two rows on narrow screens so labels are not cut off */}
       {/* ===================================================================== */}
       <nav
         aria-label="Timeline navigation and filters"
-        className="sticky top-14 md:top-16 z-30 border-y border-[#DDD5C8] bg-[#F5F1E9]/94 backdrop-blur-md"
+        className="sticky top-[58px] md:top-[68px] z-30 px-2.5 sm:px-6 pt-2 pb-1 pointer-events-none"
       >
-        <div className="max-w-6xl mx-auto px-3 sm:px-8 py-2 flex flex-wrap items-center justify-center sm:justify-between gap-2">
-          {/* Left: Chronological Jumps */}
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 sm:gap-2 min-w-0">
+        <div className="tl-toolbar-pill pointer-events-auto mx-auto w-fit max-w-full flex flex-col sm:flex-row sm:flex-nowrap items-stretch sm:items-center justify-center gap-1.5 sm:gap-2 px-2.5 py-2 sm:px-3.5 sm:py-1.5">
+          {/* Row 1 on narrow screens: Chronological Jumps (full readable dropdown labels) */}
+          <div className="flex items-center justify-center sm:justify-start gap-1.5 min-w-0">
             <button
               type="button"
               onClick={() => openingRef.current?.scrollIntoView({ behavior: 'smooth' })}
-              className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 text-[9.5px] sm:text-xs text-[#4C463E] hover:text-[#232323] hover:bg-[#EAE3D8] rounded-[3px] sm:rounded-[4px] transition-colors cursor-pointer min-w-[26px] min-h-[24px] sm:min-w-[40px] sm:min-h-[38px]"
+              className="tl-toolbar-btn inline-flex items-center justify-center gap-1 w-9 h-9 md:w-auto md:px-2.5 text-xs text-[#14343C] hover:bg-[#DDEDEC]/65 rounded-full transition-colors cursor-pointer shrink-0"
               title="Jump to Beginning"
               aria-label="Jump to Beginning"
             >
-              <ArrowUp className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-              <span className="hidden sm:inline">Beginning</span>
+              <ArrowUp className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Beginning</span>
             </button>
 
             {chapterGroups.length > 0 && (
@@ -1019,7 +1012,7 @@ export function LifeInTimeSection({
                 aria-label="Jump to life chapter"
                 value={activeChapter?.key || ''}
                 onChange={(e) => e.target.value && scrollToChapter(e.target.value)}
-                className="bg-[#FCFBF8] border border-[#D8D1C6] rounded-[3px] sm:rounded-[4px] px-2 sm:px-2.5 py-1 sm:py-1.5 text-[9.5px] sm:text-xs text-[#3C3731] max-w-[112px] sm:max-w-[200px] min-h-[24px] sm:min-h-[38px] focus:outline-none focus:border-[#617565]"
+                className="tl-toolbar-select bg-[#FAF8F4]/90 border border-[#3E7F8A]/22 rounded-full px-2.5 sm:px-3 py-1.5 text-xs font-serif text-[#14343C] min-h-[36px] flex-1 sm:flex-none sm:max-w-[210px] min-w-0 focus:outline-none focus:border-[#3E7F8A]"
               >
                 {chapterGroups.map((g, idx) => (
                   <option key={g.key} value={g.key}>
@@ -1037,7 +1030,7 @@ export function LifeInTimeSection({
                   const y = Number.parseInt(e.target.value, 10);
                   if (y) scrollToYear(y);
                 }}
-                className="bg-[#FCFBF8] border border-[#D8D1C6] rounded-[3px] sm:rounded-[4px] px-2 sm:px-2.5 py-1 sm:py-1.5 text-[9.5px] sm:text-xs text-[#3C3731] font-mono tabular-nums min-h-[24px] sm:min-h-[38px] focus:outline-none focus:border-[#617565]"
+                className="tl-toolbar-select bg-[#FAF8F4]/90 border border-[#3E7F8A]/22 rounded-full px-2 sm:px-3 py-1.5 text-xs font-serif tabular-nums text-[#14343C] min-h-[36px] shrink-0 focus:outline-none focus:border-[#3E7F8A]"
               >
                 <option value="">Year…</option>
                 {availableYears.map((y) => (
@@ -1049,35 +1042,30 @@ export function LifeInTimeSection({
             )}
           </div>
 
-          {/* Mobile/Tablet compact position cue inside toolbar (does not obscure content) */}
-          {!loading && activeChapter && (
-            <div className="xl:hidden hidden sm:flex items-center gap-2 text-xs text-[#685545] px-2">
-              <span className="font-mono tabular-nums font-medium text-[#232323]">
-                {activeYearDisplay || '—'}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="truncate max-w-[140px]">{activeChapter.title}</span>
-            </div>
-          )}
+          {/* Mobile/Tablet subtle divider / Desktop vertical hairline */}
+          <span
+            aria-hidden="true"
+            className="hidden sm:block w-px h-5 bg-[#3E7F8A]/20 shrink-0"
+          />
 
-          {/* Right: Milestone Stepping + Chapters + Filter */}
-          <div className="flex items-center gap-1.5">
+          {/* Row 2 on narrow screens: Milestone Stepping + Chapters + Filter + Add */}
+          <div className="flex items-center justify-center sm:justify-end gap-1.5 shrink-0">
             {orderedMilestones.length > 1 && (
-              <div className="flex items-center border border-[#D8D1C6] rounded-[4px] bg-[#FCFBF8]">
+              <div className="inline-flex items-center border border-[#3E7F8A]/22 rounded-full bg-[#FAF8F4]/85 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => stepMilestone(-1)}
                   aria-label="Previous milestone"
-                  className="p-2 text-[#5C554C] hover:text-[#232323] hover:bg-[#EFE8DC] cursor-pointer"
+                  className="px-2.5 py-2 text-[#14343C] hover:bg-[#DDEDEC]/65 cursor-pointer min-h-[34px] flex items-center justify-center"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                 </button>
-                <span className="w-px h-4 bg-[#DDD5C8]" />
+                <span className="w-px h-4 bg-[#3E7F8A]/20" aria-hidden="true" />
                 <button
                   type="button"
                   onClick={() => stepMilestone(1)}
                   aria-label="Next milestone"
-                  className="p-2 text-[#5C554C] hover:text-[#232323] hover:bg-[#EFE8DC] cursor-pointer"
+                  className="px-2.5 py-2 text-[#14343C] hover:bg-[#DDEDEC]/65 cursor-pointer min-h-[34px] flex items-center justify-center"
                 >
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
@@ -1088,7 +1076,7 @@ export function LifeInTimeSection({
               <button
                 type="button"
                 onClick={handleToggleAllChapters}
-                className="hidden md:inline-flex items-center px-3 py-1.5 text-xs border border-[#D8D1C6] rounded-[4px] bg-[#FCFBF8] text-[#5C554C] hover:bg-[#EFE8DC] min-h-[24px] sm:min-h-[38px] cursor-pointer"
+                className="hidden md:inline-flex items-center px-3 py-1.5 text-xs border border-[#3E7F8A]/22 rounded-full bg-[#FAF8F4]/85 text-[#14343C] hover:bg-[#DDEDEC]/65 min-h-[36px] whitespace-nowrap cursor-pointer"
               >
                 {chapterGroups.every((g) => collapsedChapters[g.key]) ? 'Expand all' : 'Collapse all'}
               </button>
@@ -1098,16 +1086,16 @@ export function LifeInTimeSection({
               type="button"
               onClick={() => setShowFilters((v) => !v)}
               aria-expanded={showFilters}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs border rounded-[4px] transition-colors min-h-[24px] sm:min-h-[38px] cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs border rounded-full transition-colors min-h-[36px] whitespace-nowrap cursor-pointer ${
                 showFilters || activeFiltersCount > 0
-                  ? 'border-[#617565] bg-[#EEF2EF] text-[#3F5343]'
-                  : 'border-[#D8D1C6] bg-[#FCFBF8] text-[#5C554C] hover:bg-[#EFE8DC]'
+                  ? 'border-[#3E7F8A] bg-[#DDEDEC]/90 text-[#14343C] font-medium'
+                  : 'border-[#3E7F8A]/22 bg-[#FAF8F4]/85 text-[#14343C] hover:bg-[#DDEDEC]/65'
               }`}
             >
               <Filter className="w-3.5 h-3.5" />
               <span>Filter</span>
               {activeFiltersCount > 0 && (
-                <span className="font-mono tabular-nums text-[11px]">({activeFiltersCount})</span>
+                <span className="font-serif tabular-nums text-xs">({activeFiltersCount})</span>
               )}
             </button>
 
@@ -1115,7 +1103,7 @@ export function LifeInTimeSection({
               <button
                 type="button"
                 onClick={() => openCreateEvent()}
-                className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#445648] text-[#FAF7F2] text-xs rounded-[4px] hover:bg-[#37463A] min-h-[24px] sm:min-h-[38px] cursor-pointer"
+                className="tl-btn-outline inline-flex items-center gap-1 px-3 py-1.5 text-xs rounded-full min-h-[36px] whitespace-nowrap cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Add Event</span>
@@ -1131,7 +1119,7 @@ export function LifeInTimeSection({
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
-              className="overflow-hidden border-t border-[#E4DDD2] bg-[#FAF7F2]"
+              className="pointer-events-auto mx-auto max-w-4xl mt-2 overflow-hidden rounded-[14px] border border-[#3E7F8A]/20 bg-[#FAF8F4]/95 backdrop-blur-md shadow-lg"
             >
               <div className="max-w-6xl mx-auto px-4 sm:px-8 py-4 space-y-3.5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1297,11 +1285,11 @@ export function LifeInTimeSection({
           aria-label="Current timeline position"
           className="hidden xl:flex fixed right-6 top-1/2 -translate-y-1/2 z-20 flex-col items-end pointer-events-none"
         >
-          <div className="bg-[#FAF7F2]/92 backdrop-blur-sm border border-[#DDD5C8] rounded-[6px] px-4 py-3 text-right shadow-sm">
-            <p className="font-mono text-xl text-[#232323] tabular-nums leading-none">
+          <div className="bg-[#FAF8F4]/88 backdrop-blur-md border border-[#3E7F8A]/18 rounded-[10px] px-4 py-3 text-right shadow-sm">
+            <p className="font-serif text-2xl text-[#14343C] tabular-nums leading-none">
               {activeYearDisplay || '—'}
             </p>
-            <p className="text-[11px] text-[#6E675E] mt-1.5 max-w-[160px] truncate">
+            <p className="text-xs text-[#3E5C63] mt-1.5 max-w-[160px] truncate">
               {activeChapter.title}
             </p>
           </div>
@@ -1310,11 +1298,11 @@ export function LifeInTimeSection({
 
       {/* Compact Mobile Current Position Strip (non-obscuring) */}
       {!loading && activeChapter && (
-        <div className="sm:hidden max-w-6xl mx-auto px-4 pt-4">
-          <div className="flex items-center justify-center gap-2 border-b border-[#E3DBD0] pb-2 text-xs text-[#6E675E] text-center">
+        <div className="sm:hidden max-w-6xl mx-auto px-4 pt-3">
+          <div className="flex items-center justify-center gap-2 border-b border-[#3E7F8A]/16 pb-2 text-xs text-[#3E5C63] text-center">
             <span className="truncate">{activeChapter.title}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums text-[#232323] font-medium shrink-0">
+            <span className="font-serif tabular-nums text-[#14343C] text-sm font-medium shrink-0">
               {activeYearDisplay || '—'}
             </span>
           </div>
@@ -1326,7 +1314,7 @@ export function LifeInTimeSection({
       {/* ===================================================================== */}
       <div
         ref={timelineContainerRef}
-        className="relative max-w-6xl mx-auto px-3 sm:px-8 pt-4 sm:pt-12"
+        className="relative max-w-6xl mx-auto px-[10px] sm:px-8 pt-4 sm:pt-12"
       >
         {loading ? (
           <div className="max-w-3xl mx-auto px-4 py-16 sm:px-6 sm:py-28 text-center">
@@ -1354,186 +1342,107 @@ export function LifeInTimeSection({
           </div>
         ) : (
           <>
-            {/* Continuous Curved Living Spine (slim left rail on mobile, centered on desktop) */}
+            {/* Thin Still-Water Stream Line that fills smoothly as you scroll */}
             {(datedEvents.length > 0 || chapters.length > 0) && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute top-0 bottom-20 sm:bottom-44 left-1/2 -translate-x-1/2 sm:left-[33px] sm:translate-x-0 lg:left-1/2 lg:-translate-x-1/2 w-[10px] sm:w-[48px] overflow-hidden"
+                className="tl-stream-track pointer-events-none absolute top-0 bottom-20 sm:bottom-44 left-[20px] sm:left-[48px] lg:left-1/2 lg:-translate-x-1/2 w-[3px] rounded-full"
               >
-                <svg
-                  className="w-full h-full opacity-55"
-                  viewBox="0 0 100 1600"
-                  preserveAspectRatio="none"
-                >
-                  <defs>
-                    <linearGradient id="lifeSpineIlluminated" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={birthMeta.color} />
-                      <stop offset="35%" stopColor={appearance.categories.career.color} />
-                      <stop offset="72%" stopColor={appearance.categories.achievements.color} />
-                      <stop offset="100%" stopColor="#B8C0CC" />
-                    </linearGradient>
-                  </defs>
-                  {/* Upcoming subdued line */}
-                  <path
-                    d={wavePathD}
-                    fill="none"
-                    stroke="#D8D1C6"
-                    strokeWidth="1.5"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                  {/* Scroll-driven illuminated chronology */}
-                  <motion.path
-                    d={wavePathD}
-                    fill="none"
-                    stroke="url(#lifeSpineIlluminated)"
-                    strokeWidth="2.4"
-                    vectorEffect="non-scaling-stroke"
-                    style={{ pathLength: shouldReduceMotion ? 1 : smoothProgress }}
-                  />
-                </svg>
-
-                {/* Gentle drifting light particles (settle calmly near the bottom) */}
-                {!shouldReduceMotion && (
-                  <>
-                    <motion.span
-                      className="absolute left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full"
-                      style={{
-                        backgroundColor: `${birthMeta.color}CC`,
-                        boxShadow: `0 0 10px ${birthMeta.color}B3`,
-                      }}
-                      animate={{
-                        top: ['3%', endOfLifeEvent ? '88%' : '96%'],
-                        opacity: [0, 0.75, 0.75, 0],
-                      }}
-                      transition={{ duration: 22, repeat: Infinity, ease: 'linear' }}
-                    />
-                    <motion.span
-                      className="absolute left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full"
-                      style={{
-                        backgroundColor: `${appearance.categories.career.color}99`,
-                        boxShadow: `0 0 8px ${appearance.categories.career.color}99`,
-                      }}
-                      animate={{
-                        top: ['5%', endOfLifeEvent ? '86%' : '95%'],
-                        opacity: [0, 0.6, 0.6, 0],
-                      }}
-                      transition={{ duration: 26, delay: 9, repeat: Infinity, ease: 'linear' }}
-                    />
-                  </>
-                )}
+                <span className="tl-stream-fill block w-full h-full rounded-full" />
               </div>
             )}
 
             {/* ================================================================= */}
-            {/* BIRTH / BEGINNING OF LIFE ENDPOINT                                */}
+            {/* BIRTH / BEGINNING OF LIFE ENDPOINT — SOFT DAWN GRADIENT CARD      */}
             {/* ================================================================= */}
             <div
               ref={(el) => {
                 if (birthEvent) eventRefs.current[birthEvent.id] = el;
               }}
               data-event-id={birthEvent?.id}
-              className="relative z-10 flex flex-col items-center sm:items-start lg:items-center mb-5 sm:mb-20 pl-0 sm:pl-20 lg:pl-0"
+              className="relative z-10 flex flex-col items-start lg:items-center mb-10 sm:mb-20 pl-[46px] sm:pl-20 lg:pl-0"
+              style={buildCategoryCssVars(birthMeta.color) as React.CSSProperties}
             >
-              <div className="relative z-10 flex items-center justify-center mb-1 sm:mb-0 lg:mb-4">
-                <div className="scale-[0.46] sm:scale-100 sm:absolute sm:left-[33px] sm:translate-x-0 lg:static flex items-center justify-center -my-3 sm:my-0">
-                  <LifeMarkerNode
-                    category="life_beginning"
-                    title={birthEvent?.title || birthMeta.label}
-                    color={birthMeta.color}
-                    shape={birthMeta.shape}
-                    iconKey={birthMeta.icon}
-                    importance="major"
-                    isTracing={Boolean(birthEvent && activeTraceId === birthEvent.id)}
-                    isHovered={Boolean(birthEvent && hoveredTraceId === birthEvent.id)}
-                  />
-                </div>
+              <div className="absolute left-[11.5px] -translate-x-1/2 sm:left-[17.5px] top-4 lg:static lg:translate-x-0 lg:mb-5 z-20 flex items-center justify-center">
+                <LifeMarkerNode
+                  category="life_beginning"
+                  title={birthEvent?.title || birthMeta.label}
+                  color={birthMeta.color}
+                  shape={birthMeta.shape}
+                  iconKey={birthMeta.icon}
+                  importance="major"
+                  variant="droplet"
+                  arrived={Boolean(birthEvent && arrivedIds[birthEvent.id])}
+                  still={isStill}
+                  isTracing={Boolean(birthEvent && activeTraceId === birthEvent.id)}
+                  isHovered={Boolean(birthEvent && hoveredTraceId === birthEvent.id)}
+                />
               </div>
 
               {birthEvent ? (
-                (() => {
-                  const birthBox = getReadableBoxTokens(birthMeta.color);
-                  return (
-                    <motion.div
-                      initial={shouldReduceMotion ? undefined : { opacity: 0, y: -12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.75, delay: 0.15 }}
-                      className="w-full max-w-xl min-w-0"
-                    >
-                      <LuminousBorderFrame
-                        accentColor={birthMeta.color}
-                        contrastColor={birthBox.traceColor}
-                        isHovered={hoveredTraceId === birthEvent.id}
-                        isTracing={activeTraceId === birthEvent.id}
-                        reducedMotion={shouldReduceMotion}
-                        importance="major"
-                        borderRadius={7}
-                        staggerIndex={1}
-                        onMouseEnter={() => setHoveredTraceId(birthEvent.id)}
-                        onMouseLeave={() => setHoveredTraceId(null)}
-                      >
-                        <article
-                          onClick={() => {
-                            setSelectedEvent(birthEvent);
-                            setConfirmDeleteSelected(false);
-                          }}
-                          tabIndex={0}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              setSelectedEvent(birthEvent);
-                              setConfirmDeleteSelected(false);
-                            }
-                          }}
-                          className="group relative w-full text-center sm:text-left lg:text-center rounded-[5px] px-3.5 py-3 sm:px-9 sm:py-8 cursor-pointer transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#232323]"
-                          style={{ backgroundColor: birthBox.surfaceBg }}
-                        >
-                          <p
-                            className="font-mono text-[8.5px] sm:text-[11px] tracking-[0.08em] sm:tracking-[0.14em] font-medium mb-1 sm:mb-2"
-                            style={{ color: birthBox.metaColor }}
-                          >
-                            {birthMeta.label} · {formatLifeDateLabel(birthEvent)}
-                          </p>
-                          <h2
-                            className="font-serif text-[12.5px] sm:text-4xl transition-opacity group-hover:opacity-90 leading-tight mobile-safe-text"
-                            style={{ color: birthBox.titleColor }}
-                          >
-                            {birthEvent.title}
-                          </h2>
-                          {birthEvent.description && (
-                            <p
-                              className="mt-1.5 sm:mt-3.5 text-[10px] sm:text-sm leading-snug sm:leading-relaxed line-clamp-2 mx-auto sm:mx-0 lg:mx-auto"
-                              style={{ color: birthBox.bodyColor }}
-                            >
-                              {birthEvent.description}
-                            </p>
-                          )}
-                          <div
-                            className="mt-2.5 sm:mt-4 flex flex-wrap items-center justify-center sm:justify-start lg:justify-center gap-x-2 gap-y-1 text-[11px] sm:text-xs"
-                            style={{ color: birthBox.metaColor }}
-                          >
-                            {birthEvent.location && (
-                              <>
-                                <span>{birthEvent.location}</span>
-                                <span aria-hidden="true">·</span>
-                              </>
-                            )}
-                            <span>{VERIFICATION_LABELS[birthEvent.verificationStatus].label}</span>
-                            {isAdmin && birthEvent.visibility !== 'public' && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span>{VISIBILITY_LABELS[birthEvent.visibility]}</span>
-                              </>
-                            )}
-                          </div>
-                        </article>
-                      </LuminousBorderFrame>
-                    </motion.div>
-                  );
-                })()
+                <TimelineSurfacingCard
+                  still={isStill}
+                  onArrive={() => markNodeArrived(birthEvent.id)}
+                  className="w-full max-w-xl min-w-0 rounded-[12px]"
+                >
+                  <article
+                    onClick={() => {
+                      setSelectedEvent(birthEvent);
+                      setConfirmDeleteSelected(false);
+                    }}
+                    onMouseEnter={() => setHoveredTraceId(birthEvent.id)}
+                    onMouseLeave={() => setHoveredTraceId(null)}
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedEvent(birthEvent);
+                        setConfirmDeleteSelected(false);
+                      }
+                    }}
+                    className="tl-birth-card group relative w-full text-left lg:text-center rounded-[12px] px-5 py-5 sm:px-9 sm:py-8 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3E7F8A]"
+                  >
+                    <p className="font-serif tabular-nums text-[15px] sm:text-base font-medium text-[#5A4230] mb-1">
+                      {formatLifeDateLabel(birthEvent)}
+                    </p>
+                    <p className="inline-flex items-center gap-1.5 text-xs font-medium tracking-[0.04em] text-[#6B4E38] mb-2">
+                      <LifeEventIcon
+                        category={birthEvent.category}
+                        title={birthEvent.title}
+                        iconKey={birthMeta.icon}
+                        className="w-3.5 h-3.5 shrink-0"
+                      />
+                      <span>{birthMeta.label}</span>
+                    </p>
+                    <h2 className="font-serif text-2xl sm:text-4xl text-[#14343C] leading-tight">
+                      {birthEvent.title}
+                    </h2>
+                    {birthEvent.description && (
+                      <p className="mt-2.5 sm:mt-3.5 text-[14px] sm:text-[15.5px] leading-[1.6] text-[#283E44] max-w-lg lg:mx-auto">
+                        {birthEvent.description}
+                      </p>
+                    )}
+                    <div className="mt-3.5 sm:mt-4 flex flex-wrap items-center justify-start lg:justify-center gap-x-2 gap-y-1 text-xs text-[#4C5C5E]">
+                      {birthEvent.location && (
+                        <>
+                          <span>{birthEvent.location}</span>
+                          <span aria-hidden="true">·</span>
+                        </>
+                      )}
+                      <span>{VERIFICATION_LABELS[birthEvent.verificationStatus].label}</span>
+                      {isAdmin && birthEvent.visibility !== 'public' && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{VISIBILITY_LABELS[birthEvent.visibility]}</span>
+                        </>
+                      )}
+                    </div>
+                  </article>
+                </TimelineSurfacingCard>
               ) : (
-                <div className="w-full max-w-lg text-center sm:text-left lg:text-center bg-[#FAF7F2] border border-[#DDD5C8] rounded-[6px] px-3.5 py-3 sm:px-6 sm:py-5">
-                  <h2 className="font-serif text-[11px] sm:text-2xl text-[#232323]">Opening Date</h2>
-                  <p className="font-serif italic text-[9.5px] sm:text-base text-[#5C554C] mt-1">
+                <div className="tl-birth-card w-full max-w-lg text-left lg:text-center rounded-[12px] px-5 py-4 sm:px-7 sm:py-6">
+                  <h2 className="font-serif text-2xl text-[#14343C]">Opening Date</h2>
+                  <p className="font-serif italic text-[15px] text-[#355057] mt-1">
                     Birth details have not been added yet.
                   </p>
                   {isAdmin && (
@@ -1542,7 +1451,7 @@ export function LifeInTimeSection({
                       onClick={() =>
                         openCreateEvent({ category: 'life_beginning', importance: 'major' })
                       }
-                      className="mt-2.5 inline-flex items-center gap-1.5 text-xs text-[#445648] underline underline-offset-4 hover:text-[#232323] cursor-pointer"
+                      className="mt-3 inline-flex items-center gap-1.5 text-xs text-[#14343C] underline underline-offset-4 hover:text-[#3E7F8A] cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       Document beginning of life
@@ -1603,15 +1512,15 @@ export function LifeInTimeSection({
             {/* ================================================================= */}
             {/* INTERACTIVE CHAPTERS & CHRONOLOGICAL MILESTONES                   */}
             {/* ================================================================= */}
-            <div className="relative z-10 space-y-7 sm:space-y-20">
+            <div className="relative z-10 space-y-10 sm:space-y-20">
               {chapterGroups.map((group, groupIdx) => {
                 const isCollapsed = Boolean(collapsedChapters[group.key]);
                 const bgTone = CHAPTER_BG_TONES[groupIdx % CHAPTER_BG_TONES.length];
                 const chTraceId = `__chapter__:${group.key}`;
-                const isChTracing = activeTraceId === chTraceId;
                 const eventCountLabel = `${group.events.length} ${
                   group.events.length === 1 ? 'event' : 'events'
                 }`;
+                const chapterVars = buildCategoryCssVars(group.accentColor);
 
                 return (
                   <section
@@ -1620,151 +1529,149 @@ export function LifeInTimeSection({
                       chapterRefs.current[group.key] = el;
                     }}
                     data-chapter-key={group.key}
-                    className="relative py-4 sm:py-12 px-0 sm:px-6 rounded-[8px] transition-colors"
+                    className="relative py-5 sm:py-10 px-0 sm:px-5 rounded-[14px] transition-colors"
                     style={{ backgroundColor: bgTone }}
                   >
-                    {/* Chapter Header Card */}
-                    {(() => {
-                      const chBox = getReadableBoxTokens(group.accentColor);
-                      return (
-                        <div className="relative pl-0 sm:pl-20 lg:pl-0 mb-3 sm:mb-12">
-                          <motion.div
-                            initial={shouldReduceMotion ? undefined : { opacity: 0, y: -12 }}
-                            whileInView={{ opacity: 1, y: 0 }}
-                            viewport={{ once: true, amount: 0.25 }}
-                            transition={{ duration: 0.5 }}
-                            className="max-w-full mx-auto sm:mx-0 lg:max-w-2xl lg:mx-auto min-w-0"
-                          >
-                            <LuminousBorderFrame
-                              accentColor={group.accentColor}
-                              contrastColor={chBox.traceColor}
-                              isHovered={hoveredTraceId === chTraceId}
-                              isTracing={isChTracing}
-                              reducedMotion={shouldReduceMotion}
-                              importance="important"
-                              borderRadius={7}
-                              staggerIndex={groupIdx + 2}
-                              onMouseEnter={() => setHoveredTraceId(chTraceId)}
-                              onMouseLeave={() => setHoveredTraceId(null)}
+                    {/* Chapter Header Card — strongest block: category colour mixed with deep water, light text, bottom wave */}
+                    <div className="relative pl-[46px] sm:pl-20 lg:pl-0 mb-5 sm:mb-12">
+                      <TimelineSurfacingCard
+                        still={isStill}
+                        className="w-full max-w-full lg:max-w-2xl lg:mx-auto min-w-0 rounded-[12px]"
+                      >
+                        <div
+                          className="tl-chapter-card relative text-left lg:text-center rounded-[12px] overflow-hidden"
+                          style={chapterVars as React.CSSProperties}
+                          onMouseEnter={() => setHoveredTraceId(chTraceId)}
+                          onMouseLeave={() => setHoveredTraceId(null)}
+                        >
+                          <div className="px-5 pt-5 pb-7 sm:px-9 sm:pt-7 sm:pb-9">
+                            {/* Quiet metadata line */}
+                            <div
+                              className="flex flex-wrap items-center justify-start lg:justify-center gap-x-2 gap-y-0.5 font-serif text-[13px] sm:text-sm tabular-nums"
+                              style={{ color: 'var(--tl-chapter-ink-meta)' }}
                             >
-                              <div
-                                className="relative text-center sm:text-left lg:text-center rounded-[5px] px-3.5 py-3 sm:px-8 sm:py-6"
-                                style={{ backgroundColor: chBox.surfaceBg }}
-                              >
-                              {/* Clean metadata line */}
-                              <div
-                                className="flex flex-wrap items-center justify-center sm:justify-start lg:justify-center gap-x-2 gap-y-0.5 font-mono text-[11px] tabular-nums"
-                                style={{ color: chBox.metaColor }}
-                              >
-                                <span
-                                  className="inline-block w-1.5 h-1.5 sm:w-2 sm:h-2 rotate-45"
-                                  style={{ backgroundColor: chBox.dotColor }}
-                                  aria-hidden="true"
-                                />
-                                <span>Chapter {String(groupIdx + 1).padStart(2, '0')}</span>
-                                {group.yearRange && (
-                                  <>
-                                    <span aria-hidden="true">·</span>
-                                    <span style={{ color: chBox.titleColor }}>{group.yearRange}</span>
-                                  </>
-                                )}
-                                <span aria-hidden="true">·</span>
-                                <span>{eventCountLabel}</span>
-                                {group.chapter && !group.chapter.isPublic && (
-                                  <>
-                                    <span aria-hidden="true">·</span>
-                                    <span>Hidden</span>
-                                  </>
-                                )}
-                              </div>
+                              <span>Chapter {String(groupIdx + 1).padStart(2, '0')}</span>
+                              {group.yearRange && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span style={{ color: 'var(--tl-chapter-ink)' }}>{group.yearRange}</span>
+                                </>
+                              )}
+                              <span aria-hidden="true">·</span>
+                              <span>{eventCountLabel}</span>
+                              {group.chapter && !group.chapter.isPublic && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span>Hidden</span>
+                                </>
+                              )}
+                            </div>
 
-                              <div className="mt-1 sm:mt-2 flex items-center justify-center sm:justify-start lg:justify-center">
+                            <div className="mt-1.5 sm:mt-2 flex items-center justify-start lg:justify-center">
+                              <button
+                                type="button"
+                                aria-expanded={!isCollapsed}
+                                onClick={() =>
+                                  setCollapsedChapters((prev) => ({
+                                    ...prev,
+                                    [group.key]: !prev[group.key],
+                                  }))
+                                }
+                                className="inline-flex items-center justify-start lg:justify-center gap-2 font-serif text-2xl sm:text-3xl leading-snug transition-opacity hover:opacity-90 cursor-pointer text-left lg:text-center min-h-[38px]"
+                                style={{ color: 'var(--tl-chapter-ink)' }}
+                              >
+                                <span>{group.title}</span>
+                                {isCollapsed ? (
+                                  <ChevronRight className="w-4 h-4 shrink-0" style={{ color: 'var(--tl-chapter-ink-meta)' }} />
+                                ) : (
+                                  <ChevronDown className="w-4 h-4 shrink-0" style={{ color: 'var(--tl-chapter-ink-meta)' }} />
+                                )}
+                              </button>
+                            </div>
+
+                            {group.subtitle && (
+                              <p
+                                className="font-serif italic text-[15px] sm:text-lg mt-1"
+                                style={{ color: 'var(--tl-chapter-ink-soft)' }}
+                              >
+                                {group.subtitle}
+                              </p>
+                            )}
+
+                            {isCollapsed ? (
+                              <p
+                                className="text-[14px] mt-2 leading-[1.6]"
+                                style={{ color: 'var(--tl-chapter-ink-meta)' }}
+                              >
+                                Collapsed · {eventCountLabel} preserved
+                                {group.yearRange ? ` across ${group.yearRange}` : ''}
+                              </p>
+                            ) : (
+                              group.description && (
+                                <p
+                                  className="text-[14px] sm:text-[15px] mt-2.5 leading-[1.6] max-w-xl lg:mx-auto"
+                                  style={{ color: 'var(--tl-chapter-ink-soft)' }}
+                                >
+                                  {group.description}
+                                </p>
+                              )
+                            )}
+
+                            {isAdmin && (
+                              <div className="mt-4 flex flex-wrap items-center justify-start lg:justify-center gap-2.5">
                                 <button
                                   type="button"
-                                  aria-expanded={!isCollapsed}
                                   onClick={() =>
-                                    setCollapsedChapters((prev) => ({
-                                      ...prev,
-                                      [group.key]: !prev[group.key],
-                                    }))
+                                    openCreateEvent({
+                                      chapterId: group.chapter?.id || '',
+                                    })
                                   }
-                                  className="inline-flex items-center justify-center gap-1.5 sm:gap-2 font-serif text-[12.5px] sm:text-3xl leading-snug transition-opacity hover:opacity-85 cursor-pointer text-center sm:text-left lg:text-center min-h-[22px] sm:min-h-[36px] mobile-safe-text"
-                                  style={{ color: chBox.titleColor }}
+                                  className="tl-btn-outline inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-full cursor-pointer min-h-[36px]"
+                                  style={{
+                                    borderColor: 'rgba(250, 247, 242, 0.44)',
+                                    color: 'var(--tl-chapter-ink)',
+                                    backgroundColor: 'rgba(250, 247, 242, 0.06)',
+                                  }}
                                 >
-                                  <span className="mobile-safe-text">{group.title}</span>
-                                  {isCollapsed ? (
-                                    <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" style={{ color: chBox.metaColor }} />
-                                  ) : (
-                                    <ChevronDown className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" style={{ color: chBox.metaColor }} />
-                                  )}
+                                  <Plus className="w-3.5 h-3.5" />
+                                  Add event to chapter
                                 </button>
                               </div>
+                            )}
+                          </div>
 
-                              {group.subtitle && (
-                                <p
-                                  className="font-serif italic text-[10px] sm:text-base mt-0.5 sm:mt-1"
-                                  style={{ color: chBox.bodyColor }}
-                                >
-                                  {group.subtitle}
-                                </p>
-                              )}
-
-                              {isCollapsed ? (
-                                <p className="text-[9px] sm:text-xs mt-1 sm:mt-2" style={{ color: chBox.metaColor }}>
-                                  Collapsed · {eventCountLabel} preserved
-                                  {group.yearRange ? ` across ${group.yearRange}` : ''}
-                                </p>
-                              ) : (
-                                group.description && (
-                                  <p
-                                    className="text-[9.5px] sm:text-sm mt-1 sm:mt-2.5 leading-snug sm:leading-relaxed max-w-xl mx-auto sm:mx-0 lg:mx-auto line-clamp-2 sm:line-clamp-none"
-                                    style={{ color: chBox.bodyColor }}
-                                  >
-                                    {group.description}
-                                  </p>
-                                )
-                              )}
-
-                              {isAdmin && (
-                                <div className="mt-4 flex flex-wrap items-center lg:justify-center gap-3">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      openCreateEvent({
-                                        chapterId: group.chapter?.id || '',
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs border rounded-[4px] transition-opacity hover:opacity-85 cursor-pointer"
-                                    style={{
-                                      backgroundColor: chBox.badgeBg,
-                                      borderColor: chBox.badgeBorder,
-                                      color: chBox.titleColor,
-                                    }}
-                                  >
-                                    <Plus className="w-3 h-3" />
-                                    Add event to chapter
-                                  </button>
-                                </div>
-                              )}
-                              </div>
-                            </LuminousBorderFrame>
-                          </motion.div>
+                          {/* Thin still-water wave along the bottom edge of the chapter card */}
+                          <svg
+                            viewBox="0 0 600 22"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                            className="tl-chapter-wave block w-full h-[14px] sm:h-[18px]"
+                          >
+                            <path
+                              d="M0,10 C120,22 240,0 360,12 C460,21 535,4 600,11 L600,22 L0,22 Z"
+                              fill="rgba(221, 237, 236, 0.28)"
+                            />
+                            <path
+                              d="M0,14 C140,4 280,22 420,12 C510,6 560,16 600,13"
+                              fill="none"
+                              stroke="rgba(250, 247, 242, 0.42)"
+                              strokeWidth="1.2"
+                            />
+                          </svg>
                         </div>
-                      );
-                    })()}
+                      </TimelineSurfacingCard>
+                    </div>
 
-                    {/* Collapsible Chapter Events with smooth height-aware reveal */}
-                    <AnimatePresence initial={false}>
-                      {!isCollapsed && (
-                        <motion.div
-                          initial={shouldReduceMotion ? undefined : { opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: 'auto' }}
-                          exit={shouldReduceMotion ? undefined : { opacity: 0, height: 0 }}
-                          transition={{ duration: 0.35, ease: 'easeInOut' }}
-                          className="overflow-hidden space-y-4 sm:space-y-12"
-                        >
+                    {/* Smooth CSS expand/collapse for chapter events (no JS height lock) */}
+                    <div
+                      className="tl-chapter-collapse"
+                      data-collapsed={isCollapsed ? 'true' : 'false'}
+                      aria-hidden={isCollapsed}
+                    >
+                      <div className="tl-chapter-collapse-inner">
+                        <div className="space-y-6 sm:space-y-12 pt-1 pb-2">
                           {group.events.length === 0 ? (
-                            <p className="text-center font-serif italic text-sm text-[#7D7569] pl-0 sm:pl-20 lg:pl-0 py-3 sm:py-4">
+                            <p className="text-left lg:text-center font-serif italic text-[15px] text-[#3E5C63] pl-[46px] sm:pl-20 lg:pl-0 py-3 sm:py-4">
                               No events documented in this chapter yet.
                             </p>
                           ) : (
@@ -1778,125 +1685,52 @@ export function LifeInTimeSection({
                               const durationLabel = ev.isLifePeriod
                                 ? computeLifeDurationLabel(ev)
                                 : '';
-                              const connectorHeight = isMajor
-                                ? 'h-[2px] sm:h-[2.5px]'
-                                : isMinor
-                                  ? 'h-[1px]'
-                                  : 'h-[1.5px]';
+                              const catVars = buildCategoryCssVars(cat.color);
 
                               return (
-                                <div key={ev.id} className="relative">
+                                <div key={ev.id} className="relative" style={catVars as React.CSSProperties}>
                                   <div
                                     ref={(el) => {
                                       eventRefs.current[ev.id] = el;
                                     }}
                                     data-event-id={ev.id}
-                                    className="relative pl-0 sm:pl-20 lg:pl-0 flex flex-col items-center sm:block lg:grid lg:grid-cols-2 lg:gap-16 lg:items-start"
+                                    className="relative pl-[46px] sm:pl-20 lg:pl-0 flex flex-col items-stretch lg:grid lg:grid-cols-2 lg:gap-16 lg:items-start"
                                   >
-                                    {/* Elongated Duration Band beside spine for continuous Life Periods */}
+                                    {/* Quiet duration hairline beside stream for continuous Life Periods */}
                                     {ev.isLifePeriod && (
                                       <span
                                         aria-hidden="true"
-                                        className="pointer-events-none hidden sm:block absolute sm:left-[28px] lg:left-[calc(50%-18px)] top-3 sm:top-5 bottom-1 w-[2px] sm:w-[3px] rounded-full opacity-60"
-                                        style={{ backgroundColor: cat.color }}
+                                        className="pointer-events-none hidden sm:block absolute sm:left-[28px] lg:left-[calc(50%-16px)] top-4 bottom-2 w-[2px] rounded-full opacity-55"
+                                        style={{ backgroundColor: 'var(--tl-cat-edge)' }}
                                       />
                                     )}
 
-                                    {/* Vertical Incoming + Exiting Spine Tracer (Steps 1 & 7) */}
-                                    {isEvTracing && !shouldReduceMotion && (
-                                      <>
-                                        <motion.span
-                                          aria-hidden="true"
-                                          initial={{ top: '-28px', height: '0px', opacity: 0.9 }}
-                                          animate={{ top: '24px', height: '32px', opacity: [0, 1, 0.25] }}
-                                          transition={{ duration: 0.38, ease: 'easeInOut' }}
-                                          className="pointer-events-none absolute left-1/2 -translate-x-1/2 sm:left-[32px] sm:translate-x-0 lg:left-1/2 lg:-translate-x-1/2 w-[2px] sm:w-[2.5px] z-10 rounded-full"
-                                          style={{
-                                            background: `linear-gradient(to bottom, transparent, ${cat.color})`,
-                                            boxShadow: `0 0 8px ${cat.color}`,
-                                          }}
-                                        />
-                                        <motion.span
-                                          aria-hidden="true"
-                                          initial={{ top: '40px', height: '0px', opacity: 0 }}
-                                          animate={{ top: '76px', height: '34px', opacity: [0, 0.9, 0] }}
-                                          transition={{ duration: 0.35, delay: 1.72, ease: 'easeIn' }}
-                                          className="pointer-events-none absolute left-1/2 -translate-x-1/2 sm:left-[32px] sm:translate-x-0 lg:left-1/2 lg:-translate-x-1/2 w-[2px] sm:w-[2.5px] z-10 rounded-full"
-                                          style={{
-                                            background: `linear-gradient(to bottom, ${cat.color}, transparent)`,
-                                            boxShadow: `0 0 8px ${cat.color}`,
-                                          }}
-                                        />
-                                      </>
-                                    )}
-
-                                    {/* Tablet Horizontal 2D Branch Arm (hidden on centered mobile, shown on sm..md) */}
+                                    {/* Tablet Horizontal Branch Hairline */}
                                     <div
                                       aria-hidden="true"
-                                      className={`pointer-events-none hidden sm:block lg:hidden absolute sm:left-[34px] sm:top-[34px] sm:w-11 ${connectorHeight} z-0 overflow-hidden transition-colors duration-300`}
+                                      className="pointer-events-none hidden sm:block lg:hidden absolute sm:left-[17.5px] sm:top-[30px] sm:w-[62px] h-px z-0 transition-opacity duration-300"
                                       style={{
-                                        backgroundColor:
-                                          isEvHovered || isEvTracing
-                                            ? `${cat.color}CC`
-                                            : `${cat.color}55`,
+                                        backgroundColor: 'var(--tl-cat-edge)',
+                                        opacity: isEvHovered || isEvTracing ? 0.78 : 0.35,
                                       }}
-                                    >
-                                      {isEvTracing && !shouldReduceMotion && (
-                                        <motion.span
-                                          className="block h-full w-full"
-                                          style={{
-                                            backgroundColor: cat.color,
-                                            boxShadow: `0 0 6px ${cat.color}`,
-                                          }}
-                                          initial={{ scaleX: 0, transformOrigin: 'left' }}
-                                          animate={{ scaleX: [0, 1, 1, 0] }}
-                                          transition={{
-                                            duration: 1.65,
-                                            delay: 0.22,
-                                            times: [0, 0.2, 0.82, 1],
-                                          }}
-                                        />
-                                      )}
-                                    </div>
+                                    />
 
-                                    {/* Desktop Horizontal 2D Branch Arm (center spine <-> left or right card) */}
+                                    {/* Desktop Horizontal Branch Hairline */}
                                     <div
                                       aria-hidden="true"
-                                      className={`pointer-events-none hidden lg:block absolute top-[34px] ${connectorHeight} w-9 z-0 overflow-hidden transition-colors duration-300 ${
+                                      className={`pointer-events-none hidden lg:block absolute top-[30px] h-px w-9 z-0 transition-opacity duration-300 ${
                                         isLeft ? 'right-1/2' : 'left-1/2'
                                       }`}
                                       style={{
-                                        backgroundColor:
-                                          isEvHovered || isEvTracing
-                                            ? `${cat.color}CC`
-                                            : `${cat.color}55`,
+                                        backgroundColor: 'var(--tl-cat-edge)',
+                                        opacity: isEvHovered || isEvTracing ? 0.78 : 0.35,
                                       }}
-                                    >
-                                      {isEvTracing && !shouldReduceMotion && (
-                                        <motion.span
-                                          className="block h-full w-full"
-                                          style={{
-                                            backgroundColor: cat.color,
-                                            boxShadow: `0 0 8px ${cat.color}`,
-                                          }}
-                                          initial={{
-                                            scaleX: 0,
-                                            transformOrigin: isLeft ? 'right' : 'left',
-                                          }}
-                                          animate={{ scaleX: [0, 1, 1, 0] }}
-                                          transition={{
-                                            duration: 1.65,
-                                            delay: 0.22,
-                                            times: [0, 0.2, 0.82, 1],
-                                          }}
-                                        />
-                                      )}
-                                    </div>
+                                    />
 
-                                    {/* Geometric Category Marker on Spine */}
+                                    {/* Droplet Marker on Stream — ripples once when its card arrives */}
                                     <div
                                       aria-hidden="true"
-                                      className="relative sm:absolute -my-3 mb-0.5 sm:my-0 scale-[0.46] sm:scale-100 sm:left-[18px] sm:translate-x-0 lg:left-1/2 lg:-translate-x-1/2 sm:top-[19px] z-20 flex items-center justify-center"
+                                      className="absolute left-[11.5px] -translate-x-1/2 sm:left-[17.5px] lg:left-1/2 top-[18px] z-20 flex items-center justify-center"
                                     >
                                       <LifeMarkerNode
                                         category={ev.category}
@@ -1905,203 +1739,146 @@ export function LifeInTimeSection({
                                         shape={cat.shape}
                                         iconKey={cat.icon}
                                         importance={ev.importance}
+                                        variant="droplet"
+                                        arrived={Boolean(arrivedIds[ev.id])}
+                                        still={isStill}
                                         isTracing={isEvTracing}
                                         isHovered={isEvHovered}
                                       />
                                     </div>
 
-                                    {/* Alternating Desktop Event Card / Centered Single-Column Mobile Card */}
-                                    {(() => {
-                                      const box = getReadableBoxTokens(cat.color);
-                                      return (
-                                        <div
-                                          className={`min-w-0 w-full max-w-[94%] mx-auto sm:max-w-none sm:mx-0 ${
-                                            isLeft
-                                              ? 'lg:col-start-1 lg:pr-2'
-                                              : 'lg:col-start-2 lg:pl-2'
+                                    {/* Alternating Desktop Event Card / Left-Aligned Stream Mobile Card */}
+                                    <div
+                                      className={`min-w-0 w-full ${
+                                        isLeft
+                                          ? 'lg:col-start-1 lg:pr-2'
+                                          : 'lg:col-start-2 lg:pl-2'
+                                      }`}
+                                    >
+                                      <TimelineSurfacingCard
+                                        still={isStill}
+                                        delayMs={Math.min(idx * 45, 140)}
+                                        onArrive={() => markNodeArrived(ev.id)}
+                                        className="rounded-[10px]"
+                                      >
+                                        <article
+                                          onClick={() => {
+                                            setSelectedEvent(ev);
+                                            setConfirmDeleteSelected(false);
+                                          }}
+                                          onMouseEnter={() => setHoveredTraceId(ev.id)}
+                                          onMouseLeave={() => setHoveredTraceId(null)}
+                                          tabIndex={0}
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter' || e.key === ' ') {
+                                              e.preventDefault();
+                                              setSelectedEvent(ev);
+                                              setConfirmDeleteSelected(false);
+                                            }
+                                          }}
+                                          className={`tl-event-card group relative rounded-[10px] text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3E7F8A] ${
+                                            isMajor
+                                              ? 'px-5 py-5 sm:px-7 sm:py-6'
+                                              : isMinor
+                                                ? 'px-4 py-4 sm:px-5 sm:py-4'
+                                                : 'px-4 py-4 sm:px-6 sm:py-5'
                                           }`}
                                         >
-                                          <motion.div
-                                            initial={
-                                              shouldReduceMotion ? undefined : { opacity: 0, y: -14 }
-                                            }
-                                            whileInView={{ opacity: 1, y: 0 }}
-                                            viewport={{ once: true, amount: 0.16 }}
-                                            transition={{
-                                              duration: 0.48,
-                                              delay: shouldReduceMotion ? 0 : Math.min(idx * 0.04, 0.18),
-                                              ease: [0.22, 1, 0.36, 1],
-                                            }}
+                                          {/* Clear Order: 1. Date (serif) */}
+                                          <p className="font-serif tabular-nums text-[15px] sm:text-base font-medium text-[#2A4248] leading-snug">
+                                            {formatLifeDateLabel(ev)}
+                                            {durationLabel ? ` · ${durationLabel}` : ''}
+                                          </p>
+
+                                          {/* 2. Category (unboxed, WCAG AA contrast via --tl-cat-text) */}
+                                          <p
+                                            className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-medium tracking-[0.02em]"
+                                            style={{ color: 'var(--tl-cat-text)' }}
                                           >
-                                            <LuminousBorderFrame
-                                              accentColor={cat.color}
-                                              contrastColor={box.traceColor}
-                                              isHovered={isEvHovered}
-                                              isTracing={isEvTracing}
-                                              reducedMotion={shouldReduceMotion}
-                                              importance={ev.importance}
-                                              borderRadius={7}
-                                              staggerIndex={groupIdx * 7 + idx + 3}
-                                              onMouseEnter={() => setHoveredTraceId(ev.id)}
-                                              onMouseLeave={() => setHoveredTraceId(null)}
-                                            >
-                                              <article
-                                                onClick={() => {
-                                                  setSelectedEvent(ev);
-                                                  setConfirmDeleteSelected(false);
-                                                }}
-                                                tabIndex={0}
-                                                onKeyDown={(e) => {
-                                                  if (e.key === 'Enter' || e.key === ' ') {
-                                                    e.preventDefault();
-                                                    setSelectedEvent(ev);
-                                                    setConfirmDeleteSelected(false);
-                                                  }
-                                                }}
-                                                className={`group relative rounded-[5px] text-center sm:text-left cursor-pointer transition-colors duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#232323] ${
-                                                  isMajor
-                                                    ? 'px-3.5 py-2.5 sm:px-8 sm:py-7'
-                                                    : isMinor
-                                                      ? 'px-3 py-2 sm:px-5 sm:py-4'
-                                                      : 'px-3.5 py-2.5 sm:px-6 sm:py-6'
-                                                }`}
-                                                style={{
-                                                  backgroundColor: box.surfaceBg,
-                                                }}
-                                              >
-                                              {/* Line 1: Clean unboxed date + category label */}
-                                              <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center sm:justify-between gap-x-2 gap-y-0.5 mb-1 sm:mb-2">
-                                                <span
-                                                  className={`font-mono tabular-nums tracking-[0.03em] sm:tracking-[0.04em] sm:border-l-2 sm:pl-2 text-[11px] ${
-                                                    isMajor ? 'sm:text-xs font-medium' : ''
-                                                  }`}
-                                                  style={{
-                                                    borderColor: box.accentRuleColor,
-                                                    color: box.metaColor,
-                                                  }}
-                                                >
-                                                  {formatLifeDateLabel(ev)}
-                                                  {durationLabel ? ` · ${durationLabel}` : ''}
-                                                </span>
-                                                <span
-                                                  className="inline-flex items-center justify-center gap-1 sm:gap-1.5 text-[8.5px] sm:text-[11px] font-medium"
-                                                  style={{ color: box.metaColor }}
-                                                >
-                                                  <LifeEventIcon
-                                                    category={ev.category}
-                                                    title={ev.title}
-                                                    iconKey={cat.icon}
-                                                    className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0"
-                                                  />
-                                                  <span>{cat.label}</span>
-                                                </span>
-                                              </div>
+                                            <LifeEventIcon
+                                              category={ev.category}
+                                              title={ev.title}
+                                              iconKey={cat.icon}
+                                              className="w-3.5 h-3.5 shrink-0"
+                                            />
+                                            <span>{cat.label}</span>
+                                          </p>
 
-                                              {/* Event Title — compact mobile scale, editorial desktop scale */}
-                                              <h3
-                                                className={`font-serif transition-opacity group-hover:opacity-90 leading-[1.18] sm:leading-snug mobile-safe-text text-center sm:text-left ${
-                                                  isMajor
-                                                    ? 'text-[11.5px] sm:text-[1.75rem]'
-                                                    : isMinor
-                                                      ? 'text-[10.25px] sm:text-xl'
-                                                      : 'text-[11px] sm:text-[1.45rem]'
-                                                }`}
-                                                style={{ color: box.titleColor }}
-                                              >
-                                                {ev.title}
-                                              </h3>
+                                          {/* 3. Title (serif) */}
+                                          <h3
+                                            className={`font-serif mt-2 text-[#14343C] leading-snug transition-opacity group-hover:opacity-85 ${
+                                              isMajor
+                                                ? 'text-[1.4rem] sm:text-[1.8rem]'
+                                                : isMinor
+                                                  ? 'text-[1.18rem] sm:text-[1.35rem]'
+                                                  : 'text-[1.3rem] sm:text-[1.52rem]'
+                                            }`}
+                                          >
+                                            {ev.title}
+                                          </h3>
 
-                                              {/* 2-line narrative preview */}
-                                              {ev.description && (
-                                                <p
-                                                  className={`mt-1 sm:mt-2 leading-[1.28] sm:leading-relaxed line-clamp-2 mx-auto sm:mx-0 ${
-                                                    isMinor ? 'text-[9px] sm:text-xs' : 'text-[9.5px] sm:text-sm'
-                                                  }`}
-                                                  style={{ color: box.bodyColor }}
-                                                >
-                                                  {ev.description}
-                                                </p>
-                                              )}
+                                          {/* 4. Description (at least 14px with 1.6 line height) */}
+                                          {ev.description && (
+                                            <p className="mt-2 text-[14px] sm:text-[15px] leading-[1.6] text-[#283F46] line-clamp-3">
+                                              {ev.description}
+                                            </p>
+                                          )}
 
-                                              {/* Quiet Metadata Footer + Open Indication */}
-                                              <div
-                                                className="mt-1.5 pt-1 sm:mt-3.5 sm:pt-2.5 border-t flex flex-col sm:flex-row flex-wrap items-center justify-center sm:justify-between gap-x-2 gap-y-0.5 text-[8.5px] sm:text-[11px]"
-                                                style={{
-                                                  borderColor: box.dividerColor,
-                                                  color: box.metaColor,
-                                                }}
-                                              >
-                                                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-1.5 sm:gap-x-2 gap-y-0.5 min-w-0">
-                                                  {ev.importance !== 'important' && (
-                                                    <>
-                                                      <span className="font-medium" style={{ color: box.titleColor }}>
-                                                        {ev.importance === 'major'
-                                                          ? 'Major milestone'
-                                                          : 'Minor event'}
-                                                      </span>
-                                                      <span aria-hidden="true">·</span>
-                                                    </>
-                                                  )}
-                                                  {ev.location && (
-                                                    <>
-                                                      <span className="truncate max-w-[140px] sm:max-w-none">{ev.location}</span>
-                                                      <span aria-hidden="true">·</span>
-                                                    </>
-                                                  )}
-                                                  <span className="inline-flex items-center gap-1 sm:gap-1.5">
-                                                    <span
-                                                      className="w-1.5 h-1.5 rounded-full"
-                                                      style={{ backgroundColor: box.dotColor }}
-                                                      aria-hidden="true"
-                                                    />
-                                                    {VERIFICATION_LABELS[ev.verificationStatus].label}
+                                          {/* Quiet Metadata Footer + Open Indication */}
+                                          <div className="mt-3.5 pt-2.5 border-t border-[#14343C]/10 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-[#3E5C63]">
+                                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                                              {ev.importance !== 'important' && (
+                                                <>
+                                                  <span className="font-medium text-[#14343C]">
+                                                    {ev.importance === 'major'
+                                                      ? 'Major milestone'
+                                                      : 'Minor event'}
                                                   </span>
-                                                  {isAdmin && ev.visibility !== 'public' && (
-                                                    <>
-                                                      <span aria-hidden="true">·</span>
-                                                      <span>{VISIBILITY_LABELS[ev.visibility]}</span>
-                                                    </>
-                                                  )}
-                                                </div>
-
-                                                <span
-                                                  className="text-[11px] font-medium opacity-80 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity whitespace-nowrap"
-                                                  style={{ color: box.titleColor }}
-                                                >
-                                                  Details →
-                                                </span>
-                                              </div>
-
-                                              {/* Contextual Admin Edit Trigger */}
-                                              {isAdmin && (
-                                                <button
-                                                  type="button"
-                                                  onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    openEditEvent(ev);
-                                                  }}
-                                                  aria-label={`Edit ${ev.title}`}
-                                                  className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 focus:opacity-100 p-1.5 border rounded-[4px] transition-opacity cursor-pointer"
-                                                  style={{
-                                                    backgroundColor: box.badgeBg,
-                                                    borderColor: box.badgeBorder,
-                                                    color: box.titleColor,
-                                                  }}
-                                                >
-                                                  <Pencil className="w-3 h-3" />
-                                                </button>
+                                                  <span aria-hidden="true">·</span>
+                                                </>
                                               )}
-                                              </article>
-                                            </LuminousBorderFrame>
-                                          </motion.div>
-                                        </div>
-                                      );
-                                    })()}
+                                              {ev.location && (
+                                                <>
+                                                  <span className="truncate max-w-[170px] sm:max-w-none">{ev.location}</span>
+                                                  <span aria-hidden="true">·</span>
+                                                </>
+                                              )}
+                                              <span>{VERIFICATION_LABELS[ev.verificationStatus].label}</span>
+                                              {isAdmin && ev.visibility !== 'public' && (
+                                                <>
+                                                  <span aria-hidden="true">·</span>
+                                                  <span>{VISIBILITY_LABELS[ev.visibility]}</span>
+                                                </>
+                                              )}
+                                            </div>
+
+                                            <span className="text-xs font-medium text-[#14343C] opacity-80 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity whitespace-nowrap">
+                                              Details →
+                                            </span>
+                                          </div>
+
+                                          {/* Contextual Admin Edit Trigger */}
+                                          {isAdmin && (
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                openEditEvent(ev);
+                                              }}
+                                              aria-label={`Edit ${ev.title}`}
+                                              className="tl-btn-outline absolute top-3 right-3 opacity-0 group-hover:opacity-100 focus:opacity-100 p-1.5 rounded-full transition-opacity cursor-pointer"
+                                            >
+                                              <Pencil className="w-3.5 h-3.5" />
+                                            </button>
+                                          )}
+                                        </article>
+                                      </TimelineSurfacingCard>
+                                    </div>
                                   </div>
 
                                   {/* Admin-only Contextual Insert */}
                                   {isAdmin && (
-                                    <div className="relative flex items-center lg:justify-center pl-9 sm:pl-20 lg:pl-0 pt-2 sm:pt-3">
+                                    <div className="relative flex items-center lg:justify-center pl-[46px] sm:pl-20 lg:pl-0 pt-2 sm:pt-3">
                                       <button
                                         type="button"
                                         onClick={() =>
@@ -2116,7 +1893,7 @@ export function LifeInTimeSection({
                                           })
                                         }
                                         title="Insert event around this period"
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] text-[#7D7569] opacity-50 hover:opacity-100 hover:text-[#445648] hover:bg-[#FAF7F2] border border-transparent hover:border-[#C8D3CB] rounded-[4px] transition-all cursor-pointer"
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs text-[#3E5C63] opacity-60 hover:opacity-100 hover:text-[#14343C] hover:bg-[#FAF8F4] border border-transparent hover:border-[#3E7F8A]/30 rounded-full transition-all cursor-pointer"
                                       >
                                         <Plus className="w-3 h-3" />
                                         Insert milestone
@@ -2127,9 +1904,9 @@ export function LifeInTimeSection({
                               );
                             })
                           )}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+                        </div>
+                      </div>
+                    </div>
                   </section>
                 );
               })}
@@ -2145,112 +1922,82 @@ export function LifeInTimeSection({
                 }}
                 data-event-id={endOfLifeEvent.id}
                 aria-labelledby="final-chapter-heading"
-                className="relative z-10 flex flex-col items-center sm:items-start lg:items-center mt-7 sm:mt-28 pl-0 sm:pl-20 lg:pl-0"
+                className="relative z-10 flex flex-col items-start lg:items-center mt-10 sm:mt-24 pl-[46px] sm:pl-20 lg:pl-0"
+                style={buildCategoryCssVars(endMeta.color) as React.CSSProperties}
               >
-                <div className="relative z-10 flex items-center justify-center mb-1 sm:mb-0 lg:mb-5">
-                  <div className="scale-[0.46] sm:scale-100 -my-3 sm:my-0 sm:absolute sm:left-[33px] sm:translate-x-0 lg:static flex items-center justify-center">
-                    <LifeMarkerNode
-                      category="end_of_life"
-                      title={endOfLifeEvent.title}
-                      color={endMeta.color}
-                      shape={endMeta.shape}
-                      iconKey={endMeta.icon}
-                      importance="major"
-                      isTracing={activeTraceId === endOfLifeEvent.id}
-                      isHovered={hoveredTraceId === endOfLifeEvent.id}
-                    />
-                  </div>
+                <div className="absolute left-[11.5px] -translate-x-1/2 sm:left-[17.5px] top-4 lg:static lg:translate-x-0 lg:mb-5 z-20 flex items-center justify-center">
+                  <LifeMarkerNode
+                    category="end_of_life"
+                    title={endOfLifeEvent.title}
+                    color={endMeta.color}
+                    shape={endMeta.shape}
+                    iconKey={endMeta.icon}
+                    importance="major"
+                    variant="droplet"
+                    arrived={Boolean(arrivedIds[endOfLifeEvent.id])}
+                    still={isStill}
+                    isTracing={activeTraceId === endOfLifeEvent.id}
+                    isHovered={hoveredTraceId === endOfLifeEvent.id}
+                  />
                 </div>
 
-                {(() => {
-                  const endBox = getReadableBoxTokens(endMeta.color);
-                  return (
-                    <motion.div
-                      initial={shouldReduceMotion ? undefined : { opacity: 0, y: -12 }}
-                      whileInView={{ opacity: 1, y: 0 }}
-                      viewport={{ once: true }}
-                      transition={{ duration: 0.8 }}
-                      className="w-full max-w-xl min-w-0"
+                <TimelineSurfacingCard
+                  still={isStill}
+                  onArrive={() => markNodeArrived(endOfLifeEvent.id)}
+                  className="w-full max-w-xl min-w-0 rounded-[12px]"
+                >
+                  <article
+                    onClick={() => {
+                      setSelectedEvent(endOfLifeEvent);
+                      setConfirmDeleteSelected(false);
+                    }}
+                    onMouseEnter={() => setHoveredTraceId(endOfLifeEvent.id)}
+                    onMouseLeave={() => setHoveredTraceId(null)}
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedEvent(endOfLifeEvent);
+                        setConfirmDeleteSelected(false);
+                      }
+                    }}
+                    className="tl-event-card w-full text-left lg:text-center rounded-[12px] px-5 py-6 sm:px-10 sm:py-9 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3E7F8A]"
+                  >
+                    <p
+                      id="final-chapter-heading"
+                      className="font-serif text-xs sm:text-sm tracking-[0.14em] uppercase font-medium mb-1.5"
+                      style={{ color: 'var(--tl-cat-text)' }}
                     >
-                      <LuminousBorderFrame
-                        accentColor={endMeta.color}
-                        contrastColor={endBox.traceColor}
-                        isHovered={hoveredTraceId === endOfLifeEvent.id}
-                        isTracing={activeTraceId === endOfLifeEvent.id}
-                        reducedMotion={shouldReduceMotion}
-                        importance="major"
-                        borderRadius={7}
-                        staggerIndex={99}
-                        onMouseEnter={() => setHoveredTraceId(endOfLifeEvent.id)}
-                        onMouseLeave={() => setHoveredTraceId(null)}
-                      >
-                        <article
-                          onClick={() => {
-                            setSelectedEvent(endOfLifeEvent);
-                            setConfirmDeleteSelected(false);
-                          }}
-                          tabIndex={0}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              setSelectedEvent(endOfLifeEvent);
-                              setConfirmDeleteSelected(false);
-                            }
-                          }}
-                          className="w-full text-center sm:text-left lg:text-center rounded-[5px] px-3.5 py-3.5 sm:px-10 sm:py-10 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#232323]"
-                          style={{ backgroundColor: endBox.surfaceBg }}
-                        >
-                          <p
-                            id="final-chapter-heading"
-                            className="font-mono text-[11px] tracking-[0.16em] sm:tracking-[0.2em] font-medium mb-1 sm:mb-2"
-                            style={{ color: endBox.metaColor }}
-                          >
-                            THE FINAL CHAPTER
-                          </p>
-                          <h2
-                            className="font-serif text-[12.5px] sm:text-4xl leading-tight mobile-safe-text"
-                            style={{ color: endBox.titleColor }}
-                          >
-                            {endOfLifeEvent.title}
-                          </h2>
-                          <p
-                            className="mt-1 sm:mt-2.5 font-mono text-[9.5px] sm:text-sm tabular-nums tracking-[0.04em]"
-                            style={{ color: endBox.metaColor }}
-                          >
-                            {formatLifeDateLabel(endOfLifeEvent)}
-                          </p>
-                          {endOfLifeEvent.description && (
-                            <p
-                              className="mt-1.5 sm:mt-4 text-[10px] sm:text-sm leading-snug sm:leading-relaxed line-clamp-3 sm:line-clamp-none mx-auto sm:mx-0 lg:mx-auto"
-                              style={{ color: endBox.bodyColor }}
-                            >
-                              {endOfLifeEvent.description}
-                            </p>
-                          )}
-                          <div
-                            className="mt-3 sm:mt-5 flex flex-wrap items-center justify-center sm:justify-start lg:justify-center gap-x-2 gap-y-1 text-[11px] sm:text-xs"
-                            style={{ color: endBox.metaColor }}
-                          >
-                            {endOfLifeEvent.location && (
-                              <>
-                                <span>{endOfLifeEvent.location}</span>
-                                <span aria-hidden="true">·</span>
-                              </>
-                            )}
-                            <span>{VERIFICATION_LABELS[endOfLifeEvent.verificationStatus].label}</span>
-                            {isAdmin && endOfLifeEvent.visibility !== 'public' && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span>{VISIBILITY_LABELS[endOfLifeEvent.visibility]}</span>
-                              </>
-                            )}
-                          </div>
-                        </article>
-                      </LuminousBorderFrame>
-                    </motion.div>
-                  );
-                })()}
-
+                      THE FINAL CHAPTER
+                    </p>
+                    <p className="font-serif text-[15px] sm:text-base tabular-nums text-[#2A4248] mb-1.5">
+                      {formatLifeDateLabel(endOfLifeEvent)}
+                    </p>
+                    <h2 className="font-serif text-2xl sm:text-4xl text-[#14343C] leading-tight">
+                      {endOfLifeEvent.title}
+                    </h2>
+                    {endOfLifeEvent.description && (
+                      <p className="mt-3 text-[14px] sm:text-[15.5px] leading-[1.6] text-[#283F46] max-w-lg lg:mx-auto">
+                        {endOfLifeEvent.description}
+                      </p>
+                    )}
+                    <div className="mt-4 flex flex-wrap items-center justify-start lg:justify-center gap-x-2 gap-y-1 text-xs text-[#3E5C63]">
+                      {endOfLifeEvent.location && (
+                        <>
+                          <span>{endOfLifeEvent.location}</span>
+                          <span aria-hidden="true">·</span>
+                        </>
+                      )}
+                      <span>{VERIFICATION_LABELS[endOfLifeEvent.verificationStatus].label}</span>
+                      {isAdmin && endOfLifeEvent.visibility !== 'public' && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{VISIBILITY_LABELS[endOfLifeEvent.visibility]}</span>
+                        </>
+                      )}
+                    </div>
+                  </article>
+                </TimelineSurfacingCard>
               </section>
             )}
 
@@ -2445,17 +2192,17 @@ export function LifeInTimeSection({
       {/* SEPARATE COLLECTION — EVENTS AWAITING A DATE                          */}
       {/* ===================================================================== */}
       {!loading && !loadError && (undatedEvents.length > 0 || isAdmin) && (
-        <section className="max-w-5xl mx-auto px-3.5 sm:px-10 mt-12 sm:mt-32 pt-10 sm:pt-16 border-t border-[#D8D1C6]">
-          <div className="flex flex-col sm:flex-row items-center sm:items-end justify-center sm:justify-between gap-3 sm:gap-4 mb-6 sm:mb-10 text-center sm:text-left">
-            <div className="flex flex-col items-center sm:items-start">
-              <div className="inline-flex items-center justify-center gap-2 font-mono text-[11px] tracking-[0.16em] sm:tracking-[0.2em] text-[#8B7460] mb-1.5 sm:mb-2">
+        <section className="max-w-5xl mx-auto px-4 sm:px-10 mt-14 sm:mt-28 pt-10 sm:pt-16 border-t border-[#3E7F8A]/20">
+          <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 mb-7 sm:mb-10 text-left">
+            <div className="flex flex-col items-start">
+              <div className="inline-flex items-center gap-2 font-serif text-xs tracking-[0.14em] uppercase text-[#3E5C63] mb-1.5">
                 <CalendarClock className="w-3.5 h-3.5" />
                 <span>Undated Entries</span>
               </div>
-              <h2 className="font-serif text-[9.5px] sm:text-4xl text-[#232323] leading-tight">
+              <h2 className="font-serif text-2xl sm:text-4xl text-[#14343C] leading-tight">
                 EVENTS AWAITING A DATE
               </h2>
-              <p className="editorial-prose text-[10px] sm:text-sm text-[#666058] mt-1.5 sm:mt-2.5 leading-snug sm:leading-relaxed mx-auto sm:mx-0">
+              <p className="editorial-prose text-[14px] sm:text-[15px] text-[#355057] mt-2 leading-[1.6]">
                 Confirmed memories and life events whose exact year or day is still being verified stay here until a reliable date can be attached.
               </p>
             </div>
@@ -2463,7 +2210,7 @@ export function LifeInTimeSection({
               <button
                 type="button"
                 onClick={() => openCreateEvent({ datePrecision: 'unknown' })}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs border border-[#C8BFB0] rounded-[4px] bg-[#FAF7F2] text-[#4C463E] hover:bg-[#EFE8DC] shrink-0 cursor-pointer min-h-[24px] sm:min-h-[40px]"
+                className="tl-btn-outline inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs rounded-full shrink-0 cursor-pointer min-h-[40px]"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add Undated Event
@@ -2472,92 +2219,64 @@ export function LifeInTimeSection({
           </div>
 
           {undatedEvents.length === 0 ? (
-            <p className="font-serif italic text-sm text-[#7D7569] border border-dashed border-[#D8D1C6] rounded-[6px] p-6 bg-[#FAF7F2]/70 text-center">
+            <p className="font-serif italic text-[15px] text-[#3E5C63] border border-dashed border-[#3E7F8A]/30 rounded-[10px] p-6 bg-[#FAF8F4]/70 text-center">
               There are currently no undated events awaiting placement.
             </p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {undatedEvents.map((ev, uIdx) => {
                 const cat = getCategoryMeta(ev, appearance);
-                const box = getReadableBoxTokens(cat.color);
+                const catVars = buildCategoryCssVars(cat.color);
                 return (
-                  <motion.div
+                  <TimelineSurfacingCard
                     key={ev.id}
-                    initial={shouldReduceMotion ? undefined : { opacity: 0, y: -10 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.2 }}
-                    transition={{
-                      duration: 0.45,
-                      delay: shouldReduceMotion ? 0 : Math.min(uIdx * 0.05, 0.2),
-                    }}
+                    still={isStill}
+                    delayMs={Math.min(uIdx * 50, 150)}
+                    className="h-full rounded-[10px]"
                   >
-                    <LuminousBorderFrame
-                      accentColor={cat.color}
-                      contrastColor={box.traceColor}
-                      isHovered={hoveredTraceId === ev.id}
-                      reducedMotion={shouldReduceMotion}
-                      importance={ev.importance}
-                      borderRadius={7}
-                      staggerIndex={uIdx + 50}
+                    <article
+                      onClick={() => {
+                        setSelectedEvent(ev);
+                        setConfirmDeleteSelected(false);
+                      }}
                       onMouseEnter={() => setHoveredTraceId(ev.id)}
                       onMouseLeave={() => setHoveredTraceId(null)}
-                      className="h-full"
-                    >
-                      <article
-                        onClick={() => {
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
                           setSelectedEvent(ev);
                           setConfirmDeleteSelected(false);
-                        }}
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setSelectedEvent(ev);
-                            setConfirmDeleteSelected(false);
-                          }
-                        }}
-                        className="group rounded-[5px] px-3.5 py-3 sm:px-6 sm:py-5 h-full text-center sm:text-left transition-opacity cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#232323]"
-                        style={{ backgroundColor: box.surfaceBg }}
+                        }
+                      }}
+                      className="tl-event-card group rounded-[10px] px-5 py-4 sm:px-6 sm:py-5 h-full text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3E7F8A]"
+                      style={catVars as React.CSSProperties}
+                    >
+                      <p className="font-serif text-[15px] font-medium text-[#2A4248]">
+                        Date unknown
+                      </p>
+                      <p
+                        className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-medium"
+                        style={{ color: 'var(--tl-cat-text)' }}
                       >
-                      <div className="flex flex-col sm:flex-row items-center justify-center sm:justify-between gap-1 sm:gap-2 text-[11px] mb-1.5 sm:mb-2">
-                        <span
-                          className="font-mono sm:border-l-2 sm:pl-2"
-                          style={{ borderColor: box.accentRuleColor, color: box.metaColor }}
-                        >
-                          Date unknown
-                        </span>
-                        <span
-                          className="inline-flex items-center justify-center gap-1 font-medium"
-                          style={{ color: box.metaColor }}
-                        >
-                          <LifeEventIcon
-                            category={ev.category}
-                            title={ev.title}
-                            iconKey={cat.icon}
-                            className="w-3 h-3"
-                          />
-                          {cat.label}
-                        </span>
-                      </div>
-                      <h3
-                        className="font-serif text-[11.5px] sm:text-2xl leading-snug group-hover:opacity-90 transition-opacity mobile-safe-text"
-                        style={{ color: box.titleColor }}
-                      >
+                        <LifeEventIcon
+                          category={ev.category}
+                          title={ev.title}
+                          iconKey={cat.icon}
+                          className="w-3.5 h-3.5 shrink-0"
+                        />
+                        <span>{cat.label}</span>
+                      </p>
+                      <h3 className="font-serif text-xl sm:text-2xl text-[#14343C] leading-snug mt-2 group-hover:opacity-85 transition-opacity">
                         {ev.title}
                       </h3>
                       {ev.description && (
-                        <p
-                          className="mt-1 sm:mt-2 text-[10px] sm:text-sm leading-snug sm:leading-relaxed line-clamp-2 mx-auto sm:mx-0"
-                          style={{ color: box.bodyColor }}
-                        >
+                        <p className="mt-2 text-[14px] sm:text-[15px] leading-[1.6] text-[#283F46] line-clamp-3">
                           {ev.description}
                         </p>
                       )}
-                      <div
-                        className="mt-2.5 sm:mt-4 pt-2 sm:pt-2.5 border-t flex flex-wrap items-center justify-center sm:justify-between gap-2 text-[11px]"
-                        style={{ borderColor: box.dividerColor, color: box.metaColor }}
-                      >
-                        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-1">
+                      <div className="mt-3.5 pt-2.5 border-t border-[#14343C]/10 flex flex-wrap items-center justify-between gap-2 text-xs text-[#3E5C63]">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span>{VERIFICATION_LABELS[ev.verificationStatus].label}</span>
                           {isAdmin && ev.visibility !== 'public' && (
                             <>
@@ -2573,16 +2292,14 @@ export function LifeInTimeSection({
                               e.stopPropagation();
                               openEditEvent(ev);
                             }}
-                            className="text-xs underline underline-offset-4 cursor-pointer"
-                            style={{ color: box.titleColor }}
+                            className="text-xs underline underline-offset-4 cursor-pointer text-[#14343C]"
                           >
                             Assign date
                           </button>
                         )}
                       </div>
-                      </article>
-                    </LuminousBorderFrame>
-                  </motion.div>
+                    </article>
+                  </TimelineSurfacingCard>
                 );
               })}
             </div>
@@ -2674,7 +2391,7 @@ export function LifeInTimeSection({
               <div className="px-4 py-4 sm:px-8 sm:py-8 flex-1 space-y-4 sm:space-y-6">
                 <div className="text-center sm:text-left">
                   <p
-                    className="font-mono text-[9px] sm:text-xs text-[#685545] tabular-nums tracking-[0.04em] sm:border-l-2 sm:pl-2"
+                    className="font-serif text-[15px] sm:text-base text-[#2A4248] tabular-nums tracking-[0.02em] sm:border-l-2 sm:pl-2.5"
                     style={{ borderColor: getCategoryMeta(selectedEvent, appearance).color }}
                   >
                     {formatLifeDateLabel(selectedEvent)}

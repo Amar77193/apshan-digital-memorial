@@ -2049,6 +2049,40 @@ service cloud.firestore {
         ]);
       allow delete: if false;
     }
+
+    // -------------------------------------------------------------------------
+    // Site-Wide Navbar Speed Setting (Public read, Admin-only integer write)
+    // -------------------------------------------------------------------------
+    function isValidNavbarSettings(data) {
+      return data.keys().hasAll(['navbar_speed', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['navbar_speed', 'updatedBy', 'updatedAt'])
+        && data.navbar_speed is int
+        && data.navbar_speed >= 0
+        && data.navbar_speed <= 60
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    match /siteSettings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'navbar' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(settingId)
+        && settingId == 'navbar'
+        && isAdmin()
+        && isValidNavbarSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && settingId == 'navbar'
+        && isAdmin()
+        && isValidNavbarSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'navbar_speed', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
   }
 }
 

@@ -1056,6 +1056,17 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["configId", "startDate", "startTime", "startPrecision", "timezone", "startTimestampIso", "note", "updatedBy", "updatedAt"]
+    },
+    "NavbarSettings": {
+      "title": "NavbarSettings",
+      "description": "Publicly readable site-wide navbar link-row rotation speed in pixels per second (doc ID 'navbar', admin-only write).",
+      "type": "object",
+      "properties": {
+        "navbar_speed": { "type": "integer", "minimum": 0, "maximum": 60 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["navbar_speed", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -1238,6 +1249,10 @@
     "/continuingTimeConfig/{configId}": {
       "schema": { "$ref": "#/entities/ContinuingTimeConfig" },
       "description": "Origin date and optional verified time configuration for The Time That Continues visualization (doc ID 'main')."
+    },
+    "/siteSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/NavbarSettings" },
+      "description": "Site-wide navigation preferences including navbar_speed (doc ID 'navbar')."
     }
   }
 }

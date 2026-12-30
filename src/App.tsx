@@ -3,6 +3,7 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeSection } from './components/HomeSection';
+import { MemoryCompanion } from './components/MemoryCompanion';
 import { Navigation } from './components/Navigation';
 import { UnderDevelopmentNotice } from './components/UnderDevelopmentNotice';
 import { VisitorLocationPrompt } from './components/VisitorLocationPrompt';
@@ -22,6 +23,7 @@ import {
 } from './lib/defaults';
 import { invalidateExtendedAdminCache } from './lib/archiveService';
 import { auth, testConnection } from './lib/firebase';
+import { runInkDropTransition } from './lib/inkDropTransition';
 import { buildWallItems, type WallMemoryItem } from './lib/memoryWall';
 import {
   checkIsUserAdmin,
@@ -86,9 +88,6 @@ const MemoryArchiveWall = lazy(() =>
 );
 const MemoryCollectionSection = lazy(() =>
   import('./components/MemoryCollectionSection').then((m) => ({ default: m.MemoryCollectionSection })),
-);
-const MemoryCompanion = lazy(() =>
-  import('./components/MemoryCompanion').then((m) => ({ default: m.MemoryCompanion })),
 );
 const MemoryDetailViewer = lazy(() =>
   import('./components/MemoryDetailViewer').then((m) => ({ default: m.MemoryDetailViewer })),
@@ -325,9 +324,11 @@ function MemorialShell() {
 
   const navigateTo = useCallback(
     (section: SectionId) => {
-      setActiveSection((prev) => {
-        if (prev !== section) setPreviousSection(prev);
-        return section;
+      runInkDropTransition(() => {
+        setActiveSection((prev) => {
+          if (prev !== section) setPreviousSection(prev);
+          return section;
+        });
       });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
@@ -383,6 +384,7 @@ function MemorialShell() {
           darkHeader={darkHeader}
           menuItems={isOriginalMode ? undefined : resolvedMenu}
           showContributeButton={isOriginalMode || visibleSections.has('contribute') || (isAdmin && !previewAsVisitor)}
+          isAdmin={isAdmin && !previewAsVisitor}
         />
 
         {loadError && (
@@ -653,25 +655,23 @@ function MemorialShell() {
         )}
 
         {companionAllowed && (
-          <Suspense fallback={null}>
-            <MemoryCompanion
-              enabled={companionAllowed}
-              personName={visibleArchive.config.personFullName}
-              activeSection={activeSection}
-              allWallItems={wallItems}
-              contextItem={companionContextItem}
-              onDismissContext={() => setCompanionContextItem(null)}
-              onOpenMemoryKey={(key, fallbackSection) => {
-                const match = wallItems.find((it) => it.key === key);
-                if (match) {
-                  setCompanionOpenedItem(match);
-                } else {
-                  navigateTo(fallbackSection);
-                }
-              }}
-              onNavigate={navigateTo}
-            />
-          </Suspense>
+          <MemoryCompanion
+            enabled={companionAllowed}
+            personName={visibleArchive.config.personFullName}
+            activeSection={activeSection}
+            allWallItems={wallItems}
+            contextItem={companionContextItem}
+            onDismissContext={() => setCompanionContextItem(null)}
+            onOpenMemoryKey={(key, fallbackSection) => {
+              const match = wallItems.find((it) => it.key === key);
+              if (match) {
+                setCompanionOpenedItem(match);
+              } else {
+                navigateTo(fallbackSection);
+              }
+            }}
+            onNavigate={navigateTo}
+          />
         )}
 
         {companionOpenedItem && (

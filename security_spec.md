@@ -7,6 +7,7 @@
 3. **PII Isolation**: `volunteerSubmissions`, `consentRecords`, and `admins` are strictly admin-readable only. Public visitors may submit volunteer forms and consent records via validated `create` rules without ever obtaining read access.
 4. **Admin Authority**: Administrative privileges require `request.auth != null && request.auth.token.email_verified == true` matching the bootstrapped owner email (`amarrana8008@gmail.com`) or an existing record at `/admins/$(request.auth.uid)`. No client may self-assign an admin role.
 5. **Temporal & Structural Integrity**: All `createdAt` and `updatedAt` fields MUST equal `request.time`. All document IDs on single-document operations MUST satisfy `^[a-zA-Z0-9_\-]+$` and `<= 128` characters. All strings MUST satisfy `firebase-blueprint.json` maxLength bounds. All URLs MUST be empty, `https://`, or relative `/src/assets/`.
+6. **Site Settings Integrity (`/siteSettings/navbar`)**: Public visitors may `get` `/siteSettings/navbar`, while only verified administrators may `create` or `update` it. `navbar_speed` MUST be an integer (`is int`) between `0` and `60`, with exact allowlisted keys (`navbar_speed`, `updatedBy`, `updatedAt`).
 
 ## 2. The Dirty Dozen Adversarial Payloads
 
@@ -22,3 +23,5 @@
 10. **Forged Timestamp**: Public `create` on `/gardenPlants/p1` with client-supplied past timestamp -> DENIED (`createdAt == request.time`).
 11. **ID Poisoning**: `create` on `/memories/` with 200-char or invalid-character document ID -> DENIED (`isValidId`).
 12. **XSS / Data-URI URL Poisoning**: Public `create` on `/memories/m2` with `mediaUrl: "javascript:alert(1)"` -> DENIED (`isSafeUrl`).
+13. **Unauthenticated or Non-Integer Navbar Speed Write**: Unauthenticated or non-admin write, float (`25.5`), or out-of-range integer (`65`) on `/siteSettings/navbar` -> DENIED.
+

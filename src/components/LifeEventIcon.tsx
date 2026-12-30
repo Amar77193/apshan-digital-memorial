@@ -152,6 +152,12 @@ interface LifeMarkerNodeProps {
   isTracing?: boolean;
   isHovered?: boolean;
   compactPreview?: boolean;
+  /** 'droplet' renders the calm still-water droplet marker along the Timeline stream. */
+  variant?: 'default' | 'droplet';
+  /** True once the associated card arrives into view (triggers one ripple). */
+  arrived?: boolean;
+  /** True when motion is paused or reduced-motion is preferred. */
+  still?: boolean;
 }
 
 const SHAPE_CLIP_PATHS: Partial<Record<LifeMarkerShape, string>> = {
@@ -165,8 +171,8 @@ const SHAPE_CLIP_PATHS: Partial<Record<LifeMarkerShape, string>> = {
 /**
  * Distinct geometric spine markers combining:
  * - Semantic category color & shape (circle, petal, diamond, hexagon, crest, shield, twin_rings, pentagon, square)
- * - Independent Event Significance hierarchy (Major = 34px + double outer ring; Important = 24px; Minor = 16px compact)
- * - Special endpoints for Beginning of Life (luminous halo) and End of Life (restrained double ring)
+ * - Calm still-water droplet variant with a single arrival ripple & slow birth ring
+ * - Independent Event Significance hierarchy (Major, Important, Minor)
  */
 export function LifeMarkerNode({
   category,
@@ -178,6 +184,9 @@ export function LifeMarkerNode({
   isTracing = false,
   isHovered = false,
   compactPreview = false,
+  variant = 'default',
+  arrived = false,
+  still = false,
 }: LifeMarkerNodeProps) {
   const effectiveShape: LifeMarkerShape =
     shape || LIFE_EVENT_CATEGORIES[category]?.shape || 'square';
@@ -187,6 +196,78 @@ export function LifeMarkerNode({
   const isMajor = importance === 'major';
   const isMinor = importance === 'minor';
   const active = isTracing || isHovered;
+
+  if (variant === 'droplet' && !compactPreview) {
+    const dropSize = isBirth || isEnd ? 34 : isMajor ? 28 : isMinor ? 18 : 22;
+    return (
+      <div
+        className={`tl-droplet-wrap ${isBirth ? 'tl-droplet-birth' : ''} ${
+          arrived && !still ? 'tl-droplet-arrived' : ''
+        }`}
+        style={
+          {
+            width: `${dropSize}px`,
+            height: `${dropSize}px`,
+            '--tl-node-color': color,
+          } as React.CSSProperties
+        }
+      >
+        {/* One slow calm ring around the Birth node */}
+        {isBirth && <span aria-hidden="true" className="tl-birth-ring" />}
+
+        {/* Single arrival ripple triggered once when the card surfaces */}
+        {arrived && !still && !isBirth && (
+          <span aria-hidden="true" className="tl-droplet-ripple" />
+        )}
+
+        {/* Teardrop still-water droplet */}
+        <svg
+          viewBox="0 0 32 38"
+          aria-hidden="true"
+          className="tl-droplet-svg"
+          style={{
+            width: `${dropSize}px`,
+            height: `${Math.round(dropSize * 1.18)}px`,
+            transform: active ? 'scale(1.12)' : 'scale(1)',
+          }}
+        >
+          <path
+            d="M16 2.5 C16 2.5 4.5 16.2 4.5 24 C4.5 30.6 9.65 35.5 16 35.5 C22.35 35.5 27.5 30.6 27.5 24 C27.5 16.2 16 2.5 16 2.5 Z"
+            style={{
+              fill: isBirth
+                ? '#F4DEC9'
+                : isEnd || isMajor
+                  ? `var(--tl-cat, ${color})`
+                  : '#FAF8F4',
+              stroke: isBirth ? '#B88961' : `var(--tl-cat-edge, ${color})`,
+            }}
+            strokeWidth={isBirth || isMajor ? '2' : '1.75'}
+          />
+          <circle
+            cx="16"
+            cy="24.2"
+            r={isMinor ? 3.2 : 4.2}
+            style={{
+              fill: isBirth
+                ? '#B88961'
+                : isEnd || isMajor
+                  ? '#FAF7F2'
+                  : `var(--tl-cat, ${color})`,
+            }}
+            opacity={isBirth ? 0.85 : 0.92}
+          />
+          <path
+            d="M11.6 19.8 C10.4 22.1 10.6 24.4 11.4 26.2"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            opacity="0.55"
+          />
+        </svg>
+      </div>
+    );
+  }
 
   const sizePx = compactPreview
     ? 24

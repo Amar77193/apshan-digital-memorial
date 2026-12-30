@@ -13,6 +13,10 @@ import {
 import { ArchiveImage } from './ArchiveImage';
 import { ARCHIVE_IMAGES } from '../lib/assets';
 import { isFeatureVisible } from '../lib/contentVisibility';
+import { selectFloatingGardenFlowers } from '../lib/dawnBackdrop';
+import { getWaterEngineState, subscribeWaterState } from '../lib/livingWaterEngine';
+import { DawnWaterBackdrop } from './home/DawnWaterBackdrop';
+import { DawnHorizonWater } from './home/DawnHorizonWater';
 import type { MemorialArchiveData, SectionId } from '../types/memorial';
 import type { PublicContentVisibilityConfig } from '../types/visibility';
 
@@ -52,6 +56,14 @@ export function HomeSection({
     quiltTiles,
     gardenPlants,
   } = data;
+
+  const [waterState, setWaterState] = useState(() => getWaterEngineState());
+  useEffect(() => subscribeWaterState(setWaterState), []);
+
+  const floatingFlowers = useMemo(
+    () => selectFloatingGardenFlowers(gardenPlants, 10),
+    [gardenPlants],
+  );
 
   const heroRef = useRef<HTMLElement | null>(null);
   const { scrollYProgress } = useScroll({
@@ -484,11 +496,14 @@ export function HomeSection({
   };
 
   return (
-    <div className="bg-[#F5F1E9] text-[#232323]">
+    <div className="relative bg-[#F5F1E9] text-[#232323] overflow-x-clip">
+      {/* Still water at dawn: top mist-aqua melt, fine paper grain, 20s warm light, side-margin ripples & petals */}
+      <DawnWaterBackdrop paused={waterState.paused} tabHidden={waterState.tabHidden} />
+
       {/* Opening Editorial Hero — Layered Archive Photo Collage */}
       <section
         ref={heroRef}
-        className="paper-grain relative max-w-[1320px] mx-auto px-4 sm:px-5 md:px-10 pt-6 sm:pt-8 pb-14 md:pt-14 md:pb-24 overflow-x-clip"
+        className="relative z-10 max-w-[1320px] mx-auto px-4 sm:px-5 md:px-10 pt-6 sm:pt-8 pb-14 md:pt-14 md:pb-24 overflow-x-clip"
       >
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-10 xl:gap-14 items-center">
           {/* Left Editorial Spine */}
@@ -619,7 +634,7 @@ export function HomeSection({
                 </div>
 
                 {totalPhotosCount + conversations.length + memories.length + favorites.length > 0 && (
-                  <p className="text-[11px] text-[#6E675E] tabular-nums">
+                  <p className="text-[11px] text-[#524C44] tabular-nums">
                     {[
                       totalPhotosCount > 0 ? `${totalPhotosCount} photos` : '',
                       conversations.length > 0 ? `${conversations.length} conversations` : '',
@@ -844,7 +859,7 @@ export function HomeSection({
       {/* Central Philosophy Band */}
       {Boolean(config.centralPhilosophy?.trim()) &&
         (!visibilityConfig || isFeatureVisible('home_philosophy', visibilityConfig, { isAdmin, previewAsVisitor })) && (
-        <section className="border-y border-[#D8D1C6] bg-[#EDE6DA] py-8 sm:py-12 md:py-20">
+        <section className="relative z-10 border-y border-[#D8D1C6] bg-[#EDE6DA]/95 py-8 sm:py-12 md:py-20">
           <div className="max-w-3xl mx-auto px-4 sm:px-5 md:px-10 text-center space-y-4 sm:space-y-5">
             <p className="font-serif italic text-[11px] sm:text-2xl md:text-[30px] leading-[1.38] text-[#232323]">
               “{config.centralPhilosophy}”
@@ -877,7 +892,7 @@ export function HomeSection({
       )}
 
       {/* Archive Categories Library — dynamically hidden when empty */}
-      <section className="max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-9 sm:py-14 md:py-24 overflow-x-clip">
+      <section className="relative z-10 max-w-[1320px] mx-auto px-3.5 sm:px-5 md:px-10 py-9 sm:py-14 md:py-24 overflow-x-clip">
         {catLength > 0 &&
           (!visibilityConfig || isFeatureVisible('home_dimensions_chain', visibilityConfig, { isAdmin, previewAsVisitor })) && (
         <>
@@ -1255,6 +1270,13 @@ export function HomeSection({
           );
         })()}
       </section>
+
+      {/* Bottom dawn horizon: layered misty hills reflected in calm teal water with real floating flowers */}
+      <DawnHorizonWater
+        flowers={floatingFlowers}
+        paused={waterState.paused}
+        tabHidden={waterState.tabHidden}
+      />
     </div>
   );
 }

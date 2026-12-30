@@ -76,9 +76,9 @@
       --radius-xl: 0.4rem;
     }
 
-    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not(.water-drawer-search),
     textarea,
-    select {
+    select:not(.tl-toolbar-select) {
       font-size: 10.5px !important;
       line-height: 1.25 !important;
     }
@@ -527,58 +527,2482 @@
   animation: companion-bubble-in 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* Subtle diagonal sheen effect for boxed navigation "soon" label */
-@keyframes nav-soon-sheen {
-  0%, 62% {
-    transform: translateX(-140%) skewX(-22deg);
-    opacity: 0;
-  }
-  70% {
+/* ============================================================================
+   Top Navigation Bar — "Memories as ripples on still water"
+   Palette: Paper #F7F5EF · Mist Aqua #DDEDEC · Lake Teal #3E7F8A · Deep #14343C
+   Only transform and opacity are animated continuously for 60fps smoothness.
+   ============================================================================ */
+
+.water-nav-header {
+  position: sticky;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  z-index: 40;
+  background-color: #F7F5EF;
+  color: #14343C;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 10px 30px -24px rgba(20, 52, 60, 0.3);
+}
+
+.water-nav-header[data-dark='true'] {
+  background-color: #14343C;
+  color: #F7F5EF;
+  box-shadow:
+    inset 0 1px 0 rgba(221, 237, 236, 0.14),
+    0 10px 30px -20px rgba(5, 18, 22, 0.62);
+}
+
+/* 1. Three blurred aqua blobs drifting behind a frosted glass layer (18–24s) */
+@keyframes water-blob-drift-1 {
+  0% {
+    transform: translate3d(-10%, -8%, 0) scale(1);
     opacity: 0.72;
   }
-  92% {
-    opacity: 0.72;
+  33% {
+    transform: translate3d(22%, 14%, 0) scale(1.14);
+    opacity: 0.92;
+  }
+  66% {
+    transform: translate3d(8%, -10%, 0) scale(0.94);
+    opacity: 0.78;
   }
   100% {
-    transform: translateX(260%) skewX(-22deg);
+    transform: translate3d(-10%, -8%, 0) scale(1);
+    opacity: 0.72;
+  }
+}
+
+@keyframes water-blob-drift-2 {
+  0% {
+    transform: translate3d(12%, 10%, 0) scale(1.06);
+    opacity: 0.62;
+  }
+  40% {
+    transform: translate3d(-18%, -12%, 0) scale(0.92);
+    opacity: 0.85;
+  }
+  75% {
+    transform: translate3d(6%, -4%, 0) scale(1.16);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(12%, 10%, 0) scale(1.06);
+    opacity: 0.62;
+  }
+}
+
+@keyframes water-blob-drift-3 {
+  0% {
+    transform: translate3d(-6%, 12%, 0) scale(0.96);
+    opacity: 0.56;
+  }
+  50% {
+    transform: translate3d(16%, -10%, 0) scale(1.18);
+    opacity: 0.82;
+  }
+  100% {
+    transform: translate3d(-6%, 12%, 0) scale(0.96);
+    opacity: 0.56;
+  }
+}
+
+.water-blob-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.water-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(26px);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.water-blob-1 {
+  top: -58%;
+  left: -6%;
+  width: 44%;
+  height: 215%;
+  background: radial-gradient(
+    circle at 48% 50%,
+    rgba(221, 237, 236, 0.96) 0%,
+    rgba(62, 127, 138, 0.24) 55%,
+    transparent 78%
+  );
+  animation: water-blob-drift-1 18s ease-in-out infinite;
+}
+
+.water-blob-2 {
+  top: -52%;
+  left: 32%;
+  width: 42%;
+  height: 210%;
+  background: radial-gradient(
+    circle at 52% 48%,
+    rgba(62, 127, 138, 0.26) 0%,
+    rgba(221, 237, 236, 0.72) 52%,
+    transparent 78%
+  );
+  animation: water-blob-drift-2 21s ease-in-out infinite;
+}
+
+.water-blob-3 {
+  top: -56%;
+  right: -8%;
+  width: 46%;
+  height: 220%;
+  background: radial-gradient(
+    circle at 50% 52%,
+    rgba(221, 237, 236, 0.92) 0%,
+    rgba(62, 127, 138, 0.2) 54%,
+    transparent 78%
+  );
+  animation: water-blob-drift-3 24s ease-in-out infinite;
+}
+
+.water-nav-header[data-dark='true'] .water-blob-1 {
+  background: radial-gradient(
+    circle at 48% 50%,
+    rgba(62, 127, 138, 0.42) 0%,
+    rgba(221, 237, 236, 0.14) 56%,
+    transparent 78%
+  );
+}
+
+.water-nav-header[data-dark='true'] .water-blob-2 {
+  background: radial-gradient(
+    circle at 52% 48%,
+    rgba(221, 237, 236, 0.2) 0%,
+    rgba(62, 127, 138, 0.34) 54%,
+    transparent 78%
+  );
+}
+
+.water-nav-header[data-dark='true'] .water-blob-3 {
+  background: radial-gradient(
+    circle at 50% 52%,
+    rgba(62, 127, 138, 0.38) 0%,
+    rgba(20, 52, 60, 0.28) 58%,
+    transparent 78%
+  );
+}
+
+/* Frosted tint layer over drifting aqua blobs (no backdrop-filter to prevent mobile flicker) */
+.water-glass-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: linear-gradient(
+    180deg,
+    rgba(247, 245, 239, 0.56) 0%,
+    rgba(221, 237, 236, 0.34) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.62);
+}
+
+.water-nav-header[data-dark='true'] .water-glass-overlay {
+  background: linear-gradient(
+    180deg,
+    rgba(20, 52, 60, 0.62) 0%,
+    rgba(20, 52, 60, 0.44) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(221, 237, 236, 0.14);
+}
+
+/* 2. Three seamless SVG waves along the bottom edge (7s, 11s, 17s) */
+@keyframes water-wave-glide {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.water-wave-edge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -14px;
+  height: 15px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.water-wave-track {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  width: 200%;
+  height: 100%;
+  will-change: transform;
+}
+
+.water-wave-track-7 {
+  animation: water-wave-glide 7s linear infinite;
+}
+
+.water-wave-track-11 {
+  animation: water-wave-glide 11s linear infinite reverse;
+  opacity: 0.78;
+}
+
+.water-wave-track-17 {
+  animation: water-wave-glide 17s linear infinite;
+  opacity: 0.62;
+}
+
+/* Gentle 3-ring ripple emanating from click / touch point */
+@keyframes water-ripple-ring {
+  0% {
+    transform: translate(-50%, -50%) scale(0.08);
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
     opacity: 0;
   }
 }
 
-.nav-soon-box {
-  position: relative;
-  overflow: hidden;
-}
-
-.nav-soon-box::after {
-  content: '';
+.water-ripple-layer {
   position: absolute;
   inset: 0;
-  width: 55%;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.52),
-    transparent
-  );
-  transform: translateX(-140%) skewX(-22deg);
-  animation: nav-soon-sheen 4.4s ease-in-out infinite;
+  overflow: hidden;
   pointer-events: none;
 }
 
-.nav-soon-box-dark::after {
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.58),
-    transparent
+.water-ripple-ring {
+  position: absolute;
+  border-radius: 9999px;
+  border: 1px solid rgba(62, 127, 138, 0.42);
+  background: radial-gradient(
+    circle,
+    transparent 58%,
+    rgba(221, 237, 236, 0.28) 100%
+  );
+  transform: translate(-50%, -50%) scale(0.08);
+  opacity: 0;
+  animation: water-ripple-ring 1150ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.water-nav-header[data-dark='true'] .water-ripple-ring {
+  border-color: rgba(221, 237, 236, 0.46);
+  background: radial-gradient(
+    circle,
+    transparent 58%,
+    rgba(62, 127, 138, 0.22) 100%
+  );
+}
+
+/* Gooey water-droplet indicator layer (isolated behind sharp nav text)
+   Blobs are solid opaque inside the SVG goo filter so the alpha matrix
+   merges them cleanly; translucency is applied on the outer wrapper. */
+.water-droplet-goo-wrap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.15;
+  transition: opacity 220ms ease;
+}
+
+.water-nav-header[data-dark='true'] .water-droplet-goo-wrap {
+  opacity: 0.2;
+}
+
+.water-droplet-blob {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  border-radius: 9999px;
+  background-color: #3E7F8A;
+  pointer-events: none;
+  transform-origin: center;
+  will-change: transform, width;
+}
+
+.water-nav-header[data-dark='true'] .water-droplet-blob {
+  background-color: #DDEDEC;
+}
+
+.water-droplet-lead {
+  transition:
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.water-droplet-trail {
+  transition:
+    transform 490ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 490ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.water-droplet-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2.5px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #3E7F8A 0%, #2B626C 50%, #3E7F8A 100%);
+  pointer-events: none;
+  transition:
+    transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease;
+  will-change: transform, width, opacity;
+}
+
+.water-nav-header[data-dark='true'] .water-droplet-bar {
+  background: linear-gradient(90deg, #DDEDEC 0%, #8FC0C4 50%, #DDEDEC 100%);
+}
+
+/* Deep water "Contribute" button with rising wavy teal surface on hover/focus */
+@keyframes contribute-wave-shift {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.water-contribute-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: #14343C;
+  color: #F7F5EF;
+  border: 1px solid rgba(20, 52, 60, 0.92);
+  box-shadow: 0 2px 10px -4px rgba(20, 52, 60, 0.45);
+  transition: border-color 260ms ease, box-shadow 260ms ease, transform 180ms ease;
+}
+
+.water-contribute-btn:hover,
+.water-contribute-btn:focus-visible {
+  border-color: #3E7F8A;
+  box-shadow: 0 6px 16px -8px rgba(20, 52, 60, 0.55);
+}
+
+.water-contribute-btn:active {
+  transform: translateY(0.5px);
+}
+
+.water-nav-header[data-dark='true'] .water-contribute-btn {
+  border-color: rgba(221, 237, 236, 0.38);
+  box-shadow: 0 2px 12px -4px rgba(0, 0, 0, 0.42);
+}
+
+.water-contribute-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 155%;
+  background-color: #3E7F8A;
+  transform: translate3d(0, 102%, 0);
+  transition: transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform;
+}
+
+.water-contribute-btn:hover .water-contribute-fill,
+.water-contribute-btn:focus-visible .water-contribute-fill {
+  transform: translate3d(0, 8%, 0);
+}
+
+.water-contribute-crest {
+  position: absolute;
+  left: 0;
+  top: -11px;
+  width: 200%;
+  height: 12px;
+  display: flex;
+  animation: contribute-wave-shift 3.6s linear infinite;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* Muted translucent droplet-style "soon" pills (layered so Tailwind display utilities win cleanly) */
+@layer components {
+  .nav-soon-droplet {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1px 6px;
+    border-radius: 9999px;
+    border: 1px solid rgba(62, 127, 138, 0.28);
+    background: linear-gradient(
+      180deg,
+      rgba(221, 237, 236, 0.84) 0%,
+      rgba(221, 237, 236, 0.48) 100%
+    );
+    color: #14343C;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+    font-size: 7.5px;
+    line-height: 1.25;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: lowercase;
+    transition: background-color 200ms ease, border-color 200ms ease;
+  }
+
+  .nav-soon-droplet-dark {
+    border-color: rgba(221, 237, 236, 0.28);
+    background: linear-gradient(
+      180deg,
+      rgba(221, 237, 236, 0.22) 0%,
+      rgba(62, 127, 138, 0.2) 100%
+    );
+    color: #DDEDEC;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+}
+
+/* Horizontal link-row edge fade when more links are hidden */
+.water-scroll-fade {
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 100%);
+}
+
+.water-scroll-fade[data-fade-right='true']:not([data-fade-left='true']) {
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 42px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 42px), transparent 100%);
+}
+
+.water-scroll-fade[data-fade-left='true']:not([data-fade-right='true']) {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 42px, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 42px, #000 100%);
+}
+
+.water-scroll-fade[data-fade-left='true'][data-fade-right='true'] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 38px,
+    #000 calc(100% - 38px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 38px,
+    #000 calc(100% - 38px),
+    transparent 100%
   );
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nav-soon-box::after {
+  .water-blob,
+  .water-wave-track,
+  .water-wave-track-7,
+  .water-wave-track-11,
+  .water-wave-track-17,
+  .water-moon-bar,
+  .water-firefly,
+  .water-contribute-crest,
+  .water-ripple-ring {
     animation: none !important;
-    display: none;
+  }
+  .water-ripple-ring {
+    display: none !important;
+  }
+  .water-droplet-lead,
+  .water-droplet-trail,
+  .water-droplet-bar,
+  .water-time-wash,
+  .water-moon-layer,
+  .water-firefly-layer,
+  .water-contribute-fill {
+    transition-duration: 0.01ms !important;
   }
 }
+
+/* ============================================================================
+   Feature 1: Time-of-Day Water Atmosphere (Dawn, Day, Dusk, Night)
+   Smooth 1.2s opacity cross-fade — never switches abruptly.
+   ============================================================================ */
+
+.water-nav-header[data-time='dawn']:not([data-dark='true']) {
+  background-color: #FBF3EA;
+  color: #1E363E;
+}
+
+.water-nav-header[data-time='day']:not([data-dark='true']) {
+  background-color: #F7F5EF;
+  color: #14343C;
+}
+
+.water-nav-header[data-time='dusk']:not([data-dark='true']) {
+  background-color: #F2E8EC;
+  color: #212D3B;
+}
+
+.water-nav-header[data-time='night'] {
+  background-color: #0C1B2A;
+  color: #F2F5F8;
+  box-shadow:
+    inset 0 1px 0 rgba(199, 216, 229, 0.16),
+    0 12px 32px -20px rgba(4, 10, 18, 0.72);
+}
+
+.water-nav-header[data-dark='true']:not([data-time='night']) {
+  background-color: #14343C;
+  color: #F2F5F8;
+}
+
+.water-nav-header[data-time='dawn']:not([data-dark='true']) .water-glass-overlay {
+  background: linear-gradient(
+    180deg,
+    rgba(253, 245, 236, 0.56) 0%,
+    rgba(246, 223, 198, 0.34) 100%
+  );
+}
+
+.water-nav-header[data-time='dusk']:not([data-dark='true']) .water-glass-overlay {
+  background: linear-gradient(
+    180deg,
+    rgba(243, 225, 216, 0.54) 0%,
+    rgba(203, 191, 217, 0.34) 100%
+  );
+}
+
+.water-nav-header[data-time='night'] .water-glass-overlay {
+  background: linear-gradient(
+    180deg,
+    rgba(12, 27, 42, 0.58) 0%,
+    rgba(19, 43, 62, 0.42) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(199, 216, 229, 0.16);
+}
+
+/* Time-shifted drifting blob tints */
+.water-nav-header[data-time='dawn']:not([data-dark='true']) .water-blob-1 {
+  background: radial-gradient(circle at 48% 50%, rgba(248, 211, 186, 0.94) 0%, rgba(246, 227, 186, 0.42) 56%, transparent 78%);
+}
+.water-nav-header[data-time='dawn']:not([data-dark='true']) .water-blob-2 {
+  background: radial-gradient(circle at 52% 48%, rgba(246, 227, 186, 0.88) 0%, rgba(244, 200, 178, 0.46) 54%, transparent 78%);
+}
+.water-nav-header[data-time='dawn']:not([data-dark='true']) .water-blob-3 {
+  background: radial-gradient(circle at 50% 52%, rgba(246, 214, 194, 0.88) 0%, rgba(221, 237, 236, 0.42) 56%, transparent 78%);
+}
+
+.water-nav-header[data-time='dusk']:not([data-dark='true']) .water-blob-1 {
+  background: radial-gradient(circle at 48% 50%, rgba(243, 201, 164, 0.88) 0%, rgba(212, 178, 198, 0.42) 56%, transparent 78%);
+}
+.water-nav-header[data-time='dusk']:not([data-dark='true']) .water-blob-2 {
+  background: radial-gradient(circle at 52% 48%, rgba(203, 191, 217, 0.9) 0%, rgba(243, 201, 164, 0.36) 54%, transparent 78%);
+}
+.water-nav-header[data-time='dusk']:not([data-dark='true']) .water-blob-3 {
+  background: radial-gradient(circle at 50% 52%, rgba(190, 174, 214, 0.78) 0%, rgba(240, 196, 164, 0.36) 56%, transparent 78%);
+}
+
+.water-nav-header[data-time='night'] .water-blob-1 {
+  background: radial-gradient(circle at 48% 50%, rgba(46, 86, 122, 0.56) 0%, rgba(19, 43, 62, 0.24) 58%, transparent 78%);
+}
+.water-nav-header[data-time='night'] .water-blob-2 {
+  background: radial-gradient(circle at 52% 48%, rgba(132, 170, 202, 0.22) 0%, rgba(36, 72, 104, 0.4) 54%, transparent 78%);
+}
+.water-nav-header[data-time='night'] .water-blob-3 {
+  background: radial-gradient(circle at 50% 52%, rgba(42, 74, 108, 0.52) 0%, rgba(12, 27, 42, 0.3) 58%, transparent 78%);
+}
+
+.water-time-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.water-time-wash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 1200ms ease-in-out;
+  pointer-events: none;
+}
+
+.water-time-wash[data-active='true'] {
+  opacity: 1;
+}
+
+.water-time-wash-dawn {
+  background: linear-gradient(
+    90deg,
+    rgba(251, 224, 203, 0.58) 0%,
+    rgba(246, 227, 186, 0.5) 50%,
+    rgba(249, 222, 205, 0.52) 100%
+  );
+}
+
+.water-time-wash-day {
+  background: linear-gradient(
+    90deg,
+    rgba(247, 245, 239, 0.36) 0%,
+    rgba(221, 237, 236, 0.42) 55%,
+    rgba(247, 245, 239, 0.36) 100%
+  );
+}
+
+.water-time-wash-dusk {
+  background: linear-gradient(
+    90deg,
+    rgba(243, 201, 164, 0.56) 0%,
+    rgba(224, 188, 194, 0.44) 48%,
+    rgba(203, 191, 217, 0.62) 100%
+  );
+}
+
+.water-time-wash-night {
+  background: linear-gradient(
+    90deg,
+    rgba(10, 24, 39, 0.78) 0%,
+    rgba(19, 43, 62, 0.68) 52%,
+    rgba(10, 24, 39, 0.8) 100%
+  );
+}
+
+/* Shimmering moon reflection on night water */
+@keyframes water-moon-ripple {
+  0%, 100% {
+    transform: translateX(-50%) scaleX(0.92);
+    opacity: 0.36;
+  }
+  50% {
+    transform: translateX(-50%) scaleX(1.12);
+    opacity: 0.62;
+  }
+}
+
+.water-moon-layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 1200ms ease-in-out;
+  pointer-events: none;
+}
+
+.water-moon-layer[data-active='true'] {
+  opacity: 1;
+}
+
+.water-moon-halo {
+  position: absolute;
+  top: -18px;
+  right: 17%;
+  width: 112px;
+  height: 112px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(242, 245, 248, 0.34) 0%,
+    rgba(199, 216, 229, 0.14) 42%,
+    transparent 74%
+  );
+}
+
+.water-moon-shimmer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: calc(17% + 56px);
+  width: 0;
+}
+
+.water-moon-bar {
+  position: absolute;
+  left: 0;
+  height: 2px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(242, 245, 248, 0.66) 50%,
+    transparent 100%
+  );
+  transform: translateX(-50%);
+  animation: water-moon-ripple 4.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* 6 warm glowing fireflies drifting across night water */
+@keyframes water-firefly-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.85);
+    opacity: 0.25;
+  }
+  35% {
+    transform: translate3d(9px, -7px, 0) scale(1.15);
+    opacity: 0.92;
+  }
+  70% {
+    transform: translate3d(-6px, 4px, 0) scale(0.95);
+    opacity: 0.45;
+  }
+}
+
+@keyframes water-firefly-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.9);
+    opacity: 0.3;
+  }
+  45% {
+    transform: translate3d(-8px, -6px, 0) scale(1.2);
+    opacity: 0.9;
+  }
+  78% {
+    transform: translate3d(7px, 5px, 0) scale(0.8);
+    opacity: 0.32;
+  }
+}
+
+.water-firefly-layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 1200ms ease-in-out;
+  pointer-events: none;
+}
+
+.water-firefly-layer[data-active='true'] {
+  opacity: 1;
+}
+
+.water-firefly {
+  position: absolute;
+  border-radius: 9999px;
+  background-color: #F6DF98;
+  box-shadow: 0 0 8px 2px rgba(246, 223, 152, 0.55);
+  will-change: transform, opacity;
+}
+
+.water-firefly-a {
+  animation: water-firefly-a 8.2s ease-in-out infinite;
+}
+
+.water-firefly-b {
+  animation: water-firefly-b 9.6s ease-in-out infinite;
+}
+
+/* Honor global Pause motion state across all CSS animations */
+.water-nav-header[data-paused='true'] .water-blob,
+.water-nav-header[data-paused='true'] .water-wave-track,
+.water-nav-header[data-paused='true'] .water-moon-bar,
+.water-nav-header[data-paused='true'] .water-firefly,
+.water-nav-header[data-paused='true'] .water-contribute-crest {
+  animation-play-state: paused !important;
+}
+
+/* Dawn & Dusk droplet bar / pill tuning for crisp contrast */
+.water-nav-header[data-time='dawn']:not([data-dark='true']) .water-droplet-bar {
+  background: linear-gradient(90deg, #9A634C 0%, #7E4D39 50%, #9A634C 100%);
+}
+.water-nav-header[data-time='dawn']:not([data-dark='true']) .water-droplet-blob {
+  background-color: #9A634C;
+}
+.water-nav-header[data-time='dusk']:not([data-dark='true']) .water-droplet-bar {
+  background: linear-gradient(90deg, #68557F 0%, #524267 50%, #68557F 100%);
+}
+.water-nav-header[data-time='dusk']:not([data-dark='true']) .water-droplet-blob {
+  background-color: #68557F;
+}
+.water-nav-header[data-time='night'] .water-droplet-bar {
+  background: linear-gradient(90deg, #E6D6A2 0%, #B9D6E8 50%, #E6D6A2 100%);
+}
+.water-nav-header[data-time='night'] .water-droplet-blob {
+  background-color: #B9D6E8;
+}
+
+/* ============================================================================
+   Feature 2: Memory Boats (Paper boat by day · glowing Diyo at night)
+   Glides gently across the navbar bottom waves (~12s) with a thin wake.
+   ============================================================================ */
+
+@keyframes water-boat-sail {
+  0% {
+    transform: translate3d(-60px, 0, 0);
+    opacity: 0;
+  }
+  5% {
+    opacity: 0.96;
+  }
+  92% {
+    opacity: 0.96;
+  }
+  100% {
+    transform: translate3d(calc(100vw + 80px), 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes water-boat-bobbing {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1.6deg);
+  }
+  50% {
+    transform: translateY(-2.6px) rotate(1.8deg);
+  }
+}
+
+@keyframes water-diyo-flicker {
+  0%, 100% {
+    transform: scaleY(1) scaleX(1) rotate(0deg);
+    opacity: 0.95;
+  }
+  30% {
+    transform: scaleY(1.08) scaleX(0.94) rotate(-2deg);
+    opacity: 1;
+  }
+  65% {
+    transform: scaleY(0.93) scaleX(1.05) rotate(2deg);
+    opacity: 0.88;
+  }
+}
+
+.water-boats-layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -14px;
+  height: 42px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.water-boat-voyage {
+  position: absolute;
+  left: 0;
+  animation-name: water-boat-sail;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+}
+
+.water-boat-bob {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  animation: water-boat-bobbing 3.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.water-boat-wake {
+  position: absolute;
+  right: 22px;
+  bottom: 2px;
+  width: 58px;
+  height: 2px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to left,
+    rgba(247, 245, 239, 0.72) 0%,
+    rgba(62, 127, 138, 0.28) 55%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.water-boat-voyage[data-variant='diyo'] .water-boat-wake {
+  background: linear-gradient(
+    to left,
+    rgba(246, 223, 152, 0.52) 0%,
+    rgba(199, 216, 229, 0.22) 55%,
+    transparent 100%
+  );
+}
+
+.water-diyo-flame {
+  animation: water-diyo-flicker 1.9s ease-in-out infinite;
+}
+
+.water-nav-header[data-paused='true'] .water-boat-voyage,
+.water-nav-header[data-paused='true'] .water-boat-bob,
+.water-nav-header[data-paused='true'] .water-diyo-flame {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .water-boats-layer {
+    display: none !important;
+  }
+}
+
+/* ============================================================================
+   Living Water — Feature 3: Unique per-link micro-interactions (<900ms)
+   Strictly decorative (aria-hidden, pointer-events: none) around/behind words.
+   The readable letters themselves never move, scale, or distort.
+   ============================================================================ */
+
+.link-water-touch {
+  position: absolute;
+  inset: -4px -8px;
+  pointer-events: none;
+  z-index: 0;
+  color: #3e7f8a;
+}
+
+.water-nav-header[data-dark='true'] .link-water-touch {
+  color: #c7d8e5;
+}
+
+/* 1. Memory Wall: faded photo frame surfaces, then sinks */
+@keyframes lwt-photo-surface {
+  0% {
+    opacity: 0;
+    transform: translateY(7px) scale(0.92);
+  }
+  32% {
+    opacity: 0.72;
+    transform: translateY(0px) scale(1);
+  }
+  65% {
+    opacity: 0.6;
+    transform: translateY(-1px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.95);
+  }
+}
+
+.lwt-photo-frame {
+  position: absolute;
+  inset: 0 2px;
+  border: 1px solid rgba(62, 127, 138, 0.58);
+  background: rgba(247, 245, 239, 0.24);
+  box-shadow: inset 0 0 0 2px rgba(221, 237, 236, 0.34);
+  border-radius: 2px;
+  opacity: 0;
+  animation-name: lwt-photo-surface;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+}
+
+.water-nav-header[data-dark='true'] .lwt-photo-frame {
+  border-color: rgba(199, 216, 229, 0.52);
+  background: rgba(199, 216, 229, 0.08);
+  box-shadow: inset 0 0 0 2px rgba(199, 216, 229, 0.14);
+}
+
+.lwt-photo-corner {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-color: currentColor;
+  opacity: 0.75;
+}
+
+.lwt-photo-corner-tl {
+  top: 2px;
+  left: 2px;
+  border-top: 1px solid;
+  border-left: 1px solid;
+}
+
+.lwt-photo-corner-br {
+  right: 2px;
+  bottom: 2px;
+  border-right: 1px solid;
+  border-bottom: 1px solid;
+}
+
+/* 2. Timeline: thin river line flows left to right */
+@keyframes lwt-river-flow {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.85;
+  }
+  65% {
+    stroke-dashoffset: 0;
+    opacity: 0.78;
+  }
+  100% {
+    stroke-dashoffset: -100;
+    opacity: 0;
+  }
+}
+
+.lwt-river-svg {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 1px;
+  width: calc(100% - 8px);
+  height: 9px;
+  overflow: visible;
+}
+
+.lwt-river-path {
+  stroke: currentColor;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  opacity: 0;
+  animation-name: lwt-river-flow;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0.25, 1);
+  animation-fill-mode: forwards;
+  will-change: stroke-dashoffset, opacity;
+}
+
+/* 3. Search: water lens glides behind the word */
+@keyframes lwt-lens-glide {
+  0% {
+    opacity: 0;
+    transform: translate(-110%, -50%) scale(0.84);
+  }
+  20% {
+    opacity: 0.92;
+  }
+  55% {
+    opacity: 0.95;
+    transform: translate(0%, -50%) scale(1.04);
+  }
+  82% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(110%, -50%) scale(0.86);
+  }
+}
+
+.lwt-water-lens {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 30px;
+  height: 24px;
+  margin-left: -15px;
+  border-radius: 9999px;
+  border: 1px solid rgba(62, 127, 138, 0.52);
+  background: radial-gradient(
+    circle at 35% 30%,
+    rgba(247, 245, 239, 0.78) 0%,
+    rgba(221, 237, 236, 0.42) 55%,
+    rgba(62, 127, 138, 0.14) 100%
+  );
+  opacity: 0;
+  animation-name: lwt-lens-glide;
+  animation-timing-function: cubic-bezier(0.25, 0.9, 0.3, 1);
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+}
+
+.water-nav-header[data-dark='true'] .lwt-water-lens {
+  border-color: rgba(199, 216, 229, 0.48);
+  background: radial-gradient(
+    circle at 35% 30%,
+    rgba(242, 245, 248, 0.32) 0%,
+    rgba(199, 216, 229, 0.12) 60%,
+    transparent 100%
+  );
+}
+
+.lwt-water-lens-glint {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  width: 8px;
+  height: 4px;
+  border-radius: 9999px;
+  border-top: 1.2px solid rgba(255, 255, 255, 0.75);
+  transform: rotate(-18deg);
+}
+
+/* 4. Chats: two small bubbles rise and touch */
+@keyframes lwt-bubble-left-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-11px, 12px) scale(0.7);
+  }
+  28% {
+    opacity: 0.85;
+  }
+  68% {
+    opacity: 0.9;
+    transform: translate(-3px, -5px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-2px, -11px) scale(1.1);
+  }
+}
+
+@keyframes lwt-bubble-right-rise {
+  0% {
+    opacity: 0;
+    transform: translate(11px, 14px) scale(0.62);
+  }
+  28% {
+    opacity: 0.8;
+  }
+  68% {
+    opacity: 0.88;
+    transform: translate(3px, -4px) scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(2px, -10px) scale(1.06);
+  }
+}
+
+.lwt-bubbles-wrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+}
+
+.lwt-bubble {
+  position: absolute;
+  border-radius: 9999px;
+  border: 1px solid currentColor;
+  background: radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.72), rgba(221, 237, 236, 0.2));
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.water-nav-header[data-dark='true'] .lwt-bubble {
+  background: radial-gradient(circle at 32% 30%, rgba(242, 245, 248, 0.4), transparent);
+}
+
+.lwt-bubble-left {
+  width: 8px;
+  height: 8px;
+  left: -4px;
+  top: -4px;
+  animation-name: lwt-bubble-left-rise;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+
+.lwt-bubble-right {
+  width: 6.5px;
+  height: 6.5px;
+  left: -3px;
+  top: -3px;
+  animation-name: lwt-bubble-right-rise;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+
+/* 5. Media: word casts a soft reflection beneath */
+@keyframes lwt-word-reflect {
+  0% {
+    opacity: 0;
+    transform: translateY(-2px) scaleY(-0.72);
+  }
+  30% {
+    opacity: 0.38;
+    transform: translateY(1px) scaleY(-0.82);
+  }
+  70% {
+    opacity: 0.28;
+    transform: translateY(2px) scaleY(-0.8);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(5px) scaleY(-0.76);
+  }
+}
+
+.lwt-reflection-text {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% + 5px);
+  text-align: center;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: 1;
+  color: currentColor;
+  white-space: nowrap;
+  transform-origin: top center;
+  opacity: 0;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.72) 0%, transparent 92%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.72) 0%, transparent 92%);
+  filter: blur(0.6px);
+  animation-name: lwt-word-reflect;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+}
+
+/* 6. Voices: concentric sound ripples pulse */
+@keyframes lwt-sound-pulse {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.55);
+  }
+  22% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.42);
+  }
+}
+
+.lwt-ripples-wrap {
+  position: absolute;
+  inset: 0;
+}
+
+.lwt-sound-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 22px;
+  border-radius: 9999px;
+  border: 1px solid currentColor;
+  opacity: 0;
+  animation-name: lwt-sound-pulse;
+  animation-timing-function: cubic-bezier(0.18, 0.85, 0.35, 1);
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+}
+
+.lwt-sound-ring-2 {
+  animation-delay: 140ms;
+}
+
+/* 7. Garden: lotus leaf opens beneath and one petal drifts */
+@keyframes lwt-lotus-open {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scaleX(0.35) scaleY(0.6);
+  }
+  30% {
+    opacity: 0.42;
+    transform: translateX(-50%) scaleX(1.02) scaleY(1);
+  }
+  72% {
+    opacity: 0.34;
+    transform: translateX(-50%) scaleX(1) scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) scaleX(0.88) scaleY(0.85);
+  }
+}
+
+@keyframes lwt-petal-drift {
+  0% {
+    opacity: 0;
+    transform: translate(-2px, 5px) rotate(-18deg) scale(0.75);
+  }
+  24% {
+    opacity: 0.88;
+  }
+  70% {
+    opacity: 0.72;
+    transform: translate(11px, -6px) rotate(22deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(18px, -11px) rotate(42deg) scale(0.9);
+  }
+}
+
+.lwt-lotus-wrap {
+  position: absolute;
+  inset: 0;
+}
+
+.lwt-lotus-leaf {
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  width: 36px;
+  height: 14px;
+  color: rgba(62, 127, 138, 0.68);
+  transform-origin: center bottom;
+  opacity: 0;
+  animation-name: lwt-lotus-open;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+}
+
+.water-nav-header[data-dark='true'] .lwt-lotus-leaf {
+  color: rgba(185, 214, 232, 0.56);
+}
+
+.lwt-lotus-petal {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 8px;
+  height: 5px;
+  border-radius: 90% 10% 90% 10%;
+  background: linear-gradient(135deg, #f3e2e4 0%, #dfb8bf 100%);
+  border: 0.5px solid rgba(154, 99, 108, 0.35);
+  opacity: 0;
+  animation-name: lwt-petal-drift;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+}
+
+/* 8. Time: rings spread like a clock dial */
+@keyframes lwt-clock-expand {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.5) rotate(-14deg);
+  }
+  26% {
+    opacity: 0.68;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.18) rotate(8deg);
+  }
+}
+
+@keyframes lwt-clock-ring-outer {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.45);
+  }
+  24% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.42);
+  }
+}
+
+.lwt-clock-wrap {
+  position: absolute;
+  inset: 0;
+}
+
+.lwt-clock-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 40px;
+  height: 40px;
+  opacity: 0;
+  animation-name: lwt-clock-expand;
+  animation-timing-function: cubic-bezier(0.18, 0.85, 0.3, 1);
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+}
+
+.lwt-clock-ring-2 {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  border: 1px solid currentColor;
+  opacity: 0;
+  animation-name: lwt-clock-ring-outer;
+  animation-delay: 110ms;
+  animation-timing-function: cubic-bezier(0.18, 0.85, 0.3, 1);
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+}
+
+.water-nav-header[data-paused='true'] .link-water-touch,
+.water-nav-header[data-paused='true'] .link-water-touch * {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link-water-touch {
+    display: none !important;
+  }
+}
+
+/* ============================================================================
+   Living Water — Feature 4: Faint mirrored title reflection with SVG waver
+   Strictly decorative (aria-hidden, pointer-events: none), zero layout shift.
+   ============================================================================ */
+
+.water-title-reflection-wrap {
+  display: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% - 1px);
+  height: 11px;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+  transform: scaleY(-1);
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.3) 55%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.3) 55%, transparent 100%);
+}
+
+.water-title-reflection-copy {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: #3e7f8a;
+  will-change: filter;
+}
+
+.water-nav-header[data-dark='true'] .water-title-reflection-copy {
+  color: #c7d8e5;
+}
+
+.water-nav-header[data-lite='true'] .water-title-reflection-wrap {
+  display: none !important;
+}
+
+@media (min-width: 640px) {
+  .water-title-reflection-wrap {
+    display: block;
+    height: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .water-title-reflection-wrap {
+    display: none !important;
+  }
+}
+
+/* ============================================================================
+   Living Water — Feature 5: Ink-drop page transition (View Transitions API)
+   Calm 500–700ms expanding circle from clicked link; safe fallback otherwise.
+   ============================================================================ */
+
+@keyframes water-ink-drop-reveal {
+  from {
+    clip-path: circle(0px at var(--ink-origin-x, 50%) var(--ink-origin-y, 40px));
+  }
+  to {
+    clip-path: circle(var(--ink-max-radius, 150vmax) at var(--ink-origin-x, 50%) var(--ink-origin-y, 40px));
+  }
+}
+
+:root[data-ink-transition='active']::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  z-index: 1;
+}
+
+:root[data-ink-transition='active']::view-transition-new(root) {
+  animation: water-ink-drop-reveal var(--ink-duration, 620ms) cubic-bezier(0.22, 1, 0.36, 1) both;
+  mix-blend-mode: normal;
+  z-index: 2;
+}
+
+/* ============================================================================
+   Living Water — Feature 6: Stable full-width sticky bar
+   Stays firmly pinned at top:0 with zero height shifts, condensation, or bleed-through.
+   ============================================================================ */
+
+.water-nav-header {
+  width: 100%;
+  max-width: 100%;
+  top: 0;
+  left: 0;
+  right: 0;
+  border-radius: 0px;
+}
+
+/* ============================================================================
+   Living Water — Feature 7: Swimming koi silhouettes behind the glass
+   ============================================================================ */
+
+.water-koi-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.water-koi-fish {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.water-nav-header[data-lite='true'] .water-koi-layer {
+  display: none !important;
+}
+
+/* ============================================================================
+   Living Water — Feature 8: Optional mobile tilt parallax on drifting blobs
+   ============================================================================ */
+
+.water-blob-layer {
+  transform: translate3d(var(--water-tilt-x, 0px), var(--water-tilt-y, 0px), 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .water-koi-layer {
+    display: none !important;
+  }
+  .water-blob-layer {
+    transform: none !important;
+  }
+}
+
+/* ============================================================================
+   Main Page — "Still Water at Dawn" Background
+   Strictly decorative (aria-hidden, pointer-events: none), transform/opacity only.
+   ============================================================================ */
+
+.dawn-backdrop-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* 1. Top melt: mist aqua (#DDEDEC) fading seamlessly into paper (#F5F1E9) over ~320px */
+.dawn-top-melt {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 320px;
+  background: linear-gradient(
+    to bottom,
+    #DDEDEC 0%,
+    rgba(221, 237, 236, 0.72) 26%,
+    rgba(232, 240, 236, 0.34) 58%,
+    rgba(245, 241, 233, 0) 100%
+  );
+}
+
+/* 2. Very fine calm paper grain across the main page */
+.dawn-fine-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.42;
+  background-image:
+    radial-gradient(rgba(35, 35, 35, 0.032) 0.55px, transparent 0.55px),
+    radial-gradient(rgba(110, 91, 74, 0.024) 0.45px, transparent 0.45px);
+  background-size: 14px 14px, 21px 21px;
+  background-position: 0 0, 7px 9px;
+}
+
+/* 2b. Single soft warm dawn light (#F3E2CF) slowly brightening & dimming over 20s */
+@keyframes dawn-light-breathe {
+  0%, 100% {
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 0.86;
+  }
+}
+
+.dawn-warm-light {
+  position: absolute;
+  left: 50%;
+  top: 60px;
+  width: min(1100px, 140vw);
+  height: 620px;
+  transform: translateX(-50%);
+  background: radial-gradient(
+    ellipse at center,
+    #F3E2CF 0%,
+    rgba(243, 226, 207, 0.45) 42%,
+    rgba(245, 241, 233, 0) 74%
+  );
+  animation: dawn-light-breathe 20s ease-in-out infinite;
+  will-change: opacity;
+}
+
+/* 3. Side-margin faint ripple rings (every ~10s, alternating left/right) */
+@keyframes dawn-ripple-spread {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.35);
+  }
+  12% {
+    opacity: 0.3;
+  }
+  42% {
+    opacity: 0.14;
+  }
+  58%, 100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.65);
+  }
+}
+
+.dawn-margin-ripples {
+  position: absolute;
+  inset: 0;
+}
+
+.dawn-side-ripple {
+  position: absolute;
+  width: 96px;
+  height: 36px;
+  border-radius: 9999px;
+  border: 1px solid rgba(62, 127, 138, 0.48);
+  opacity: 0;
+  animation-name: dawn-ripple-spread;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+.dawn-side-ripple-left {
+  left: 4%;
+  top: 290px;
+  animation-duration: 10s;
+  animation-delay: 1s;
+}
+
+.dawn-side-ripple-right {
+  right: 4%;
+  left: auto;
+  top: 430px;
+  transform: translate(50%, -50%);
+  animation-duration: 11.5s;
+  animation-delay: 5.5s;
+}
+
+/* 3b. Side-margin drifting flower petals (6 max desktop, 2 max mobile) */
+@keyframes dawn-petal-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0px, -24px, 0) rotate(-18deg);
+  }
+  12% {
+    opacity: 0.62;
+  }
+  50% {
+    transform: translate3d(14px, 280px, 0) rotate(36deg);
+  }
+  88% {
+    opacity: 0.48;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-6px, 590px, 0) rotate(78deg);
+  }
+}
+
+.dawn-margin-petals {
+  position: absolute;
+  inset: 0;
+}
+
+.dawn-petal {
+  position: absolute;
+  top: 80px;
+  border-radius: 85% 15% 85% 15%;
+  opacity: 0;
+  animation-name: dawn-petal-fall;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+/* Enforce max 2 petals on mobile (< 768px) */
+@media (max-width: 767px) {
+  .dawn-petal[data-mobile-visible='false'] {
+    display: none;
+  }
+  .dawn-side-ripple {
+    width: 68px;
+    height: 26px;
+  }
+}
+
+/* 4 & 5. Bottom misty hills reflected in calm still water (#3E7F8A) + flowers */
+.dawn-horizon-wrap {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+  background-color: #F5F1E9;
+}
+
+.dawn-horizon-top-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 36px;
+  background: linear-gradient(to bottom, #F5F1E9 0%, rgba(245, 241, 233, 0) 100%);
+  z-index: 2;
+}
+
+.dawn-hills-svg {
+  display: block;
+  width: 100%;
+  height: 82px;
+}
+
+@media (min-width: 768px) {
+  .dawn-hills-svg {
+    height: 112px;
+  }
+}
+
+.dawn-horizon-waterline {
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(62, 127, 138, 0.28) 20%,
+    rgba(62, 127, 138, 0.36) 50%,
+    rgba(62, 127, 138, 0.28) 80%,
+    transparent 100%
+  );
+}
+
+.dawn-water-reflection-band {
+  position: relative;
+  width: 100%;
+  height: 76px;
+  overflow: hidden;
+  background: linear-gradient(
+    to bottom,
+    rgba(221, 237, 236, 0.56) 0%,
+    rgba(62, 127, 138, 0.14) 52%,
+    rgba(62, 127, 138, 0.2) 100%
+  );
+}
+
+@media (min-width: 768px) {
+  .dawn-water-reflection-band {
+    height: 98px;
+  }
+}
+
+.dawn-hills-reflection-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: scaleY(-1);
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.18) 88%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.18) 88%, transparent 100%);
+}
+
+@keyframes dawn-shimmer-drift {
+  0%, 100% {
+    opacity: 0.18;
+    transform: translateX(-6%);
+  }
+  50% {
+    opacity: 0.44;
+    transform: translateX(6%);
+  }
+}
+
+.dawn-water-shimmer {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  height: 2px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(247, 245, 239, 0.72) 28%,
+    rgba(243, 226, 207, 0.62) 50%,
+    rgba(247, 245, 239, 0.65) 72%,
+    transparent 100%
+  );
+  animation: dawn-shimmer-drift 13s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.dawn-water-shimmer-1 {
+  top: 24%;
+}
+
+.dawn-water-shimmer-2 {
+  top: 58%;
+  animation-duration: 17s;
+  animation-delay: 4s;
+  opacity: 0.24;
+}
+
+@keyframes dawn-flower-float {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-2.5px) rotate(1.5deg);
+  }
+}
+
+.dawn-floating-flowers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.dawn-floating-flower {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dawn-floating-flower-bob {
+  display: block;
+  animation: dawn-flower-float 9s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Pause cleanly when navbar "Pause motion" is pressed or tab is hidden */
+.dawn-backdrop-layer[data-still='true'] *,
+.dawn-horizon-wrap[data-still='true'] * {
+  animation-play-state: paused !important;
+}
+
+/* Beautiful still dawn version under prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .dawn-warm-light {
+    animation: none !important;
+    opacity: 0.62 !important;
+  }
+  .dawn-side-ripple,
+  .dawn-petal {
+    display: none !important;
+  }
+  .dawn-water-shimmer {
+    animation: none !important;
+    opacity: 0.28 !important;
+    transform: none !important;
+  }
+  .dawn-floating-flower-bob {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
+/* ============================================================================
+ * STILL WATER TIMELINE THEME
+ * Calm, light, and respectful — Paper #F5F1E9, Mist #DDEDEC,
+ * Teal #3E7F8A, Deep #14343C. Category colours flow via CSS custom properties.
+ * ============================================================================ */
+
+.tl-root {
+  --tl-paper: #F5F1E9;
+  --tl-frosted: rgba(250, 248, 244, 0.86);
+  --tl-mist: #DDEDEC;
+  --tl-teal: #3E7F8A;
+  --tl-deep: #14343C;
+  background-color: var(--tl-paper);
+  background-image: linear-gradient(
+    to bottom,
+    rgba(221, 237, 236, 0.62) 0px,
+    rgba(245, 241, 233, 0.96) 260px,
+    #F5F1E9 100%
+  );
+}
+
+.tl-opening-card {
+  border: 1px solid rgba(20, 52, 60, 0.12);
+  box-shadow: 0 12px 34px -22px rgba(20, 52, 60, 0.24);
+}
+
+/* Quiet outline style for Add & Manage buttons */
+.tl-btn-outline {
+  background: rgba(250, 248, 244, 0.56);
+  border: 1px solid rgba(20, 52, 60, 0.24);
+  color: var(--tl-deep);
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    opacity 180ms ease;
+}
+
+.tl-btn-outline:hover {
+  background: rgba(221, 237, 236, 0.68);
+  border-color: rgba(62, 127, 138, 0.55);
+}
+
+.tl-btn-outline:focus-visible {
+  outline: 2px solid var(--tl-teal);
+  outline-offset: 2px;
+}
+
+/* Toolbar: one tidy glass pill, wraps cleanly to 2 rows on narrow screens */
+.tl-toolbar-pill {
+  background: rgba(250, 248, 244, 0.82);
+  border: 1px solid rgba(62, 127, 138, 0.22);
+  border-radius: 20px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    0 10px 28px -16px rgba(20, 52, 60, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+@media (min-width: 640px) {
+  .tl-toolbar-pill {
+    border-radius: 9999px;
+  }
+}
+
+.tl-toolbar-select {
+  text-overflow: ellipsis;
+}
+
+/* Keep Timeline serif headings clearly larger than 14px body copy and toolbar
+   controls crisp on narrow screens (overrides global compact mobile base vars). */
+@media (max-width: 639px) {
+  .tl-root .tl-opening-card h1 {
+    font-size: 2rem;
+    line-height: 1.08;
+  }
+
+  .tl-root .tl-birth-card h2,
+  .tl-root .tl-event-card h2 {
+    font-size: 1.65rem;
+    line-height: 1.18;
+  }
+
+  .tl-root .tl-chapter-card button[aria-expanded] {
+    font-size: 1.45rem;
+    line-height: 1.22;
+  }
+
+  .tl-root .tl-event-card h3 {
+    font-size: 1.32rem;
+    line-height: 1.24;
+  }
+
+  .tl-root .tl-toolbar-select {
+    font-size: 12px !important;
+    line-height: 1.25 !important;
+    min-height: 36px;
+  }
+
+  .tl-root .tl-toolbar-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+  }
+}
+
+/* Thin vertical still-water stream that fills as the user scrolls */
+.tl-stream-track {
+  background: linear-gradient(
+    to bottom,
+    rgba(62, 127, 138, 0.16),
+    rgba(20, 52, 60, 0.14)
+  );
+  overflow: hidden;
+}
+
+.tl-stream-fill {
+  background: linear-gradient(to bottom, #7EB1B6 0%, #3E7F8A 48%, #14343C 100%);
+  transform-origin: top center;
+  transform: scaleY(var(--tl-stream-progress, 0));
+  will-change: transform;
+}
+
+/* Droplet node + single arrival ripple + one slow birth ring */
+.tl-droplet-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tl-droplet-svg {
+  position: relative;
+  z-index: 2;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  filter: drop-shadow(0 2px 5px rgba(20, 52, 60, 0.14));
+}
+
+@keyframes tl-birth-ring-pulse {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.6;
+  }
+  70% {
+    transform: scale(1.72);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.72);
+    opacity: 0;
+  }
+}
+
+.tl-birth-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(184, 137, 97, 0.65);
+  pointer-events: none;
+  animation: tl-birth-ring-pulse 5.6s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+}
+
+@keyframes tl-droplet-ripple-once {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(2.35);
+    opacity: 0;
+  }
+}
+
+.tl-droplet-ripple {
+  position: absolute;
+  inset: -2px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--tl-node-color, var(--tl-teal));
+  pointer-events: none;
+  animation: tl-droplet-ripple-once 920ms cubic-bezier(0.18, 0.6, 0.32, 1) 1 forwards;
+}
+
+/* 1. Birth card: soft dawn gradient (peach -> pale gold -> paper), dark text */
+.tl-birth-card {
+  background: linear-gradient(
+    158deg,
+    #F8DFCE 0%,
+    #F7ECC8 50%,
+    #F5F1E9 100%
+  );
+  border: 1px solid rgba(184, 137, 97, 0.34);
+  box-shadow: 0 12px 30px -20px rgba(90, 66, 48, 0.28);
+}
+
+/* 2. Chapter card: strongest block (category color mixed with deep water + light text + wave edge) */
+.tl-chapter-card {
+  background: linear-gradient(
+    160deg,
+    var(--tl-chapter-bg, #1D464F) 0%,
+    var(--tl-chapter-bg-end, #14343C) 100%
+  );
+  border: 1px solid rgba(250, 247, 242, 0.14);
+  box-shadow: 0 18px 36px -22px rgba(20, 52, 60, 0.56);
+}
+
+.tl-chapter-wave {
+  display: block;
+  margin-top: -2px;
+}
+
+/* Smooth CSS expand/collapse for chapter contents */
+.tl-chapter-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 320ms ease;
+}
+
+.tl-chapter-collapse[data-collapsed='true'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tl-chapter-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* 3. Event cards: frosted paper, soft 1px border, 4px category edge, 8% tint */
+.tl-event-card {
+  background: var(--tl-cat-tint, rgba(250, 248, 244, 0.88));
+  background: color-mix(in srgb, var(--tl-cat, #3E7F8A) 8%, rgba(250, 248, 244, 0.88));
+  border: 1px solid rgba(20, 52, 60, 0.11);
+  border-inline-start: 4px solid var(--tl-cat-edge, var(--tl-cat, #3E7F8A));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px -18px rgba(20, 52, 60, 0.24);
+}
+
+/* 6. "A memory surfacing" entrance: visible by default if JS fails */
+.tl-surface {
+  position: relative;
+  opacity: 1;
+  transform: translateY(0);
+  filter: blur(0px);
+}
+
+.tl-root[data-tl-js='ready'] .tl-surface[data-reveal='pending'] {
+  opacity: 0;
+  transform: translateY(12px);
+  filter: blur(4px);
+}
+
+.tl-root[data-tl-js='ready'] .tl-surface[data-reveal='revealed'] {
+  opacity: 1;
+  transform: translateY(0);
+  filter: blur(0px);
+  transition:
+    opacity 600ms cubic-bezier(0.22, 1, 0.36, 1) var(--tl-reveal-delay, 0ms),
+    transform 600ms cubic-bezier(0.22, 1, 0.36, 1) var(--tl-reveal-delay, 0ms),
+    filter 600ms cubic-bezier(0.22, 1, 0.36, 1) var(--tl-reveal-delay, 0ms);
+}
+
+/* 7. Hover & tap: lift 2px, soft reflection below, single ripple from touch point */
+.tl-hover-card {
+  position: relative;
+  overflow: visible;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tl-hover-card::after {
+  content: '';
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: -10px;
+  height: 12px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(62, 127, 138, 0.22) 0%,
+    rgba(20, 52, 60, 0) 72%
+  );
+  opacity: 0;
+  transform: scaleX(0.92);
+  pointer-events: none;
+  transition:
+    opacity 220ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tl-hover-card:hover,
+.tl-hover-card:active {
+  transform: translateY(-2px);
+}
+
+.tl-hover-card:hover::after,
+.tl-hover-card:active::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.tl-ripple-clip {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 30;
+}
+
+@keyframes tl-touch-ripple-expand {
+  0% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.38;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0;
+  }
+}
+
+.tl-touch-ripple {
+  position: absolute;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(62, 127, 138, 0.32) 0%,
+    rgba(221, 237, 236, 0.22) 48%,
+    rgba(255, 255, 255, 0) 72%
+  );
+  pointer-events: none;
+  animation: tl-touch-ripple-expand 640ms cubic-bezier(0.18, 0.6, 0.32, 1) 1 forwards;
+}
+
+/* Pause cleanly when "Pause motion" is active or tab is hidden */
+.tl-root[data-tl-still='true'] .tl-birth-ring,
+.tl-root[data-tl-still='true'] .tl-droplet-ripple,
+.tl-root[data-tl-still='true'] .tl-touch-ripple {
+  animation-play-state: paused !important;
+  opacity: 0 !important;
+}
+
+.tl-root[data-tl-still='true'] .tl-stream-fill {
+  transform: scaleY(1) !important;
+}
+
+.tl-root[data-tl-still='true'] .tl-surface,
+.tl-root[data-tl-still='true'] .tl-surface[data-reveal='pending'] {
+  opacity: 1 !important;
+  transform: none !important;
+  filter: none !important;
+  transition: none !important;
+}
+
+.tl-root[data-tl-still='true'] .tl-hover-card:hover,
+.tl-root[data-tl-still='true'] .tl-hover-card:active {
+  transform: none !important;
+}
+
+.tl-root[data-tl-still='true'] .tl-chapter-collapse {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tl-birth-ring,
+  .tl-droplet-ripple,
+  .tl-touch-ripple {
+    animation: none !important;
+    display: none !important;
+  }
+  .tl-stream-fill {
+    transform: scaleY(1) !important;
+  }
+  .tl-surface,
+  .tl-root[data-tl-js='ready'] .tl-surface[data-reveal='pending'] {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    transition: none !important;
+  }
+  .tl-hover-card,
+  .tl-hover-card:hover,
+  .tl-hover-card:active,
+  .tl-hover-card::after {
+    transform: none !important;
+    transition: none !important;
+  }
+  .tl-chapter-collapse {
+    transition: none !important;
+  }
+}
+
+/* ============================================================================
+   Mobile Navbar Compact Layout (< 640px phones, tagline < 600px, < 400px All label)
+   Fixed row heights (48px top row + 36px link row), zero scroll hide/condense.
+   ============================================================================ */
+
+.water-nav-menu-face {
+  display: contents;
+}
+
+.water-nav-all-compact {
+  display: none;
+}
+
+@media (max-width: 399px) {
+  .water-nav-all-full {
+    display: none;
+  }
+  .water-nav-all-compact {
+    display: inline;
+  }
+}
+
+.water-nav-pinned-all {
+  flex: 0 0 auto;
+  background-color: #F7F5EF;
+}
+
+.water-nav-header[data-time='dawn']:not([data-dark='true']) .water-nav-pinned-all {
+  background-color: #FBF3EA;
+}
+
+.water-nav-header[data-time='dusk']:not([data-dark='true']) .water-nav-pinned-all {
+  background-color: #F2E8EC;
+}
+
+.water-nav-header[data-time='night'] .water-nav-pinned-all {
+  background-color: #0C1B2A;
+}
+
+.water-nav-header[data-dark='true']:not([data-time='night']) .water-nav-pinned-all {
+  background-color: #14343C;
+}
+
+@media (max-width: 599px) {
+  .water-nav-tagline {
+    display: none !important;
+  }
+}
+
+@media (max-width: 639px) {
+  .water-nav-top-wrap {
+    height: 48px;
+    min-height: 48px;
+    max-height: 48px;
+    overflow: hidden;
+  }
+
+  .water-nav-top-wrap-inner {
+    height: 48px;
+    overflow: hidden;
+  }
+
+  .water-nav-top-row {
+    height: 48px;
+    min-height: 48px;
+    max-height: 48px;
+    box-sizing: border-box;
+    padding: 6px 12px;
+    gap: 8px;
+  }
+
+  .water-nav-actions {
+    gap: 8px;
+  }
+
+  .water-nav-title-btn {
+    flex: 1 1 0%;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .water-nav-title-text {
+    font-size: clamp(11px, 3.4vw, 18px);
+    letter-spacing: 0.02em;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+
+  .water-nav-contribute {
+    height: 34px;
+    min-height: 34px;
+    padding: 0 12px;
+    font-size: 13px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .water-nav-menu-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 5px;
+    margin: -5px;
+    border: 0 !important;
+    background: transparent !important;
+  }
+
+  .water-nav-menu-face {
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-width: 1px;
+    border-style: solid;
+  }
+
+  .water-nav-mobile-strip {
+    height: 36px;
+    min-height: 36px;
+    max-height: 36px;
+    box-sizing: border-box;
+  }
+
+  .water-nav-mobile-inner {
+    height: 100%;
+    padding: 0 12px;
+    gap: 14px;
+    margin-left: 0;
+    margin-right: 0;
+    align-items: center;
+  }
+
+  .water-nav-mobile-scroll {
+    flex: 1 1 0%;
+    min-width: 0;
+    overscroll-behavior-x: contain;
+    scroll-behavior: auto !important;
+    scroll-snap-type: none !important;
+  }
+
+  .water-nav-mobile-link {
+    font-size: 13px;
+    letter-spacing: 0;
+    line-height: 1.15;
+    white-space: nowrap;
+    flex-shrink: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 32px;
+    padding: 0;
+  }
+
+  .water-nav-link-soon {
+    color: var(--nav-soon-color, #38626B) !important;
+  }
+
+  .water-nav-link-soon:hover,
+  .water-nav-link-soon:focus-visible {
+    color: var(--nav-soon-active-color, #234C54) !important;
+  }
+
+  /* Right-edge fade only on phones while more links remain offscreen */
+  .water-scroll-fade-mobile {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .water-scroll-fade-mobile[data-fade-right='true'] {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      #000 0%,
+      #000 calc(100% - 34px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      #000 0%,
+      #000 calc(100% - 34px),
+      transparent 100%
+    );
+  }
+}
+
+.water-nav-desktop-scroll,
+.water-nav-mobile-scroll {
+  overscroll-behavior-x: contain;
+  scroll-behavior: auto;
+  scroll-snap-type: none;
+}
+
+
+
+
+
+
 

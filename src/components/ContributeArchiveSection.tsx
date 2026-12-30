@@ -22,6 +22,7 @@ import {
   validateGoogleFormUrl,
 } from '../lib/driveContributions';
 import { submitDriveContribution } from '../lib/musicService';
+import { launchBoat } from './nav/MemoryBoatsLayer';
 import type {
   ContributionConfig,
   ContributionContentType,
@@ -182,6 +183,7 @@ export function ContributeArchiveSection({
         submittedAtIso: res.submittedAtIso,
         title: cleanTitle,
       });
+      launchBoat();
     } catch (err) {
       setErrorMsg(
         err instanceof Error
