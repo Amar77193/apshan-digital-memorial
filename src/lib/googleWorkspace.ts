@@ -211,6 +211,293 @@ export async function fetchDriveFileBlobPreview(fileId: string): Promise<{ blobU
   };
 }
 
+export interface DriveDocumentListItem extends DriveFileMetadata {
+  modifiedTime: string;
+  parents: string[];
+  isFolder: boolean;
+  parentName?: string;
+}
+
+export type DriveDocumentFilter = 'pdf_docs' | 'pdfs' | 'all';
+export type DriveBrowseScope = 'my_drive' | 'shared';
+
+const DRIVE_FILE_FIELDS =
+  'id,name,mimeType,size,modifiedTime,parents,webViewLink,thumbnailLink,permissions(id,type,role)';
+
+const PDF_DOCS_MIME_CLAUSE =
+  '(' +
+  [
+    "mimeType = 'application/pdf'",
+    "mimeType = 'application/vnd.google-apps.document'",
+    "mimeType = 'application/vnd.google-apps.spreadsheet'",
+    "mimeType = 'application/vnd.google-apps.presentation'",
+    "mimeType = 'application/msword'",
+    "mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'",
+    "mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'",
+    "mimeType = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'",
+    "mimeType = 'text/plain'",
+  ].join(' or ') +
+  ')';
+
+type RawDriveFilePayload = {
+  id: string;
+  name?: string;
+  mimeType?: string;
+  size?: string;
+  modifiedTime?: string;
+  parents?: string[];
+  webViewLink?: string;
+  thumbnailLink?: string;
+  permissions?: { id?: string; type?: string; role?: string }[];
+};
+
+function mapDriveFileItem(data: RawDriveFilePayload): DriveDocumentListItem {
+  const mimeType = data.mimeType || 'application/octet-stream';
+  const isPublicAnyone = Boolean(
+    data.permissions?.some(
+      (p) => p.type === 'anyone' && (p.role === 'reader' || p.role === 'writer' || p.role === 'commenter'),
+    ),
+  );
+  return {
+    id: data.id,
+    name: data.name || 'Untitled',
+    mimeType,
+    sizeBytes: Number(data.size) || 0,
+    modifiedTime: data.modifiedTime || '',
+    parents: Array.isArray(data.parents) ? data.parents : [],
+    isFolder: mimeType === 'application/vnd.google-apps.folder',
+    webViewLink: data.webViewLink || getDriveViewUrl(data.id),
+    thumbnailLink: data.thumbnailLink || '',
+    isPublicAnyone,
+  };
+}
+
+function escapeDriveQueryValue(raw: string): string {
+  return raw.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+function buildFileFilterClause(filter: DriveDocumentFilter): string {
+  if (filter === 'pdfs') return "mimeType = 'application/pdf'";
+  if (filter === 'pdf_docs') return PDF_DOCS_MIME_CLAUSE;
+  return "mimeType != 'application/vnd.google-apps.folder'";
+}
+
+async function fetchDriveFolderNamesByIds(ids: string[]): Promise<Map<string, string>> {
+  const unique = Array.from(new Set(ids.filter((id) => /^[a-zA-Z0-9_-]{4,160}$/.test(id)))).slice(0, 20);
+  const map = new Map<string, string>();
+  if (unique.length === 0) return map;
+
+  await Promise.all(
+    unique.map(async (id) => {
+      try {
+        const res = await workspaceFetch(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?fields=id,name&supportsAllDrives=true`,
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as { id?: string; name?: string };
+        if (data.id && data.name) map.set(data.id, data.name);
+      } catch {
+        // Ignore individual parent lookup failures so browsing still succeeds
+      }
+    }),
+  );
+  return map;
+}
+
+/**
+ * Browse a specific Google Drive folder (or search across Drive) with
+ * Folders and Files returned separately using their original Drive names.
+ */
+export async function listDriveFolderContents(options: {
+  folderId?: string;
+  scope?: DriveBrowseScope;
+  filter?: DriveDocumentFilter;
+  query?: string;
+  filesPageToken?: string;
+  pageSize?: number;
+} = {}): Promise<{
+  folders: DriveDocumentListItem[];
+  files: DriveDocumentListItem[];
+  nextFilesPageToken: string;
+}> {
+  const scope: DriveBrowseScope = options.scope || 'my_drive';
+  const filter: DriveDocumentFilter = options.filter || 'pdf_docs';
+  const folderId = (options.folderId || 'root').trim() || 'root';
+  const trimmedQuery = (options.query || '').trim();
+  const pageSize = Math.max(10, Math.min(50, options.pageSize || 30));
+
+  const folderClauses: string[] = [
+    'trashed = false',
+    "mimeType = 'application/vnd.google-apps.folder'",
+  ];
+  const fileClauses: string[] = [
+    'trashed = false',
+    "mimeType != 'application/vnd.google-apps.folder'",
+    buildFileFilterClause(filter),
+  ];
+
+  if (trimmedQuery) {
+    const qEsc = escapeDriveQueryValue(trimmedQuery);
+    folderClauses.push(`name contains '${qEsc}'`);
+    fileClauses.push(`name contains '${qEsc}'`);
+  } else if (scope === 'shared' && folderId === 'root') {
+    folderClauses.push('sharedWithMe = true');
+    fileClauses.push('sharedWithMe = true');
+  } else {
+    const parentEsc = escapeDriveQueryValue(folderId);
+    folderClauses.push(`'${parentEsc}' in parents`);
+    fileClauses.push(`'${parentEsc}' in parents`);
+  }
+
+  const shouldFetchFolders = !options.filesPageToken;
+
+  const foldersPromise = shouldFetchFolders
+    ? (async () => {
+        const params = new URLSearchParams({
+          q: folderClauses.join(' and '),
+          orderBy: 'name',
+          pageSize: '50',
+          fields: `files(${DRIVE_FILE_FIELDS})`,
+          includeItemsFromAllDrives: 'true',
+          supportsAllDrives: 'true',
+        });
+        const res = await workspaceFetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`);
+        if (!res.ok) {
+          const body = await res.json().catch(() => null);
+          throw new Error(body?.error?.message || `Could not list Google Drive folders (HTTP ${res.status}).`);
+        }
+        const data = (await res.json()) as { files?: RawDriveFilePayload[] };
+        return (data.files || []).map(mapDriveFileItem);
+      })()
+    : Promise.resolve<DriveDocumentListItem[]>([]);
+
+  const filesPromise = (async () => {
+    const params = new URLSearchParams({
+      q: fileClauses.join(' and '),
+      orderBy: trimmedQuery ? 'modifiedTime desc' : 'name',
+      pageSize: String(pageSize),
+      fields: `nextPageToken,files(${DRIVE_FILE_FIELDS})`,
+      includeItemsFromAllDrives: 'true',
+      supportsAllDrives: 'true',
+    });
+    if (options.filesPageToken) {
+      params.set('pageToken', options.filesPageToken);
+    }
+    const res = await workspaceFetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`);
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw new Error(body?.error?.message || `Could not list Google Drive files (HTTP ${res.status}).`);
+    }
+    const data = (await res.json()) as {
+      nextPageToken?: string;
+      files?: RawDriveFilePayload[];
+    };
+    return {
+      files: (data.files || []).map(mapDriveFileItem),
+      nextFilesPageToken: data.nextPageToken || '',
+    };
+  })();
+
+  const [folders, filesRes] = await Promise.all([foldersPromise, filesPromise]);
+
+  // When searching across all folders, look up original parent folder names for clarity
+  let enrichedFolders = folders;
+  let enrichedFiles = filesRes.files;
+  if (trimmedQuery) {
+    const parentIds = [
+      ...folders.map((f) => f.parents[0]).filter(Boolean),
+      ...filesRes.files.map((f) => f.parents[0]).filter(Boolean),
+    ];
+    const nameMap = await fetchDriveFolderNamesByIds(parentIds);
+    enrichedFolders = folders.map((f) => ({
+      ...f,
+      parentName: f.parents[0] ? nameMap.get(f.parents[0]) || '' : '',
+    }));
+    enrichedFiles = filesRes.files.map((f) => ({
+      ...f,
+      parentName: f.parents[0] ? nameMap.get(f.parents[0]) || '' : '',
+    }));
+  }
+
+  return {
+    folders: enrichedFolders,
+    files: enrichedFiles,
+    nextFilesPageToken: filesRes.nextFilesPageToken,
+  };
+}
+
+/**
+ * List files stored in the signed-in Google Drive account so admins can pick
+ * a PDF or document directly inside the Documents panel.
+ */
+export async function listDriveDocuments(options: {
+  filter?: DriveDocumentFilter;
+  query?: string;
+  pageSize?: number;
+  pageToken?: string;
+} = {}): Promise<{ files: DriveDocumentListItem[]; nextPageToken: string }> {
+  const res = await listDriveFolderContents({
+    filter: options.filter,
+    query: options.query,
+    pageSize: options.pageSize,
+    filesPageToken: options.pageToken,
+    folderId: 'root',
+  });
+  return { files: res.files, nextPageToken: res.nextFilesPageToken };
+}
+
+/**
+ * Upload a PDF or document directly to the signed-in Google Drive account.
+ * Uploaded files start private; admins explicitly confirm before making them public.
+ */
+export async function uploadDocumentToDrive(
+  file: File,
+  folderId?: string,
+): Promise<DriveDocumentListItem> {
+  if (file.size > 50 * 1024 * 1024) {
+    throw new Error('File exceeds the 50 MB direct upload limit.');
+  }
+
+  const metadata: { name: string; mimeType: string; parents?: string[] } = {
+    name: file.name || 'document.pdf',
+    mimeType: file.type || 'application/octet-stream',
+  };
+  if (folderId && /^[a-zA-Z0-9_-]{10,160}$/.test(folderId.trim())) {
+    metadata.parents = [folderId.trim()];
+  }
+
+  const form = new FormData();
+  form.append(
+    'metadata',
+    new Blob([JSON.stringify(metadata)], { type: 'application/json; charset=UTF-8' }),
+  );
+  form.append('file', file);
+
+  const res = await workspaceFetch(
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size,modifiedTime,webViewLink,thumbnailLink,permissions(id,type,role)',
+    {
+      method: 'POST',
+      body: form,
+    },
+  );
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error?.message || `Could not upload file to Google Drive (HTTP ${res.status}).`);
+  }
+
+  const created = (await res.json()) as {
+    id: string;
+    name?: string;
+    mimeType?: string;
+    size?: string;
+    modifiedTime?: string;
+    webViewLink?: string;
+    thumbnailLink?: string;
+    permissions?: { id?: string; type?: string; role?: string }[];
+  };
+  return mapDriveFileItem(created);
+}
+
 export async function testWorkspaceConnection(settings: Pick<ContributionAdminSettings, 'spreadsheetId' | 'driveFolderId'>): Promise<{
   spreadsheetTitle: string;
   sheetNames: string[];

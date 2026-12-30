@@ -967,6 +967,33 @@
     color: #DDEDEC;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   }
+
+  /* Compact inline "soon" micro-tag attached directly to its link title */
+  .nav-soon-pill {
+    position: static;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    padding: 0 4px;
+    height: 13px;
+    border-radius: 9999px;
+    border: 1px solid rgba(62, 127, 138, 0.44);
+    background-color: #EEF4F3;
+    color: #26535C;
+    font-size: 8px;
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: lowercase;
+    white-space: nowrap;
+  }
+
+  .nav-soon-pill-dark {
+    border-color: rgba(199, 224, 228, 0.4);
+    background-color: rgba(221, 237, 236, 0.14);
+    color: #C7E0E4;
+  }
 }
 
 /* Horizontal link-row edge fade when more links are hidden */
@@ -2933,11 +2960,15 @@
 
   .water-nav-mobile-inner {
     height: 100%;
-    padding: 0 12px;
-    gap: 14px;
+    padding: 0 14px;
+    gap: 20px;
     margin-left: 0;
     margin-right: 0;
     align-items: center;
+  }
+
+  .water-nav-mobile-inner > [data-nav-list] {
+    gap: 20px;
   }
 
   .water-nav-mobile-scroll {
@@ -2949,15 +2980,16 @@
   }
 
   .water-nav-mobile-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    white-space: nowrap;
+    flex: 0 0 auto;
     font-size: 13px;
     letter-spacing: 0;
     line-height: 1.15;
-    white-space: nowrap;
-    flex-shrink: 0;
     flex-direction: row;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
     height: 32px;
     padding: 0;
   }

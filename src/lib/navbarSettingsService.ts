@@ -16,7 +16,7 @@ export const FIRESTORE_RULES_CONSOLE_URL = `https://console.firebase.google.com/
 
 export const CLOUD_SHELL_URL = `https://shell.cloud.google.com/?project=${firebaseConfig.projectId}`;
 
-export const CLOUD_SHELL_DEPLOY_RULES_CMD = `printf '{"firestore":[{"database":"${firebaseConfig.firestoreDatabaseId}","rules":"firestore.rules"}]}\\n' > firebase.json && npx firebase-tools@latest deploy --only firestore:rules --project ${firebaseConfig.projectId}`;
+export const CLOUD_SHELL_DEPLOY_RULES_CMD = `python3 -c 'import json,subprocess,urllib.request;p="${firebaseConfig.projectId}";d="${firebaseConfig.firestoreDatabaseId}";t=subprocess.check_output(["gcloud","auth","print-access-token"]).decode().strip();h={"Authorization":"Bearer "+t,"Content-Type":"application/json"};c=open("firestore.rules",encoding="utf-8").read();rs=json.loads(urllib.request.urlopen(urllib.request.Request(f"https://firebaserules.googleapis.com/v1/projects/{p}/rulesets",json.dumps({"source":{"files":[{"name":"firestore.rules","content":c}]}}).encode(),h,method="POST")).read())["name"];rel=f"projects/{p}/releases/cloud.firestore/{d}";r=urllib.request.Request(f"https://firebaserules.googleapis.com/v1/{rel}",json.dumps({"release":{"name":rel,"rulesetName":rs},"updateMask":"rulesetName"}).encode(),h,method="PATCH");print("Deployed:",json.loads(urllib.request.urlopen(r).read())["rulesetName"])'`;
 
 export const NAVBAR_SETTINGS_RULE_SNIPPET = `    function isValidNavbarSettings(data) {
       return data.keys().hasAll(['navbar_speed', 'updatedBy', 'updatedAt'])

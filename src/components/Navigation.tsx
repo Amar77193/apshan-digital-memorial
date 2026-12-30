@@ -193,6 +193,106 @@ function DropletSeparator({
   );
 }
 
+interface RotatingNavItemData {
+  id: SectionId;
+  label: string;
+  badge?: string;
+}
+
+function RotatingNavLinkItem({
+  item,
+  isCopy,
+  active,
+  isDarkSurface,
+  variant,
+  focusRingClass,
+  buttonRef,
+  touchEffect,
+  pulseKey,
+  onHover,
+  onFocus,
+  onBlur,
+  onPointerDown,
+  onSelect,
+}: {
+  item: RotatingNavItemData;
+  isCopy: boolean;
+  active: boolean;
+  isDarkSurface: boolean;
+  variant: 'desktop' | 'mobile';
+  focusRingClass: string;
+  buttonRef?: (el: HTMLButtonElement | null) => void;
+  touchEffect?: ReturnType<typeof getLinkWaterEffect>;
+  pulseKey?: number;
+  onHover?: () => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  onPointerDown?: () => void;
+  onSelect: () => void;
+}) {
+  const isSoon = item.badge === 'In Progress';
+  const soonPalette = MOBILE_NAV_COLORS[isDarkSurface ? 'dark' : 'light'];
+
+  const colorClass = active
+    ? isDarkSurface
+      ? 'text-[#F2F5F8] font-medium'
+      : 'text-[#14343C] font-medium'
+    : isDarkSurface
+      ? 'text-[#C7D8E5] hover:text-[#F2F5F8]'
+      : 'text-[#2B4E56] hover:text-[#14343C]';
+
+  const variantClass =
+    variant === 'mobile'
+      ? `water-nav-mobile-link h-[32px] text-[13px] sm:text-xs ${isSoon ? 'water-nav-link-soon' : ''}`
+      : 'py-1.5 text-[12px] xl:text-[13px]';
+
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      tabIndex={isCopy ? -1 : undefined}
+      aria-hidden={isCopy ? true : undefined}
+      aria-current={!isCopy && active ? 'page' : undefined}
+      data-nav-item-id={item.id}
+      data-nav-soon={isSoon ? 'true' : 'false'}
+      onMouseEnter={!isCopy ? onHover : undefined}
+      onFocus={!isCopy ? onFocus : undefined}
+      onBlur={!isCopy ? onBlur : undefined}
+      onPointerDown={!isCopy ? onPointerDown : undefined}
+      onClick={onSelect}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '3px',
+        whiteSpace: 'nowrap',
+        flex: '0 0 auto',
+        ...(variant === 'mobile' && isSoon
+          ? ({
+              '--nav-soon-color': active ? soonPalette.soonActive : soonPalette.soonInactive,
+              '--nav-soon-active-color': soonPalette.soonActive,
+            } as React.CSSProperties)
+          : undefined),
+      }}
+      className={`group relative z-10 leading-tight transition-colors cursor-pointer ${
+        !isCopy ? focusRingClass : ''
+      } ${variantClass} ${colorClass}`}
+    >
+      {!isCopy && touchEffect && (
+        <LinkWaterTouch effect={touchEffect} label={item.label} pulseKey={pulseKey ?? 0} />
+      )}
+      <span>{item.label}</span>
+      {isSoon && (
+        <span
+          className={`nav-soon-pill ${isDarkSurface ? 'nav-soon-pill-dark' : ''}`}
+          data-nav-soon-pill="true"
+        >
+          soon
+        </span>
+      )}
+    </button>
+  );
+}
+
 export function Navigation({
   activeSection,
   onNavigate,
@@ -900,96 +1000,66 @@ export function Navigation({
               {/* Primary List */}
               <div
                 ref={desktopList1Ref}
-                className="flex items-start gap-3.5 xl:gap-5 shrink-0"
+                data-nav-list="primary"
+                className="flex items-center gap-3.5 xl:gap-5 shrink-0"
               >
-                {primaryItems.map((item, idx) => {
-                  const active = activeSection === item.id;
-                  const touchEffect = getLinkWaterEffect(item.id);
-                  const pulseKey = linkTouchPulses[`d:${item.id}`] ?? 0;
-                  return (
-                    <button
-                      key={item.id}
-                      ref={(el) => {
-                        desktopBtnRefs.current[item.id] = el;
-                        if (idx === 0) desktopFirstPrimaryRef.current = el;
-                      }}
-                      type="button"
-                      aria-current={active ? 'page' : undefined}
-                      onMouseEnter={() => {
-                        setDesktopHoverId(item.id);
-                        triggerLinkTouch('d', item.id);
-                      }}
-                      onFocus={() => {
-                        setDesktopHoverId(item.id);
-                        triggerLinkTouch('d', item.id);
-                      }}
-                      onBlur={() => setDesktopHoverId(null)}
-                      onPointerDown={() => triggerLinkTouch('d', item.id)}
-                      onClick={() => handleSelect(item.id, true)}
-                      className={`group relative z-10 py-1.5 inline-flex flex-col items-center leading-tight whitespace-nowrap shrink-0 transition-colors cursor-pointer ${focusRingClass} ${
-                        active
-                          ? isDarkSurface
-                            ? 'text-[#F2F5F8] font-medium'
-                            : 'text-[#14343C] font-medium'
-                          : isDarkSurface
-                            ? 'text-[#C7D8E5] hover:text-[#F2F5F8]'
-                            : 'text-[#2B4E56] hover:text-[#14343C]'
-                      }`}
-                    >
-                      {touchEffect && (
-                        <LinkWaterTouch effect={touchEffect} label={item.label} pulseKey={pulseKey} />
-                      )}
-                      <span className="relative z-10">{item.label}</span>
-                      {item.badge === 'In Progress' && (
-                        <span
-                          className={`nav-soon-droplet relative z-10 mt-0.5 ${isDarkSurface ? 'nav-soon-droplet-dark' : ''}`}
-                        >
-                          soon
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+                {primaryItems.map((item, idx) => (
+                  <RotatingNavLinkItem
+                    key={`desktop-${item.id}`}
+                    item={item}
+                    isCopy={false}
+                    active={activeSection === item.id}
+                    isDarkSurface={isDarkSurface}
+                    variant="desktop"
+                    focusRingClass={focusRingClass}
+                    buttonRef={(el) => {
+                      desktopBtnRefs.current[item.id] = el;
+                      if (idx === 0) desktopFirstPrimaryRef.current = el;
+                    }}
+                    touchEffect={getLinkWaterEffect(item.id)}
+                    pulseKey={linkTouchPulses[`d:${item.id}`] ?? 0}
+                    onHover={() => {
+                      setDesktopHoverId(item.id);
+                      triggerLinkTouch('d', item.id);
+                    }}
+                    onFocus={() => {
+                      setDesktopHoverId(item.id);
+                      triggerLinkTouch('d', item.id);
+                    }}
+                    onBlur={() => setDesktopHoverId(null)}
+                    onPointerDown={() => triggerLinkTouch('d', item.id)}
+                    onSelect={() => handleSelect(item.id, true)}
+                  />
+                ))}
                 <DropletSeparator isDarkSurface={isDarkSurface} visible={desktopCanRotate} />
               </div>
 
               {/* Seamless Duplicate List (visible & active only when overflowing) */}
               <div
                 ref={desktopCopyListRef}
+                data-nav-list="copy"
                 aria-hidden="true"
-                className={`${desktopCanRotate ? 'flex' : 'hidden'} items-start gap-3.5 xl:gap-5 shrink-0`}
+                className={`${desktopCanRotate ? 'flex' : 'hidden'} items-center gap-3.5 xl:gap-5 shrink-0`}
               >
-                {primaryItems.map((item, idx) => {
-                  const active = activeSection === item.id;
-                  return (
-                    <button
-                      key={`desktop-copy-${item.id}`}
-                      ref={idx === 0 ? desktopFirstCopyRef : undefined}
-                      type="button"
-                      tabIndex={-1}
-                      aria-hidden="true"
-                      onClick={() => handleSelect(item.id, true)}
-                      className={`group relative z-10 py-1.5 inline-flex flex-col items-center leading-tight whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                        active
-                          ? isDarkSurface
-                            ? 'text-[#F2F5F8] font-medium border-b-2 border-[#DDEDEC]'
-                            : 'text-[#14343C] font-medium border-b-2 border-[#3E7F8A]'
-                          : isDarkSurface
-                            ? 'text-[#C7D8E5] hover:text-[#F2F5F8]'
-                            : 'text-[#2B4E56] hover:text-[#14343C]'
-                      }`}
-                    >
-                      <span className="relative z-10">{item.label}</span>
-                      {item.badge === 'In Progress' && (
-                        <span
-                          className={`nav-soon-droplet relative z-10 mt-0.5 ${isDarkSurface ? 'nav-soon-droplet-dark' : ''}`}
-                        >
-                          soon
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+                {primaryItems.map((item, idx) => (
+                  <RotatingNavLinkItem
+                    key={`desktop-copy-${item.id}`}
+                    item={item}
+                    isCopy={true}
+                    active={activeSection === item.id}
+                    isDarkSurface={isDarkSurface}
+                    variant="desktop"
+                    focusRingClass={focusRingClass}
+                    buttonRef={
+                      idx === 0
+                        ? (el) => {
+                            desktopFirstCopyRef.current = el;
+                          }
+                        : undefined
+                    }
+                    onSelect={() => handleSelect(item.id, true)}
+                  />
+                ))}
                 <DropletSeparator isDarkSurface={isDarkSurface} visible={desktopCanRotate} />
               </div>
             </div>
@@ -1071,7 +1141,7 @@ export function Navigation({
             onMouseLeave={() => setMobileHoverId(null)}
             className="water-nav-mobile-scroll flex-1 min-w-0 h-full overflow-x-auto overflow-y-hidden touch-scroll water-scroll-fade water-scroll-fade-mobile [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
-            <div ref={mobileInnerRef} className="water-nav-mobile-inner relative flex items-stretch gap-3.5 sm:gap-5 px-3 sm:px-5 py-0.5 w-max sm:mx-auto">
+            <div ref={mobileInnerRef} className="water-nav-mobile-inner relative flex items-center gap-3.5 sm:gap-5 px-3 sm:px-5 h-full w-max">
               {/* Isolated gooey droplet indicator strictly behind sharp mobile nav text */}
               <div
                 aria-hidden="true"
@@ -1114,78 +1184,39 @@ export function Navigation({
               <div
                 ref={mobileList1Ref}
                 data-nav-list="primary"
-                className="flex items-stretch gap-3.5 sm:gap-5 shrink-0"
+                className="flex items-center gap-3.5 sm:gap-5 shrink-0 h-full"
               >
-                {mobileQuickItems.map((item, idx) => {
-                  const active = activeSection === item.id;
-                  const isSoon = item.badge === 'In Progress';
-                  const soonPalette = MOBILE_NAV_COLORS[isDarkSurface ? 'dark' : 'light'];
-                  const touchEffect = getLinkWaterEffect(item.id);
-                  const pulseKey = linkTouchPulses[`m:${item.id}`] ?? 0;
-                  return (
-                    <button
-                      key={`mobile-${item.id}`}
-                      ref={(el) => {
-                        mobileBtnRefs.current[item.id] = el;
-                        if (idx === 0) mobileFirstPrimaryRef.current = el;
-                      }}
-                      type="button"
-                      aria-current={active ? 'page' : undefined}
-                      onMouseEnter={() => {
-                        setMobileHoverId(item.id);
-                        triggerLinkTouch('m', item.id);
-                      }}
-                      onFocus={() => {
-                        setMobileHoverId(item.id);
-                        triggerLinkTouch('m', item.id);
-                      }}
-                      onBlur={() => setMobileHoverId(null)}
-                      onPointerDown={() => {
-                        setMobileHoverId(item.id);
-                        triggerLinkTouch('m', item.id);
-                      }}
-                      onClick={() => handleSelect(item.id, true)}
-                      style={
-                        isSoon
-                          ? ({
-                              '--nav-soon-color': active ? soonPalette.soonActive : soonPalette.soonInactive,
-                              '--nav-soon-active-color': soonPalette.soonActive,
-                            } as React.CSSProperties)
-                          : undefined
-                      }
-                      className={`water-nav-mobile-link group relative z-10 py-1.5 sm:py-2 inline-flex flex-col items-center justify-start leading-tight text-[10px] sm:text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer ${focusRingClass} ${
-                        isSoon ? 'water-nav-link-soon' : ''
-                      } ${
-                        active
-                          ? isDarkSurface
-                            ? 'text-[#F2F5F8] font-medium'
-                            : 'text-[#14343C] font-medium'
-                          : isDarkSurface
-                            ? 'text-[#C7D8E5] hover:text-[#F2F5F8]'
-                            : 'text-[#2B4E56] hover:text-[#14343C]'
-                      }`}
-                    >
-                      {touchEffect && (
-                        <LinkWaterTouch effect={touchEffect} label={item.label} pulseKey={pulseKey} />
-                      )}
-                      <span className="relative z-10">{item.label}</span>
-                      {isSoon && (
-                        <>
-                          <span
-                            aria-hidden="true"
-                            className="sm:hidden relative z-10 w-[5px] h-[5px] rounded-full bg-current opacity-85 shrink-0"
-                          />
-                          <span className="sr-only sm:hidden">, coming soon</span>
-                          <span
-                            className={`hidden sm:inline-flex nav-soon-droplet relative z-10 mt-0.5 text-[7.5px] ${isDarkSurface ? 'nav-soon-droplet-dark' : ''}`}
-                          >
-                            soon
-                          </span>
-                        </>
-                      )}
-                    </button>
-                  );
-                })}
+                {mobileQuickItems.map((item, idx) => (
+                  <RotatingNavLinkItem
+                    key={`mobile-${item.id}`}
+                    item={item}
+                    isCopy={false}
+                    active={activeSection === item.id}
+                    isDarkSurface={isDarkSurface}
+                    variant="mobile"
+                    focusRingClass={focusRingClass}
+                    buttonRef={(el) => {
+                      mobileBtnRefs.current[item.id] = el;
+                      if (idx === 0) mobileFirstPrimaryRef.current = el;
+                    }}
+                    touchEffect={getLinkWaterEffect(item.id)}
+                    pulseKey={linkTouchPulses[`m:${item.id}`] ?? 0}
+                    onHover={() => {
+                      setMobileHoverId(item.id);
+                      triggerLinkTouch('m', item.id);
+                    }}
+                    onFocus={() => {
+                      setMobileHoverId(item.id);
+                      triggerLinkTouch('m', item.id);
+                    }}
+                    onBlur={() => setMobileHoverId(null)}
+                    onPointerDown={() => {
+                      setMobileHoverId(item.id);
+                      triggerLinkTouch('m', item.id);
+                    }}
+                    onSelect={() => handleSelect(item.id, true)}
+                  />
+                ))}
                 <DropletSeparator isDarkSurface={isDarkSurface} visible={mobileCanRotate} />
               </div>
 
@@ -1194,57 +1225,27 @@ export function Navigation({
                 ref={mobileCopyListRef}
                 data-nav-list="copy"
                 aria-hidden="true"
-                className={`${mobileCanRotate ? 'flex' : 'hidden'} items-stretch gap-3.5 sm:gap-5 shrink-0`}
+                className={`${mobileCanRotate ? 'flex' : 'hidden'} items-center gap-3.5 sm:gap-5 shrink-0 h-full`}
               >
-                {mobileQuickItems.map((item, idx) => {
-                  const active = activeSection === item.id;
-                  const isSoon = item.badge === 'In Progress';
-                  const soonPalette = MOBILE_NAV_COLORS[isDarkSurface ? 'dark' : 'light'];
-                  return (
-                    <button
-                      key={`mobile-copy-${item.id}`}
-                      ref={idx === 0 ? mobileFirstCopyRef : undefined}
-                      type="button"
-                      tabIndex={-1}
-                      aria-hidden="true"
-                      onClick={() => handleSelect(item.id, true)}
-                      style={
-                        isSoon
-                          ? ({
-                              '--nav-soon-color': active ? soonPalette.soonActive : soonPalette.soonInactive,
-                              '--nav-soon-active-color': soonPalette.soonActive,
-                            } as React.CSSProperties)
-                          : undefined
-                      }
-                      className={`water-nav-mobile-link group relative z-10 py-1.5 sm:py-2 inline-flex flex-col items-center justify-start leading-tight text-[10px] sm:text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                        isSoon ? 'water-nav-link-soon' : ''
-                      } ${
-                        active
-                          ? isDarkSurface
-                            ? 'text-[#F2F5F8] font-medium border-b-2 border-[#DDEDEC]'
-                            : 'text-[#14343C] font-medium border-b-2 border-[#3E7F8A]'
-                          : isDarkSurface
-                            ? 'text-[#C7D8E5] hover:text-[#F2F5F8]'
-                            : 'text-[#2B4E56] hover:text-[#14343C]'
-                      }`}
-                    >
-                      <span className="relative z-10">{item.label}</span>
-                      {isSoon && (
-                        <>
-                          <span
-                            aria-hidden="true"
-                            className="sm:hidden relative z-10 w-[5px] h-[5px] rounded-full bg-current opacity-85 shrink-0"
-                          />
-                          <span
-                            className={`hidden sm:inline-flex nav-soon-droplet relative z-10 mt-0.5 text-[7.5px] ${isDarkSurface ? 'nav-soon-droplet-dark' : ''}`}
-                          >
-                            soon
-                          </span>
-                        </>
-                      )}
-                    </button>
-                  );
-                })}
+                {mobileQuickItems.map((item, idx) => (
+                  <RotatingNavLinkItem
+                    key={`mobile-copy-${item.id}`}
+                    item={item}
+                    isCopy={true}
+                    active={activeSection === item.id}
+                    isDarkSurface={isDarkSurface}
+                    variant="mobile"
+                    focusRingClass={focusRingClass}
+                    buttonRef={
+                      idx === 0
+                        ? (el) => {
+                            mobileFirstCopyRef.current = el;
+                          }
+                        : undefined
+                    }
+                    onSelect={() => handleSelect(item.id, true)}
+                  />
+                ))}
                 <DropletSeparator isDarkSurface={isDarkSurface} visible={mobileCanRotate} />
               </div>
             </div>

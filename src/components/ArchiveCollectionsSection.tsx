@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronLeft, ChevronRight, ExternalLink, MapPin, Pause, Play, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, Eye, FileText, MapPin, Pause, Play, Search, X } from 'lucide-react';
 import { ArchiveImage } from './ArchiveImage';
 import { sanitizeUrl } from '../lib/firebase';
+import {
+  getDocumentDrivePreviewUrl,
+  getDocumentTypeBadge,
+  parseDocumentDriveAttachment,
+  type DocumentDriveAttachment,
+} from '../lib/documentDriveLink';
 import type {
   DocumentCollectionType,
   FavoriteItem,
@@ -1043,6 +1049,7 @@ export function DocumentsSection({
   onNavigate: (section: SectionId) => void;
 }) {
   const [filter, setFilter] = useState<DocumentCollectionType | 'all'>('all');
+  const [previewDoc, setPreviewDoc] = useState<{ title: string; attachment: DocumentDriveAttachment } | null>(null);
 
   const filtered = useMemo(
     () => (filter === 'all' ? documents : documents.filter((d) => d.collectionType === filter)),
@@ -1095,33 +1102,115 @@ export function DocumentsSection({
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
-            {filtered.map((doc) => (
-              <article key={doc.id} className="border border-[#D8D1C6] bg-[#FAF7F2] flex flex-col text-center sm:text-left">
-                {doc.mediaUrl && (
-                  <div className="aspect-[4/3] overflow-hidden bg-[#E9E1D5] border-b border-[#E4DDD1]">
-                    <ArchiveImage src={doc.mediaUrl} alt={doc.title} className="w-full h-full object-cover" />
-                  </div>
-                )}
-                <div className="p-6 space-y-2.5 flex-1">
-                  <div className="text-[11px] uppercase tracking-[0.1em] text-[#6E5B4A] tabular-nums">
-                    {doc.collectionType} · {doc.originalDate || 'Date unknown'}
-                    {doc.datePrecision === 'approximate' ? ' (approx.)' : ''}
-                  </div>
-                  <h2 className="font-serif text-2xl">{doc.title}</h2>
-                  {doc.description && (
-                    <p className="text-sm text-[#4A4640] leading-relaxed">{doc.description}</p>
+            {filtered.map((doc) => {
+              const { note, attachment } = parseDocumentDriveAttachment(doc.relatedNote);
+              const badge = attachment ? getDocumentTypeBadge(attachment.mimeType, attachment.name) : '';
+              return (
+                <article key={doc.id} className="border border-[#D8D1C6] bg-[#FAF7F2] flex flex-col text-center sm:text-left">
+                  {doc.mediaUrl && (
+                    <div className="aspect-[4/3] overflow-hidden bg-[#E9E1D5] border-b border-[#E4DDD1]">
+                      <ArchiveImage src={doc.mediaUrl} alt={doc.title} className="w-full h-full object-cover" />
+                    </div>
                   )}
-                  {doc.relatedNote && (
-                    <p className="text-xs font-serif italic text-[#685545] pt-2 border-t border-[#E4DDD1]">
-                      {doc.relatedNote}
-                    </p>
-                  )}
-                </div>
-              </article>
-            ))}
+                  <div className="p-6 space-y-2.5 flex-1 flex flex-col">
+                    <div className="text-[11px] uppercase tracking-[0.1em] text-[#6E5B4A] tabular-nums">
+                      {doc.collectionType} · {doc.originalDate || 'Date unknown'}
+                      {doc.datePrecision === 'approximate' ? ' (approx.)' : ''}
+                    </div>
+                    <h2 className="font-serif text-2xl">{doc.title}</h2>
+                    {doc.description && (
+                      <p className="text-sm text-[#4A4640] leading-relaxed">{doc.description}</p>
+                    )}
+                    {note && (
+                      <p className="text-xs font-serif italic text-[#685545] pt-2 border-t border-[#E4DDD1]">
+                        {note}
+                      </p>
+                    )}
+                    {attachment && (
+                      <div className="mt-auto pt-3 border-t border-[#E4DDD1] flex flex-wrap items-center justify-center sm:justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] text-[#26535C] min-w-0">
+                          <FileText className="w-3.5 h-3.5 shrink-0" />
+                          <span className="px-1.5 py-0.5 text-[10px] font-semibold border border-[#3E7F8A]/35 bg-[#EEF4F3]">
+                            {badge}
+                          </span>
+                          <span className="truncate max-w-[140px]" title={attachment.name}>
+                            {attachment.name}
+                          </span>
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewDoc({ title: doc.title, attachment })}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#CFC7B9] bg-[#F5F1E9] text-[11px] text-[#232323] hover:border-[#232323] cursor-pointer"
+                          >
+                            <Eye className="w-3 h-3" /> Preview
+                          </button>
+                          <a
+                            href={attachment.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#3E7F8A]/45 bg-[#EEF4F3] text-[11px] text-[#26535C] hover:bg-[#DDEDEC]"
+                          >
+                            <ExternalLink className="w-3 h-3" /> Open
+                          </a>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
+
+      {previewDoc && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Preview of ${previewDoc.title}`}
+          className="fixed inset-0 z-50 bg-[#1B1A17]/75 flex items-center justify-center p-3 sm:p-6"
+          onClick={() => setPreviewDoc(null)}
+        >
+          <div
+            className="w-full max-w-4xl bg-[#FAF7F2] border border-[#D8D1C6] flex flex-col max-h-[90vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#D8D1C6]">
+              <div className="min-w-0">
+                <p className="font-serif text-lg text-[#232323] truncate">{previewDoc.title}</p>
+                <p className="text-[11px] text-[#5E584F] truncate">{previewDoc.attachment.name}</p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={previewDoc.attachment.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 border border-[#CFC7B9] bg-[#F5F1E9] text-xs text-[#232323] hover:border-[#232323]"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" /> Open in Drive
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewDoc(null)}
+                  aria-label="Close document preview"
+                  className="p-1.5 border border-[#CFC7B9] bg-[#F5F1E9] text-[#232323] hover:border-[#232323] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 bg-white min-h-[420px]">
+              <iframe
+                title={`Preview of ${previewDoc.title}`}
+                src={getDocumentDrivePreviewUrl(previewDoc.attachment)}
+                className="w-full h-[70vh] border-0"
+                allow="autoplay"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

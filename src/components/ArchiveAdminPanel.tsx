@@ -2,6 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Download, Eye, EyeOff, FileUp, Lock, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ArchiveImage } from './ArchiveImage';
 import { MediaInput } from './MediaInput';
+import { GoogleDriveDocumentPicker } from './GoogleDriveDocumentPicker';
+import {
+  composeDocumentRelatedNote,
+  getDocumentTypeBadge,
+  parseDocumentDriveAttachment,
+  suggestDocumentTitleFromFilename,
+  type DocumentDriveAttachment,
+} from '../lib/documentDriveLink';
 import {
   parseMessengerJson,
   parseWhatsAppTxt,
@@ -321,6 +329,7 @@ export function ArchiveAdminPanel({
   const docFormRef = useRef<HTMLFormElement | null>(null);
   const [editingDocId, setEditingDocId] = useState<string | null>(null);
   const [savingDoc, setSavingDoc] = useState(false);
+  const [docDriveAttachment, setDocDriveAttachment] = useState<DocumentDriveAttachment | null>(null);
   const [docDraft, setDocDraft] = useState({
     collectionType: 'writing' as DocumentCollectionType,
     title: '',
@@ -334,6 +343,7 @@ export function ArchiveAdminPanel({
   });
   const resetDocDraft = () => {
     setEditingDocId(null);
+    setDocDriveAttachment(null);
     setDocDraft({
       collectionType: 'writing',
       title: '',
@@ -2357,13 +2367,18 @@ export function ArchiveAdminPanel({
               setSavingDoc(true);
               setErrorMsg('');
               try {
+                const payload = {
+                  ...docDraft,
+                  relatedNote: composeDocumentRelatedNote(docDraft.relatedNote, docDriveAttachment),
+                };
                 if (editingDocId) {
-                  await updatePersonalDocument(editingDocId, docDraft);
+                  await updatePersonalDocument(editingDocId, payload);
                   resetDocDraft();
                   await refresh();
                   flash('Document updated.');
                 } else {
-                  await savePersonalDocument(docDraft);
+                  await savePersonalDocument(payload);
+                  setDocDriveAttachment(null);
                   setDocDraft({
                     ...docDraft,
                     title: '',
@@ -2444,12 +2459,25 @@ export function ArchiveAdminPanel({
               onChange={(e) => setDocDraft({ ...docDraft, title: e.target.value })}
               className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-sm"
             />
+            <GoogleDriveDocumentPicker
+              value={docDriveAttachment}
+              onChange={(next) => {
+                setDocDriveAttachment(next);
+                if (next && !docDraft.title.trim()) {
+                  const suggested = suggestDocumentTitleFromFilename(next.name);
+                  if (suggested) {
+                    setDocDraft((prev) => ({ ...prev, title: prev.title.trim() ? prev.title : suggested }));
+                  }
+                }
+              }}
+            />
             <MediaInput
-              label="Document scan or photograph (optional)"
+              label="Preview photo / thumbnail (optional — link, upload, or paste screenshot)"
               value={docDraft.mediaUrl}
               onChange={(mediaUrl) => setDocDraft({ ...docDraft, mediaUrl })}
               kind="image"
               folder="documents"
+              helperText="Separate from the Drive PDF above — paste any https:// photo link, upload an image, or press Ctrl+V / drop a screenshot as the cover preview."
             />
             <textarea
               rows={2}
@@ -2493,18 +2521,24 @@ export function ArchiveAdminPanel({
 
           <VisibilityList
             title="Documents & Collections"
-            rows={data.documents.map((d) => ({
-              id: d.id,
-              title: d.title,
-              meta: `${d.collectionType} · ${d.originalDate || 'Date unknown'}`,
-              status: d.status,
-              isPrivate: d.isPrivate,
-              thumbUrl: d.mediaUrl || undefined,
-            }))}
+            rows={data.documents.map((d) => {
+              const { attachment } = parseDocumentDriveAttachment(d.relatedNote);
+              const badge = attachment ? ` · ${getDocumentTypeBadge(attachment.mimeType, attachment.name)} (Drive)` : '';
+              return {
+                id: d.id,
+                title: d.title,
+                meta: `${d.collectionType} · ${d.originalDate || 'Date unknown'}${badge}`,
+                status: d.status,
+                isPrivate: d.isPrivate,
+                thumbUrl: d.mediaUrl || undefined,
+              };
+            })}
             onEdit={(id) => {
               const target = data.documents.find((item) => item.id === id);
               if (!target) return;
+              const { note, attachment } = parseDocumentDriveAttachment(target.relatedNote);
               setEditingDocId(target.id);
+              setDocDriveAttachment(attachment);
               setDocDraft({
                 collectionType: target.collectionType,
                 title: target.title || '',
@@ -2512,7 +2546,7 @@ export function ArchiveAdminPanel({
                 originalDate: target.originalDate || '',
                 datePrecision: target.datePrecision || 'unknown',
                 mediaUrl: target.mediaUrl || '',
-                relatedNote: target.relatedNote || '',
+                relatedNote: note,
                 isPrivate: Boolean(target.isPrivate),
                 status: target.status,
               });
