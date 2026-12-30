@@ -1705,11 +1705,13 @@ export function ArchiveAdminPanel({
                 className="bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
               />
             </div>
-            <input
-              placeholder="Preview image URL (optional, https://)"
+            <MediaInput
+              label="Preview / thumbnail image (optional)"
               value={linkDraft.previewUrl}
-              onChange={(e) => setLinkDraft({ ...linkDraft, previewUrl: e.target.value })}
-              className="w-full bg-[#F5F1E9] border border-[#D8D1C6] px-3 py-2 text-xs"
+              onChange={(previewUrl) => setLinkDraft({ ...linkDraft, previewUrl })}
+              kind="image"
+              folder="shared-links"
+              placeholder="https://..."
             />
             <textarea
               rows={2}

@@ -242,19 +242,31 @@ export function SharedLinksSection({
                   key={link.id}
                   className="p-6 md:p-7 flex flex-col md:flex-row items-center md:items-start justify-between gap-6 text-center md:text-left"
                 >
-                  <div className="space-y-2 max-w-3xl">
-                    <div className="text-[11px] uppercase tracking-[0.08em] text-[#6E5B4A] tabular-nums">
-                      {link.platform || 'Web'} · {link.sharedDate || 'Date unknown'}
-                      {link.datePrecision === 'approximate' ? ' (approx.)' : ''} ·{' '}
-                      {AVAILABILITY_LABELS[link.availability]}
-                    </div>
-                    <h2 className="font-serif text-2xl text-[#232323]">{link.title}</h2>
-                    {link.description && (
-                      <p className="text-sm text-[#4A4640] leading-relaxed">{link.description}</p>
+                  <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 max-w-3xl">
+                    {link.previewUrl && (
+                      <div className="w-36 h-24 sm:w-40 sm:h-24 shrink-0 overflow-hidden border border-[#D8D1C6] bg-[#E9E1D5]">
+                        <ArchiveImage
+                          src={link.previewUrl}
+                          alt={link.title}
+                          fallbackTitle={link.title}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
                     )}
-                    <div className="text-xs text-[#6E675E] space-x-3 pt-1">
-                      {link.sharedBy && <span>Shared by {link.sharedBy}</span>}
-                      {link.conversationRef && <span>· From: {link.conversationRef}</span>}
+                    <div className="space-y-2 min-w-0">
+                      <div className="text-[11px] uppercase tracking-[0.08em] text-[#6E5B4A] tabular-nums">
+                        {link.platform || 'Web'} · {link.sharedDate || 'Date unknown'}
+                        {link.datePrecision === 'approximate' ? ' (approx.)' : ''} ·{' '}
+                        {AVAILABILITY_LABELS[link.availability]}
+                      </div>
+                      <h2 className="font-serif text-2xl text-[#232323]">{link.title}</h2>
+                      {link.description && (
+                        <p className="text-sm text-[#4A4640] leading-relaxed">{link.description}</p>
+                      )}
+                      <div className="text-xs text-[#6E675E] space-x-3 pt-1">
+                        {link.sharedBy && <span>Shared by {link.sharedBy}</span>}
+                        {link.conversationRef && <span>· From: {link.conversationRef}</span>}
+                      </div>
                     </div>
                   </div>
                   <div className="shrink-0">

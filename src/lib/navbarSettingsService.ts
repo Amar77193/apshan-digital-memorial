@@ -1,5 +1,6 @@
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import firebaseConfig from '../../firebase-applet-config.json';
+import { auth, BOOTSTRAPPED_ADMIN_EMAIL, db, handleFirestoreError, OperationType } from './firebase';
 import {
   DEFAULT_NAVBAR_SPEED,
   isValidNavbarSpeedInput,
@@ -9,14 +10,60 @@ import {
 const COLLECTION = 'siteSettings';
 const DOC_ID = 'navbar';
 
+export const NAVBAR_SPEED_UPDATED_EVENT = 'navbar-speed-updated';
+
+export const FIRESTORE_RULES_CONSOLE_URL = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/firestore/databases/${firebaseConfig.firestoreDatabaseId}/security/rules`;
+
+export const CLOUD_SHELL_URL = `https://shell.cloud.google.com/?project=${firebaseConfig.projectId}`;
+
+export const CLOUD_SHELL_DEPLOY_RULES_CMD = `printf '{"firestore":[{"database":"${firebaseConfig.firestoreDatabaseId}","rules":"firestore.rules"}]}\\n' > firebase.json && npx firebase-tools@latest deploy --only firestore:rules --project ${firebaseConfig.projectId}`;
+
+export const NAVBAR_SETTINGS_RULE_SNIPPET = `    function isValidNavbarSettings(data) {
+      return data.keys().hasAll(['navbar_speed', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['navbar_speed', 'updatedBy', 'updatedAt'])
+        && data.navbar_speed is int
+        && data.navbar_speed >= 0
+        && data.navbar_speed <= 60
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    match /siteSettings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'navbar' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(settingId)
+        && settingId == 'navbar'
+        && isAdmin()
+        && isValidNavbarSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && settingId == 'navbar'
+        && isAdmin()
+        && isValidNavbarSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'navbar_speed', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }`;
+
 export class NavbarSettingSaveError extends Error {
   readonly requiresLogin: boolean;
+  readonly needsRulesPublish: boolean;
 
-  constructor(message: string, requiresLogin = false) {
+  constructor(message: string, requiresLogin = false, needsRulesPublish = false) {
     super(message);
     this.name = 'NavbarSettingSaveError';
     this.requiresLogin = requiresLogin;
+    this.needsRulesPublish = needsRulesPublish;
   }
+}
+
+export function broadcastNavbarSpeed(speed: number): void {
+  if (typeof window === 'undefined' || !isValidNavbarSpeedInput(speed)) return;
+  window.dispatchEvent(new CustomEvent<number>(NAVBAR_SPEED_UPDATED_EVENT, { detail: speed }));
 }
 
 /**
@@ -46,6 +93,7 @@ export async function saveNavbarSpeed(speed: number): Promise<number> {
     throw new NavbarSettingSaveError(
       'Speed must be a whole number between 0 and 60 px/s.',
       false,
+      false,
     );
   }
 
@@ -54,6 +102,15 @@ export async function saveNavbarSpeed(speed: number): Promise<number> {
     throw new NavbarSettingSaveError(
       'Your admin session has ended. Please log in again to save.',
       true,
+      false,
+    );
+  }
+
+  if (!currentUser.emailVerified) {
+    throw new NavbarSettingSaveError(
+      'Your administrator email must be verified before saving site settings.',
+      true,
+      false,
     );
   }
 
@@ -64,6 +121,7 @@ export async function saveNavbarSpeed(speed: number): Promise<number> {
       updatedBy: currentUser.uid,
       updatedAt: serverTimestamp(),
     });
+    broadcastNavbarSpeed(speed);
     return speed;
   } catch (err) {
     const code = (err as { code?: unknown })?.code;
@@ -71,11 +129,14 @@ export async function saveNavbarSpeed(speed: number): Promise<number> {
       throw new NavbarSettingSaveError(
         'Your admin session has expired. Please log in again to save.',
         true,
+        false,
       );
     }
     if (code === 'permission-denied') {
+      const signedInLabel = currentUser.email ? ` (${currentUser.email})` : '';
       throw new NavbarSettingSaveError(
-        'Administrator permission was denied. Please sign in again as an administrator.',
+        `Save blocked for siteSettings/navbar${signedInLabel}. Deploy firestore.rules via Cloud Shell as ${BOOTSTRAPPED_ADMIN_EMAIL}.`,
+        false,
         true,
       );
     }
@@ -86,6 +147,7 @@ export async function saveNavbarSpeed(speed: number): Promise<number> {
     }
     throw new NavbarSettingSaveError(
       'Could not save the navbar speed right now. Please check your connection and try again.',
+      false,
       false,
     );
   }

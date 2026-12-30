@@ -10,8 +10,8 @@ import { setLastInkOrigin } from '../lib/inkDropTransition';
 import { playWaterDrop } from '../lib/waterSound';
 import { disableWaterTilt } from '../lib/waterTiltController';
 import { MOBILE_NAV_COLORS, computeActiveLinkScrollLeft } from '../lib/mobileNavTokens';
-import { DEFAULT_NAVBAR_SPEED } from '../lib/navbarMarquee';
-import { fetchNavbarSpeed } from '../lib/navbarSettingsService';
+import { DEFAULT_NAVBAR_SPEED, isValidNavbarSpeedInput } from '../lib/navbarMarquee';
+import { fetchNavbarSpeed, NAVBAR_SPEED_UPDATED_EVENT } from '../lib/navbarSettingsService';
 import {
   getWaterEngineState,
   registerNavbarElement,
@@ -239,8 +239,17 @@ export function Navigation({
       setSavedSpeed(loaded);
       setLiveSpeed(loaded);
     });
+    const onSpeedUpdated = (e: Event) => {
+      const next = (e as CustomEvent<number>).detail;
+      if (isValidNavbarSpeedInput(next)) {
+        setSavedSpeed(next);
+        setLiveSpeed(next);
+      }
+    };
+    window.addEventListener(NAVBAR_SPEED_UPDATED_EVENT, onSpeedUpdated);
     return () => {
       active = false;
+      window.removeEventListener(NAVBAR_SPEED_UPDATED_EVENT, onSpeedUpdated);
     };
   }, []);
 

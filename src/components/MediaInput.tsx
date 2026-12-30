@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Check, Copy, Link as LinkIcon, Loader2, SlidersHorizontal, Upload, X } from 'lucide-react';
+import { useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent } from 'react';
+import { Check, ClipboardPaste, Copy, Link as LinkIcon, Loader2, SlidersHorizontal, Upload, X } from 'lucide-react';
 import { uploadMediaFile, validateMediaFile } from '../lib/memorialService';
 import { sanitizeUrl } from '../lib/firebase';
 import { isFirestoreMediaUrl, useResolvedMediaUrl } from '../lib/freeMediaStore';
@@ -46,11 +46,87 @@ const ACCEPT_MAP: Record<MediaInputKind, string> = {
 };
 
 const MAX_HINT_MAP: Record<MediaInputKind, string> = {
-  image: 'JPEG, PNG, WebP, or GIF up to 8 MB',
+  image: 'Upload, paste screenshot, drop, or link (up to 8 MB)',
   audio: 'Audio file (Blaze) or direct https:// link',
   video: 'Paste YouTube, Vimeo, Drive link — or upload (Blaze)',
-  any: 'Photo (free), or link for audio/video',
+  any: 'Photo / screenshot (free), or link for audio/video',
 };
+
+const SUPPORTED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
+const MIME_EXT_MAP: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+
+function makeScreenshotFileName(mimeType: string): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  const ext = MIME_EXT_MAP[mimeType] || 'png';
+  return `screenshot_${stamp}.${ext}`;
+}
+
+async function normalizeImageBlobToFile(blob: Blob, preferredName?: string): Promise<File> {
+  const mime = (blob.type || 'image/png').toLowerCase();
+  if (SUPPORTED_IMAGE_MIMES.has(mime)) {
+    const fileName = preferredName && preferredName.trim() ? preferredName : makeScreenshotFileName(mime);
+    return new File([blob], fileName, { type: mime });
+  }
+
+  // Convert uncommon screenshot formats (e.g. image/bmp, image/tiff) to PNG via canvas
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not read the pasted image.'));
+      el.src = objectUrl;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, img.naturalWidth);
+    canvas.height = Math.max(1, img.naturalHeight);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Image conversion is unavailable in this browser.');
+    ctx.drawImage(img, 0, 0);
+    const pngBlob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((out) => {
+        if (out) resolve(out);
+        else reject(new Error('Could not convert the pasted screenshot to PNG.'));
+      }, 'image/png');
+    });
+    const fileName = preferredName && preferredName.trim()
+      ? preferredName.replace(/\.[^.]+$/, '') + '.png'
+      : makeScreenshotFileName('image/png');
+    return new File([pngBlob], fileName, { type: 'image/png' });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+function extractImageFromDataTransfer(data: DataTransfer | null): File | null {
+  if (!data) return null;
+  if (data.items) {
+    for (let i = 0; i < data.items.length; i += 1) {
+      const item = data.items[i];
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) return file;
+      }
+    }
+  }
+  if (data.files) {
+    for (let i = 0; i < data.files.length; i += 1) {
+      const file = data.files[i];
+      if (file.type.startsWith('image/')) {
+        return file;
+      }
+    }
+  }
+  return null;
+}
 
 function detectKind(file: File, fallback: MediaInputKind): 'image' | 'audio' | 'video' {
   if (fallback !== 'any') return fallback;
@@ -71,14 +147,21 @@ export function MediaInput({
   onFileSelected,
 }: MediaInputProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const urlInputRef = useRef<HTMLInputElement | null>(null);
+  const dragDepthRef = useRef(0);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [uploadedName, setUploadedName] = useState('');
+  const [pasteHint, setPasteHint] = useState('');
+  const [isDragging, setIsDragging] = useState(false);
   const [copiedRules, setCopiedRules] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
 
-  const handleFileChange = async (file: File | null) => {
+  const allowsScreenshot = kind === 'image' || kind === 'any';
+
+  const handleFileChange = async (file: File | null, customLabel?: string) => {
     setUploadError('');
+    setPasteHint('');
     if (!file) return;
     onFileSelected?.(file);
 
@@ -94,7 +177,7 @@ export function MediaInput({
     try {
       const downloadUrl = await uploadMediaFile(file, folder, file.name, detectedKind);
       onChange(downloadUrl);
-      setUploadedName(file.name);
+      setUploadedName(customLabel || file.name);
     } catch (err) {
       setUploadError(
         err instanceof Error
@@ -105,6 +188,99 @@ export function MediaInput({
       setUploading(false);
       if (inputRef.current) inputRef.current.value = '';
     }
+  };
+
+  const handleImageBlob = async (blob: Blob, preferredName?: string, sourceLabel?: string) => {
+    setUploadError('');
+    setPasteHint('');
+    try {
+      const file = await normalizeImageBlobToFile(blob, preferredName);
+      await handleFileChange(file, sourceLabel || file.name);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Could not read screenshot image. Please try again.',
+      );
+    }
+  };
+
+  const handlePasteEvent = (e: ReactClipboardEvent<HTMLElement>) => {
+    if (!allowsScreenshot || uploading) return;
+    const imageFile = extractImageFromDataTransfer(e.clipboardData);
+    if (!imageFile) return;
+    e.preventDefault();
+    const isGenericName = !imageFile.name || /^image\.(png|jpe?g|webp|gif)$/i.test(imageFile.name);
+    void handleImageBlob(
+      imageFile,
+      isGenericName ? undefined : imageFile.name,
+      isGenericName ? 'screenshot' : imageFile.name,
+    );
+  };
+
+  const handlePasteButtonClick = async () => {
+    if (!allowsScreenshot || uploading) return;
+    setUploadError('');
+    setPasteHint('');
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.read === 'function') {
+      try {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          const imageType = item.types.find((t) => t.startsWith('image/'));
+          if (imageType) {
+            const blob = await item.getType(imageType);
+            await handleImageBlob(blob, undefined, 'screenshot');
+            return;
+          }
+        }
+        setPasteHint('No screenshot found in clipboard. Take or copy a screenshot first, then try again.');
+        return;
+      } catch {
+        // Permission denied or blocked in iframe — fall back smoothly to keyboard paste
+      }
+    }
+
+    urlInputRef.current?.focus();
+    setPasteHint('Press Ctrl+V (or ⌘+V) now to paste your screenshot.');
+  };
+
+  const handleDragEnter = (e: ReactDragEvent<HTMLDivElement>) => {
+    if (!allowsScreenshot) return;
+    if (Array.from(e.dataTransfer.types || []).includes('Files')) {
+      e.preventDefault();
+      dragDepthRef.current += 1;
+      setIsDragging(true);
+    }
+  };
+
+  const handleDragOver = (e: ReactDragEvent<HTMLDivElement>) => {
+    if (!allowsScreenshot) return;
+    if (Array.from(e.dataTransfer.types || []).includes('Files')) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  };
+
+  const handleDragLeave = (e: ReactDragEvent<HTMLDivElement>) => {
+    if (!allowsScreenshot) return;
+    e.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDragging(false);
+    }
+  };
+
+  const handleDrop = (e: ReactDragEvent<HTMLDivElement>) => {
+    if (!allowsScreenshot || uploading) return;
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    if (file.type.startsWith('image/')) {
+      void handleImageBlob(file, file.name, file.name);
+      return;
+    }
+    void handleFileChange(file);
   };
 
   const rawPreviewUrl = sanitizeUrl(value);
@@ -119,17 +295,30 @@ export function MediaInput({
     (kind === 'audio' || (/\.(mp3|wav|m4a|ogg|webm)(\?|$)/i.test(previewUrl) && kind !== 'video'));
 
   return (
-    <div className="space-y-2">
+    <div
+      className={`space-y-2 transition-colors ${
+        isDragging
+          ? dark
+            ? 'outline-1 outline-dashed outline-[#9DC5C9] bg-[#1D282A]/50 p-2 -m-2'
+            : 'outline-1 outline-dashed outline-[#3E7F8A] bg-[#DDEDEC]/45 p-2 -m-2'
+          : ''
+      }`}
+      onPaste={handlePasteEvent}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className={`text-xs ${dark ? 'text-[#C9BEA9]' : 'text-[#5E584F]'}`}>{label}</span>
         <span className={`text-[11px] ${dark ? 'text-[#968E80]' : 'text-[#8B7460]'}`}>
-          {MAX_HINT_MAP[kind]}
+          {isDragging ? 'Drop screenshot or image here' : MAX_HINT_MAP[kind]}
         </span>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-2">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
         <label
-          className={`inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium border border-dashed shrink-0 transition-colors cursor-pointer ${
+          className={`inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-medium border border-dashed shrink-0 transition-colors cursor-pointer ${
             uploading ? 'opacity-60 pointer-events-none' : ''
           } ${
             dark
@@ -158,7 +347,26 @@ export function MediaInput({
           />
         </label>
 
-        <div className="relative flex-1 min-w-0">
+        {allowsScreenshot && (
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => void handlePasteButtonClick()}
+            title="Paste a screenshot from your clipboard (or press Ctrl+V / ⌘+V)"
+            className={`inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-medium border border-dashed shrink-0 transition-colors cursor-pointer ${
+              uploading ? 'opacity-60 pointer-events-none' : ''
+            } ${
+              dark
+                ? 'border-[#4D7A80] bg-[#182224] text-[#E6F1F1] hover:border-[#9DC5C9]'
+                : 'border-[#3E7F8A]/70 bg-[#EEF5F4] text-[#14343C] hover:bg-[#DDEDEC]'
+            }`}
+          >
+            <ClipboardPaste className="w-3.5 h-3.5" strokeWidth={1.5} />
+            <span>Paste screenshot</span>
+          </button>
+        )}
+
+        <div className="relative flex-1 min-w-[180px]">
           <LinkIcon
             className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 ${
               dark ? 'text-[#8E8677]' : 'text-[#8B7460]'
@@ -166,15 +374,21 @@ export function MediaInput({
             strokeWidth={1.5}
           />
           <input
+            ref={urlInputRef}
             type="text"
             value={value}
             onChange={(e) => {
               onChange(e.target.value);
               setUploadedName('');
               setUploadError('');
+              setPasteHint('');
             }}
             maxLength={1500}
-            placeholder={`Or paste link (${placeholder})`}
+            placeholder={
+              allowsScreenshot
+                ? `Or paste screenshot / link (${placeholder})`
+                : `Or paste link (${placeholder})`
+            }
             className={`w-full pl-8 pr-8 py-2 text-xs border focus:outline-none ${
               dark
                 ? 'bg-[#181816] border-[#3E3C35] text-[#F5F1E9] focus:border-[#C9BEA9]'
@@ -188,6 +402,7 @@ export function MediaInput({
                 onChange('');
                 setUploadedName('');
                 setUploadError('');
+                setPasteHint('');
               }}
               aria-label="Clear media"
               className={`p-1 absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer ${
@@ -199,6 +414,10 @@ export function MediaInput({
           )}
         </div>
       </div>
+
+      {pasteHint && !uploadError && (
+        <p className={`text-[11px] ${dark ? 'text-[#9DC5C9]' : 'text-[#285E67]'}`}>{pasteHint}</p>
+      )}
 
       {helperText && (
         <p className={`text-[11px] ${dark ? 'text-[#968E80]' : 'text-[#7A7368]'}`}>{helperText}</p>

@@ -3,6 +3,7 @@ import { signInWithPopup, signOut, type User } from 'firebase/auth';
 import { Check, Copy, Eye, EyeOff, Lock, LogOut, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { ArchiveImage } from './ArchiveImage';
 import { MediaInput } from './MediaInput';
+import { NavbarSpeedAdminCard } from './nav/NavbarSpeedControl';
 import { invalidateExtendedAdminCache } from '../lib/archiveService';
 import { encodeMemoryBodyWithMeta, getReviewTierLabel, parseMemoryEntry } from '../lib/personalMemoryMeta';
 import { queryGpsPermissionState, recordVisitorLog, requestBrowserGps } from '../lib/visitorLogService';
@@ -645,14 +646,17 @@ export function AdminDashboard({
         >
         {/* 0. Content Visibility, Public Demo Mode & Development Control */}
         {activeTab === 'visibility' && (
-          <ContentControlDashboard
-            onFlash={flash}
-            onVisibilityUpdated={(nextConfig) => {
-              if (onVisibilityUpdated) onVisibilityUpdated(nextConfig);
-            }}
-            onOpenAdminTab={(tabId) => setActiveTab(tabId as AdminTab)}
-            onPreviewAsVisitor={onPreviewAsVisitor}
-          />
+          <div className="space-y-6">
+            <ContentControlDashboard
+              onFlash={flash}
+              onVisibilityUpdated={(nextConfig) => {
+                if (onVisibilityUpdated) onVisibilityUpdated(nextConfig);
+              }}
+              onOpenAdminTab={(tabId) => setActiveTab(tabId as AdminTab)}
+              onPreviewAsVisitor={onPreviewAsVisitor}
+            />
+            <NavbarSpeedAdminCard onFlash={flash} />
+          </div>
         )}
 
         {/* A. Profile & Writing */}
