@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { ArchiveImage } from './ArchiveImage';
+import { ItemAccessGateShell } from './access/CloseFriendsGateView';
 import { isEmbedVideoUrl, VideoPlayer, VideoThumbnail } from './VideoEmbed';
 import { ARCHIVE_IMAGES } from '../lib/assets';
 import type { MemorialArchiveData, MuseumItem, SectionId } from '../types/memorial';
@@ -453,14 +454,18 @@ export function MuseumSection({ data, onNavigate }: MuseumSectionProps) {
                     <X className="w-5 h-5" strokeWidth={1.5} />
                   </button>
                 </div>
-                {activeObject.subtitle && (
-                  <p className="font-serif italic text-lg text-[#685545]">
-                    {activeObject.subtitle}
-                  </p>
-                )}
-                <p className="editorial-prose text-[10px] sm:text-[15px] text-[#3F3B35] whitespace-pre-line">
-                  {activeObject.description}
-                </p>
+                <ItemAccessGateShell collection="museumItems" recordId={activeObject.id}>
+                  <div className="space-y-4">
+                    {activeObject.subtitle && (
+                      <p className="font-serif italic text-lg text-[#685545]">
+                        {activeObject.subtitle}
+                      </p>
+                    )}
+                    <p className="editorial-prose text-[10px] sm:text-[15px] text-[#3F3B35] whitespace-pre-line">
+                      {activeObject.description}
+                    </p>
+                  </div>
+                </ItemAccessGateShell>
               </div>
             </motion.div>
           </motion.div>

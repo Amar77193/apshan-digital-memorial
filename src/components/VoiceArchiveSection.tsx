@@ -11,6 +11,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { ArchiveImage } from './ArchiveImage';
+import { ItemAccessGateShell } from './access/CloseFriendsGateView';
 import { MediaInput } from './MediaInput';
 import { ARCHIVE_IMAGES } from '../lib/assets';
 import { AUDIO_CATEGORY_LABELS } from '../lib/defaults';
@@ -622,96 +623,98 @@ export function VoiceArchiveSection({
                     </span>
                   </div>
 
-                  {selected.relatedPhotoUrl && (
-                    <div className="aspect-[16/9] overflow-hidden border border-[#33322C]">
-                      <ArchiveImage
-                        src={selected.relatedPhotoUrl}
-                        alt={selected.title}
-                        dark
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  )}
-
-                  {selected.description && (
-                    <p className="text-sm text-[#D6CBB8] leading-relaxed text-center sm:text-left">{selected.description}</p>
-                  )}
-
-                  {/* Accessible audio controls & visual waveform bars */}
-                  <div className="space-y-4 pt-2 border-t border-[#2F2E29]">
-                    {selected.audioUrl ? (
-                      <>
-                        <audio
-                          ref={audioRef}
-                          src={selected.audioUrl}
-                          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-                          onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
-                          onEnded={() => setIsPlaying(false)}
+                  <ItemAccessGateShell collection="audioRecordings" recordId={selected.id}>
+                    {selected.relatedPhotoUrl && (
+                      <div className="aspect-[16/9] overflow-hidden border border-[#33322C]">
+                        <ArchiveImage
+                          src={selected.relatedPhotoUrl}
+                          alt={selected.title}
+                          dark
+                          className="w-full h-full object-cover"
                         />
-                        <div className="flex items-center gap-4">
-                          <button
-                            type="button"
-                            onClick={handleTogglePlay}
-                            aria-label={isPlaying ? 'Pause recording' : 'Play recording'}
-                            className="w-12 h-12 shrink-0 rounded-full bg-[#F5F1E9] text-[#181816] flex items-center justify-center hover:bg-[#E9E1D5] cursor-pointer"
-                          >
-                            {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
-                          </button>
-                          <div className="flex-1 space-y-2">
-                            <input
-                              type="range"
-                              min={0}
-                              max={duration || selected.durationSeconds || 1}
-                              step={0.1}
-                              value={currentTime}
-                              onChange={(e) => {
-                                const t = Number(e.target.value);
-                                setCurrentTime(t);
-                                if (audioRef.current) audioRef.current.currentTime = t;
-                              }}
-                              aria-label="Seek audio position"
-                              className="w-full accent-[#C9BEA9]"
-                            />
-                            <div className="flex justify-between text-[11px] text-[#B8B3AA] tabular-nums">
-                              <span>{formatDuration(currentTime)}</span>
-                              <span>{formatDuration(duration || selected.durationSeconds)}</span>
-                            </div>
-                          </div>
-                        </div>
-                      </>
-                    ) : (
-                      <p className="text-xs italic text-[#B8B3AA]">
-                        No audio stream link is attached to this entry yet. Read the transcript below or attach an audio file in the administrator dashboard.
-                      </p>
+                      </div>
                     )}
 
-                    {/* Subtle waveform representation */}
-                    <div className="flex items-end gap-[3px] h-10 pt-1" aria-hidden="true">
-                      {Array.from({ length: 48 }).map((_, i) => {
-                        const progress = duration > 0 ? currentTime / duration : 0;
-                        const active = i / 48 <= progress;
-                        const h = 18 + Math.abs(Math.sin(i * 0.63 + selected.title.length)) * 78;
-                        return (
-                          <span
-                            key={i}
-                            style={{ height: `${h}%` }}
-                            className={`flex-1 transition-colors ${
-                              active ? 'bg-[#C9BEA9]' : 'bg-[#36342E]'
-                            }`}
-                          />
-                        );
-                      })}
-                    </div>
-                  </div>
+                    {selected.description && (
+                      <p className="text-sm text-[#D6CBB8] leading-relaxed text-center sm:text-left mt-3">{selected.description}</p>
+                    )}
 
-                  {selected.transcript && (
-                    <div className="pt-5 border-t border-[#2F2E29] space-y-2 text-center sm:text-left">
-                      <h3 className="text-xs uppercase tracking-[0.12em] text-[#B8B3AA]">Transcript</h3>
-                      <p className="text-sm text-[#DCD4C6] leading-relaxed whitespace-pre-line">
-                        {selected.transcript}
-                      </p>
+                    {/* Accessible audio controls & visual waveform bars */}
+                    <div className="space-y-4 pt-4 mt-4 border-t border-[#2F2E29]">
+                      {selected.audioUrl ? (
+                        <>
+                          <audio
+                            ref={audioRef}
+                            src={selected.audioUrl}
+                            onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                            onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+                            onEnded={() => setIsPlaying(false)}
+                          />
+                          <div className="flex items-center gap-4">
+                            <button
+                              type="button"
+                              onClick={handleTogglePlay}
+                              aria-label={isPlaying ? 'Pause recording' : 'Play recording'}
+                              className="w-12 h-12 shrink-0 rounded-full bg-[#F5F1E9] text-[#181816] flex items-center justify-center hover:bg-[#E9E1D5] cursor-pointer"
+                            >
+                              {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
+                            </button>
+                            <div className="flex-1 space-y-2">
+                              <input
+                                type="range"
+                                min={0}
+                                max={duration || selected.durationSeconds || 1}
+                                step={0.1}
+                                value={currentTime}
+                                onChange={(e) => {
+                                  const t = Number(e.target.value);
+                                  setCurrentTime(t);
+                                  if (audioRef.current) audioRef.current.currentTime = t;
+                                }}
+                                aria-label="Seek audio position"
+                                className="w-full accent-[#C9BEA9]"
+                              />
+                              <div className="flex justify-between text-[11px] text-[#B8B3AA] tabular-nums">
+                                <span>{formatDuration(currentTime)}</span>
+                                <span>{formatDuration(duration || selected.durationSeconds)}</span>
+                              </div>
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <p className="text-xs italic text-[#B8B3AA]">
+                          No audio stream link is attached to this entry yet. Read the transcript below or attach an audio file in the administrator dashboard.
+                        </p>
+                      )}
+
+                      {/* Subtle waveform representation */}
+                      <div className="flex items-end gap-[3px] h-10 pt-1" aria-hidden="true">
+                        {Array.from({ length: 48 }).map((_, i) => {
+                          const progress = duration > 0 ? currentTime / duration : 0;
+                          const active = i / 48 <= progress;
+                          const h = 18 + Math.abs(Math.sin(i * 0.63 + selected.title.length)) * 78;
+                          return (
+                            <span
+                              key={i}
+                              style={{ height: `${h}%` }}
+                              className={`flex-1 transition-colors ${
+                                active ? 'bg-[#C9BEA9]' : 'bg-[#36342E]'
+                              }`}
+                            />
+                          );
+                        })}
+                      </div>
                     </div>
-                  )}
+
+                    {selected.transcript && (
+                      <div className="pt-5 mt-4 border-t border-[#2F2E29] space-y-2 text-center sm:text-left">
+                        <h3 className="text-xs uppercase tracking-[0.12em] text-[#B8B3AA]">Transcript</h3>
+                        <p className="text-sm text-[#DCD4C6] leading-relaxed whitespace-pre-line">
+                          {selected.transcript}
+                        </p>
+                      </div>
+                    )}
+                  </ItemAccessGateShell>
 
                   {relatedMemories.length > 0 && (
                     <div className="pt-5 border-t border-[#2F2E29] space-y-3">

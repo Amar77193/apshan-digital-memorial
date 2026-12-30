@@ -1067,6 +1067,59 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["navbar_speed", "updatedBy", "updatedAt"]
+    },
+    "CloseFriendGate": {
+      "title": "CloseFriendGate",
+      "description": "Access question and encrypted expected answer bundle for Close Friends & Relatives verification. Plaintext answers are never stored outside encryptedAnswerBlob.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "scope": { "type": "string", "enum": ["item", "group"] },
+        "groupKey": { "type": "string", "maxLength": 80 },
+        "question": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "hint": { "type": "string", "maxLength": 240 },
+        "noticeTitle": { "type": "string", "maxLength": 160 },
+        "noticeBody": { "type": "string", "maxLength": 600 },
+        "cooldownSeconds": { "type": "integer", "minimum": 10, "maximum": 600 },
+        "maxAttempts": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "allowAiCheck": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "encryptedAnswerBlob": { "type": "string", "minLength": 1, "maxLength": 50000 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "label", "scope", "groupKey", "question", "hint",
+        "noticeTitle", "noticeBody", "cooldownSeconds", "maxAttempts",
+        "allowAiCheck", "active", "encryptedAnswerBlob", "updatedBy", "updatedAt"
+      ]
+    },
+    "CloseFriendPayload": {
+      "title": "CloseFriendPayload",
+      "description": "Per-item Close Friends & Relatives link and server-encrypted extended content/attachments blob.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "collection": {
+          "type": "string",
+          "enum": ["memories", "mediaItems", "documents", "audioRecordings", "museumItems", "conversations", "places", "favorites", "socialPosts", "sharedLinks"]
+        },
+        "recordId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "gateId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "appearance": { "type": "string", "enum": ["public_plus_close", "close_preview_only"] },
+        "teaserSummary": { "type": "string", "maxLength": 200 },
+        "protectedCount": { "type": "integer", "minimum": 0, "maximum": 200 },
+        "active": { "type": "boolean" },
+        "encryptedContentBlob": { "type": "string", "minLength": 1, "maxLength": 120000 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "collection", "recordId", "gateId", "appearance",
+        "teaserSummary", "protectedCount", "active",
+        "encryptedContentBlob", "updatedBy", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1253,6 +1306,14 @@
     "/siteSettings/{settingId}": {
       "schema": { "$ref": "#/entities/NavbarSettings" },
       "description": "Site-wide navigation preferences including navbar_speed (doc ID 'navbar')."
+    },
+    "/closeFriendGates/{gateId}": {
+      "schema": { "$ref": "#/entities/CloseFriendGate" },
+      "description": "Verification questions and encrypted answer bundles for Close Friends & Relatives access."
+    },
+    "/closeFriendPayloads/{payloadId}": {
+      "schema": { "$ref": "#/entities/CloseFriendPayload" },
+      "description": "Item links and server-encrypted extended stories/files for Close Friends & Relatives."
     }
   }
 }

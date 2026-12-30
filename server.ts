@@ -11,6 +11,19 @@ import {
   handleCompanionTestSearch,
 } from './server/companionHandlers.ts';
 import { handleVisitorInfo } from './server/visitorHandlers.ts';
+import {
+  handleAdminDeleteGate,
+  handleAdminDeletePayload,
+  handleAdminDeletePayloadBatch,
+  handleAdminListAccess,
+  handleAdminSaveGate,
+  handleAdminSavePayload,
+  handleAdminSavePayloadBatch,
+  handleAdminTestMatch,
+  handleFetchAccessPayload,
+  handlePublicAccessMeta,
+  handleVerifyAccessGate,
+} from './server/accessGateHandlers.ts';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -49,6 +62,53 @@ app.post('/api/companion/test-search', (req, res) => {
 // Visitor network & geo info (shared with Vercel /api/visitor/info)
 app.get('/api/visitor/info', (req, res) => {
   void handleVisitorInfo(req, res);
+});
+
+// -----------------------------------------------------------------------------
+// API Routes — Close Friends & Relatives Access Gates
+// -----------------------------------------------------------------------------
+app.get('/api/access-gates/public-meta', (req, res) => {
+  void handlePublicAccessMeta(req, res);
+});
+
+app.post('/api/access-gates/verify', (req, res) => {
+  void handleVerifyAccessGate(req, res);
+});
+
+app.post('/api/access-gates/payload', (req, res) => {
+  void handleFetchAccessPayload(req, res);
+});
+
+app.post('/api/access-gates/admin/list', (req, res) => {
+  void handleAdminListAccess(req, res);
+});
+
+app.post('/api/access-gates/admin/save-gate', (req, res) => {
+  void handleAdminSaveGate(req, res);
+});
+
+app.post('/api/access-gates/admin/delete-gate', (req, res) => {
+  void handleAdminDeleteGate(req, res);
+});
+
+app.post('/api/access-gates/admin/save-payload', (req, res) => {
+  void handleAdminSavePayload(req, res);
+});
+
+app.post('/api/access-gates/admin/save-payload-batch', (req, res) => {
+  void handleAdminSavePayloadBatch(req, res);
+});
+
+app.post('/api/access-gates/admin/delete-payload', (req, res) => {
+  void handleAdminDeletePayload(req, res);
+});
+
+app.post('/api/access-gates/admin/delete-payload-batch', (req, res) => {
+  void handleAdminDeletePayloadBatch(req, res);
+});
+
+app.post('/api/access-gates/admin/test-match', (req, res) => {
+  void handleAdminTestMatch(req, res);
 });
 
 // -----------------------------------------------------------------------------

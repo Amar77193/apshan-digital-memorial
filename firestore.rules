@@ -2083,6 +2083,112 @@ service cloud.firestore {
         ]);
       allow delete: if false;
     }
+
+    // -------------------------------------------------------------------------
+    // Close Friends & Relatives Two-Tier Access Gates (Server-Encrypted Vault)
+    // -------------------------------------------------------------------------
+    function isValidCloseFriendGate(data) {
+      return data.keys().hasAll([
+          'id', 'label', 'scope', 'groupKey', 'question', 'hint',
+          'noticeTitle', 'noticeBody', 'cooldownSeconds', 'maxAttempts',
+          'allowAiCheck', 'active', 'encryptedAnswerBlob', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'label', 'scope', 'groupKey', 'question', 'hint',
+          'noticeTitle', 'noticeBody', 'cooldownSeconds', 'maxAttempts',
+          'allowAiCheck', 'active', 'encryptedAnswerBlob', 'updatedBy', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && data.scope in ['item', 'group']
+        && data.groupKey is string && data.groupKey.size() <= 80
+        && data.question is string && data.question.size() >= 1 && data.question.size() <= 400
+        && data.hint is string && data.hint.size() <= 240
+        && data.noticeTitle is string && data.noticeTitle.size() <= 160
+        && data.noticeBody is string && data.noticeBody.size() <= 600
+        && data.cooldownSeconds is int && data.cooldownSeconds >= 10 && data.cooldownSeconds <= 600
+        && data.maxAttempts is int && data.maxAttempts >= 1 && data.maxAttempts <= 10
+        && data.allowAiCheck is bool
+        && data.active is bool
+        && data.encryptedAnswerBlob is string && data.encryptedAnswerBlob.size() >= 1 && data.encryptedAnswerBlob.size() <= 50000
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloseFriendPayload(data) {
+      return data.keys().hasAll([
+          'id', 'collection', 'recordId', 'gateId', 'appearance',
+          'teaserSummary', 'protectedCount', 'active',
+          'encryptedContentBlob', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'collection', 'recordId', 'gateId', 'appearance',
+          'teaserSummary', 'protectedCount', 'active',
+          'encryptedContentBlob', 'updatedBy', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.collection in [
+          'memories', 'mediaItems', 'documents', 'audioRecordings', 'museumItems',
+          'conversations', 'places', 'favorites', 'socialPosts', 'sharedLinks'
+        ]
+        && data.recordId is string && data.recordId.size() >= 1 && data.recordId.size() <= 128
+        && isValidId(data.gateId)
+        && data.appearance in ['public_plus_close', 'close_preview_only']
+        && data.teaserSummary is string && data.teaserSummary.size() <= 200
+        && data.protectedCount is int && data.protectedCount >= 0 && data.protectedCount <= 200
+        && data.active is bool
+        && data.encryptedContentBlob is string && data.encryptedContentBlob.size() >= 1 && data.encryptedContentBlob.size() <= 120000
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    match /closeFriendGates/{gateId} {
+      // Only active gates are publicly readable; expected answers stay AES-256-GCM encrypted in encryptedAnswerBlob.
+      allow get: if isValidId(gateId) && (isAdmin() || existing().active == true);
+      allow list: if isAdmin() || resource.data.active == true;
+      allow create: if isValidId(gateId)
+        && isAdmin()
+        && isValidCloseFriendGate(incoming())
+        && incoming().id == gateId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(gateId)
+        && isAdmin()
+        && isValidCloseFriendGate(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'label', 'scope', 'groupKey', 'question', 'hint',
+          'noticeTitle', 'noticeBody', 'cooldownSeconds', 'maxAttempts',
+          'allowAiCheck', 'active', 'encryptedAnswerBlob', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(gateId) && isAdmin();
+    }
+
+    match /closeFriendPayloads/{payloadId} {
+      // Only active items are publicly readable; protected stories/files stay AES-256-GCM encrypted in encryptedContentBlob.
+      allow get: if isValidId(payloadId) && (isAdmin() || existing().active == true);
+      allow list: if isAdmin() || resource.data.active == true;
+      allow create: if isValidId(payloadId)
+        && isAdmin()
+        && isValidCloseFriendPayload(incoming())
+        && incoming().id == payloadId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(payloadId)
+        && isAdmin()
+        && isValidCloseFriendPayload(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'collection', 'recordId', 'gateId', 'appearance',
+          'teaserSummary', 'protectedCount', 'active',
+          'encryptedContentBlob', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(payloadId) && isAdmin();
+    }
   }
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink, MessageSquare, Shuffle } from 'lucide-react';
+import { ItemAccessGateShell } from './access/CloseFriendsGateView';
 import { loadConversationMessages } from '../lib/archiveService';
 import type { ArchivedConversation, ArchivedMessage, ChatPlatform, SectionId } from '../types/memorial';
 
@@ -297,52 +298,58 @@ export function ConversationsSection({ conversations, onNavigate }: Conversation
                     )}
                   </div>
 
-                  <div className="p-4 sm:p-6 max-h-[68dvh] md:max-h-[600px] overflow-y-auto touch-scroll space-y-4">
-                    {loadingMsgs && <p className="text-xs text-[#6E5B4A]">Loading original message sequence...</p>}
-                    {msgError && <p className="text-xs text-[#8C2D19]">{msgError}</p>}
-                    {!loadingMsgs && messages.length === 0 && (
-                      <p className="text-sm text-[#5E584F] italic">No messages stored for this thread.</p>
-                    )}
-                    {messages.map((msg) => {
-                      const isMatch = matchingIds.includes(msg.id);
-                      return (
-                        <div
-                          key={msg.id}
-                          ref={(el) => {
-                            msgRefs.current[msg.id] = el;
-                          }}
-                          className={`p-4 border transition-colors ${
-                            isMatch
-                              ? 'border-[#617565] bg-[#E8EFE9]'
-                              : 'border-[#E6DFD3] bg-[#F5F1E9]'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                            <span className="font-medium text-[#232323]">{msg.senderName}</span>
-                            <span className="text-[#8B7460] tabular-nums">
-                              {msg.timestampLabel || 'Timestamp unavailable'}
-                            </span>
+                  <ItemAccessGateShell
+                    collection="conversations"
+                    recordId={activeConversation.id}
+                    className="p-4 sm:p-6"
+                  >
+                    <div className="max-h-[68dvh] md:max-h-[600px] overflow-y-auto touch-scroll space-y-4">
+                      {loadingMsgs && <p className="text-xs text-[#6E5B4A]">Loading original message sequence...</p>}
+                      {msgError && <p className="text-xs text-[#8C2D19]">{msgError}</p>}
+                      {!loadingMsgs && messages.length === 0 && (
+                        <p className="text-sm text-[#5E584F] italic">No messages stored for this thread.</p>
+                      )}
+                      {messages.map((msg) => {
+                        const isMatch = matchingIds.includes(msg.id);
+                        return (
+                          <div
+                            key={msg.id}
+                            ref={(el) => {
+                              msgRefs.current[msg.id] = el;
+                            }}
+                            className={`p-4 border transition-colors ${
+                              isMatch
+                                ? 'border-[#617565] bg-[#E8EFE9]'
+                                : 'border-[#E6DFD3] bg-[#F5F1E9]'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                              <span className="font-medium text-[#232323]">{msg.senderName}</span>
+                              <span className="text-[#8B7460] tabular-nums">
+                                {msg.timestampLabel || 'Timestamp unavailable'}
+                              </span>
+                            </div>
+                            <p className="text-sm text-[#38342E] mt-1.5 leading-relaxed whitespace-pre-line">
+                              {msg.text}
+                            </p>
+                            {msg.attachmentUrl && (
+                              <a
+                                href={msg.attachmentUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 text-xs text-[#445648] underline underline-offset-4 mt-2"
+                              >
+                                <ExternalLink className="w-3 h-3" /> Open archived attachment ({msg.attachmentType})
+                              </a>
+                            )}
+                            {msg.reactionLabel && (
+                              <div className="text-xs text-[#6E5B4A] mt-2">Reactions: {msg.reactionLabel}</div>
+                            )}
                           </div>
-                          <p className="text-sm text-[#38342E] mt-1.5 leading-relaxed whitespace-pre-line">
-                            {msg.text}
-                          </p>
-                          {msg.attachmentUrl && (
-                            <a
-                              href={msg.attachmentUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1.5 text-xs text-[#445648] underline underline-offset-4 mt-2"
-                            >
-                              <ExternalLink className="w-3 h-3" /> Open archived attachment ({msg.attachmentType})
-                            </a>
-                          )}
-                          {msg.reactionLabel && (
-                            <div className="text-xs text-[#6E5B4A] mt-2">Reactions: {msg.reactionLabel}</div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+                        );
+                      })}
+                    </div>
+                  </ItemAccessGateShell>
                 </>
               )}
             </div>

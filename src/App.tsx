@@ -7,6 +7,7 @@ import { MemoryCompanion } from './components/MemoryCompanion';
 import { Navigation } from './components/Navigation';
 import { UnderDevelopmentNotice } from './components/UnderDevelopmentNotice';
 import { VisitorLocationPrompt } from './components/VisitorLocationPrompt';
+import { AccessGateProvider } from './context/AccessGateContext';
 import {
   createDefaultPublicVisibilityConfig,
   evaluatePageAccess,
@@ -699,7 +700,9 @@ function MemorialShell() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <MemorialShell />
+      <AccessGateProvider>
+        <MemorialShell />
+      </AccessGateProvider>
     </ErrorBoundary>
   );
 }

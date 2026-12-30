@@ -954,8 +954,8 @@ export function Navigation({
             data-fade-right={desktopFade.right ? 'true' : 'false'}
             onMouseLeave={() => setDesktopHoverId(null)}
             className={`hidden lg:flex items-center flex-1 self-stretch ${
-              desktopCanRotate ? 'justify-start' : 'justify-center'
-            } overflow-x-auto overflow-y-hidden touch-scroll water-nav-desktop-scroll water-scroll-fade [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0 px-1`}
+              desktopCanRotate ? 'justify-start cursor-grab active:cursor-grabbing' : 'justify-center'
+            } overflow-x-auto overflow-y-hidden touch-scroll water-nav-desktop-scroll water-scroll-fade select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0 px-1`}
           >
             <div ref={desktopInnerRef} className="relative flex items-start gap-3.5 xl:gap-5 text-[12.5px] xl:text-sm py-2 px-2 w-max">
               {/* Isolated gooey droplet layer — strictly behind text so labels stay sharp */}
@@ -1139,7 +1139,7 @@ export function Navigation({
             data-fade-left={mobileFade.left ? 'true' : 'false'}
             data-fade-right={mobileFade.right ? 'true' : 'false'}
             onMouseLeave={() => setMobileHoverId(null)}
-            className="water-nav-mobile-scroll flex-1 min-w-0 h-full overflow-x-auto overflow-y-hidden touch-scroll water-scroll-fade water-scroll-fade-mobile [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="water-nav-mobile-scroll flex-1 min-w-0 h-full overflow-x-auto overflow-y-hidden touch-scroll water-scroll-fade water-scroll-fade-mobile select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             <div ref={mobileInnerRef} className="water-nav-mobile-inner relative flex items-center gap-3.5 sm:gap-5 px-3 sm:px-5 h-full w-max">
               {/* Isolated gooey droplet indicator strictly behind sharp mobile nav text */}

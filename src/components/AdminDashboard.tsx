@@ -90,6 +90,9 @@ const PersonalMemoriesImportPanel = lazy(() =>
 const VisitorLogsTab = lazy(() =>
   import('./VisitorLogsTab').then((m) => ({ default: m.VisitorLogsTab })),
 );
+const AccessGatesAdminTab = lazy(() =>
+  import('./admin/AccessGatesAdminTab').then((m) => ({ default: m.AccessGatesAdminTab })),
+);
 
 interface AdminDashboardProps {
   user: User | null;
@@ -114,6 +117,7 @@ type AdminTab =
   | 'legacy'
   | 'reflections'
   | 'companion'
+  | 'access_gates'
   | 'visitors'
   | 'privacy';
 
@@ -132,6 +136,7 @@ const TABS: { id: AdminTab; label: string }[] = [
   { id: 'legacy', label: 'Legacy & Volunteers' },
   { id: 'reflections', label: 'Reflections' },
   { id: 'companion', label: 'Memory Companion' },
+  { id: 'access_gates', label: 'Access & Questions' },
   { id: 'visitors', label: 'Visitor Logs' },
   { id: 'privacy', label: 'Privacy & Admins' },
 ];
@@ -2436,6 +2441,10 @@ export function AdminDashboard({
         )}
 
         {activeTab === 'companion' && <CompanionAdminTab />}
+
+        {activeTab === 'access_gates' && (
+          <AccessGatesAdminTab workspace={workspace} onFlash={flash} />
+        )}
 
         {activeTab === 'visitors' && <VisitorLogsTab />}
         </Suspense>

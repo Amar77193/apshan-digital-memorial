@@ -14,6 +14,7 @@ import {
   Expand,
   Film,
   LayoutGrid,
+  Lock,
   Minus,
   Pause,
   Play,
@@ -23,6 +24,8 @@ import {
   X,
 } from 'lucide-react';
 import { ArchiveImage } from './ArchiveImage';
+import { CloseFriendsGatePanel, ItemAccessGateShell } from './access/CloseFriendsGateView';
+import { useAccessGate } from '../context/AccessGateContext';
 import { isEmbedVideoUrl, VideoPlayer, VideoThumbnail } from './VideoEmbed';
 import { ARCHIVE_IMAGES } from '../lib/assets';
 import type { MediaItem, SectionId } from '../types/memorial';
@@ -56,6 +59,8 @@ interface TiltGalleryPlateProps {
   item: MediaItem;
   index: number;
   isDimmed: boolean;
+  isLockedPreview: boolean;
+  hasCloseFriendsTab: boolean;
   onHoverStart: () => void;
   onHoverEnd: () => void;
   onOpen: () => void;
@@ -65,6 +70,8 @@ function TiltGalleryPlate({
   item,
   index,
   isDimmed,
+  isLockedPreview,
+  hasCloseFriendsTab,
   onHoverStart,
   onHoverEnd,
   onOpen,
@@ -144,21 +151,31 @@ function TiltGalleryPlate({
         className="relative block w-full border border-[#D8D1C6] bg-[#FAF7F2] p-3 text-center sm:text-left group cursor-pointer transition-shadow duration-300 hover:shadow-[0_26px_52px_-26px_rgba(35,35,35,0.42)] hover:border-[#617565]"
       >
         <div className="relative overflow-hidden bg-[#E9E1D5]">
-          <motion.div style={{ x: mediaX, y: mediaY }} className="scale-[1.06]">
-            {item.mediaType === 'video' && item.mediaUrl ? (
-              <VideoThumbnail
-                src={item.mediaUrl}
-                title={item.title}
-                className="w-full max-h-80 object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
-              />
-            ) : (
-              <ArchiveImage
-                src={item.mediaUrl || ARCHIVE_IMAGES.galleryRoad}
-                alt={item.title}
-                className="w-full h-auto max-h-96 object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
-              />
-            )}
-          </motion.div>
+          {isLockedPreview ? (
+            <div className="aspect-[4/3] w-full flex flex-col items-center justify-center gap-2 bg-[#EFE9DF] px-4 text-center">
+              <Lock className="w-6 h-6 text-[#8B7460]" strokeWidth={1.6} />
+              <p className="text-[11px] uppercase tracking-[0.14em] text-[#8B7460] font-medium">
+                Close Friends Only
+              </p>
+              <p className="text-xs text-[#5E584F]">Click to answer &amp; unlock</p>
+            </div>
+          ) : (
+            <motion.div style={{ x: mediaX, y: mediaY }} className="scale-[1.06]">
+              {item.mediaType === 'video' && item.mediaUrl ? (
+                <VideoThumbnail
+                  src={item.mediaUrl}
+                  title={item.title}
+                  className="w-full max-h-80 object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                />
+              ) : (
+                <ArchiveImage
+                  src={item.mediaUrl || ARCHIVE_IMAGES.galleryRoad}
+                  alt={item.title}
+                  className="w-full h-auto max-h-96 object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                />
+              )}
+            </motion.div>
+          )}
 
           {/* Moving warm darkroom sheen */}
           <motion.div
@@ -171,6 +188,15 @@ function TiltGalleryPlate({
           <span className="pointer-events-none absolute top-2.5 left-2.5 px-1.5 py-0.5 bg-[#1C1B18]/72 text-[#F5F1E9] text-[10px] tracking-[0.12em] uppercase tabular-nums opacity-0 group-hover:opacity-100 transition-opacity duration-200">
             {String(index + 1).padStart(2, '0')} · {item.mediaType === 'video' ? 'Reel' : 'Plate'}
           </span>
+
+          {hasCloseFriendsTab && !isLockedPreview && (
+            <span
+              title="Has Close Friends & Relatives content"
+              className="pointer-events-none absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-1.5 py-0.5 bg-[#1C1B18]/72 text-[#FAF7F2] text-[10px] tracking-[0.06em]"
+            >
+              <Lock className="w-2.5 h-2.5" />
+            </span>
+          )}
         </div>
 
         <div className="pt-3 px-1 space-y-1">
@@ -193,30 +219,354 @@ function TiltGalleryPlate({
 }
 
 // -----------------------------------------------------------------------------
-// Continuous Counter-Gliding Filmstrip Reel
+// Continuous Counter-Gliding & Manually Scrubbable Filmstrip Reel
 // -----------------------------------------------------------------------------
+const REEL_IDLE_RESUME_MS = 1500;
+const REEL_DRAG_THRESHOLD_PX = 6;
+
+function wrapReelPosition(pos: number, loopWidth: number): number {
+  if (loopWidth <= 0) return 0;
+  const mod = pos % loopWidth;
+  return mod < 0 ? mod + loopWidth : mod;
+}
+
 function FilmstripRow({
   rowItems,
   direction,
   paused,
   speedSeconds,
+  isItemLockedPreview,
   onOpen,
   onHoverChange,
+  onScrubChange,
 }: {
   rowItems: { item: MediaItem; globalIdx: number }[];
   direction: 'left' | 'right';
   paused: boolean;
   speedSeconds: number;
+  isItemLockedPreview: (id: string) => boolean;
   onOpen: (idx: number) => void;
   onHoverChange: (hovered: boolean) => void;
+  onScrubChange?: (scrubbing: boolean) => void;
 }) {
-  const repeated = rowItems.length >= 2 ? [...rowItems, ...rowItems] : rowItems;
+  const canLoop = rowItems.length >= 2;
+  const repeated = canLoop ? [...rowItems, ...rowItems] : rowItems;
+
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const firstCopyStartRef = useRef<HTMLButtonElement | null>(null);
+  const secondCopyStartRef = useRef<HTMLButtonElement | null>(null);
+
+  const posRef = useRef(0);
+  const loopWidthRef = useRef(0);
+  const initializedRightRef = useRef(false);
+  const isDraggingRef = useRef(false);
+  const velocityRef = useRef(0);
+  const scrubCooldownUntilRef = useRef(0);
+  const suppressClickRef = useRef(false);
+  const suppressTimerRef = useRef<number | null>(null);
+  const scrubEndTimerRef = useRef<number | null>(null);
+  const reducedMotionRef = useRef(false);
+
+  const pausedRef = useRef(paused);
+  const directionRef = useRef(direction);
+  const speedSecondsRef = useRef(speedSeconds);
+  const onScrubChangeRef = useRef(onScrubChange);
+  pausedRef.current = paused;
+  directionRef.current = direction;
+  speedSecondsRef.current = speedSeconds;
+  onScrubChangeRef.current = onScrubChange;
+
+  const applyTransform = useCallback(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    track.style.transform = `translate3d(${-posRef.current}px, 0, 0)`;
+  }, []);
+
+  const clearScrubEndTimer = useCallback(() => {
+    if (scrubEndTimerRef.current !== null) {
+      window.clearTimeout(scrubEndTimerRef.current);
+      scrubEndTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleScrubRelease = useCallback(
+    (delayMs = REEL_IDLE_RESUME_MS) => {
+      clearScrubEndTimer();
+      scrubEndTimerRef.current = window.setTimeout(() => {
+        scrubEndTimerRef.current = null;
+        if (!isDraggingRef.current && Math.abs(velocityRef.current) <= 0.02) {
+          onScrubChangeRef.current?.(false);
+        }
+      }, delayMs);
+    },
+    [clearScrubEndTimer],
+  );
+
+  // Respect prefers-reduced-motion
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    reducedMotionRef.current = mq.matches;
+    const onChange = (e: MediaQueryListEvent) => {
+      reducedMotionRef.current = e.matches;
+    };
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  // Measure exact pixel period between copy 1 and copy 2
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track || !canLoop) {
+      loopWidthRef.current = 0;
+      posRef.current = 0;
+      if (track) track.style.transform = 'translate3d(0px, 0, 0)';
+      return;
+    }
+
+    const measure = () => {
+      const first = firstCopyStartRef.current;
+      const second = secondCopyStartRef.current;
+      let width = 0;
+      if (first && second && second.offsetLeft > first.offsetLeft) {
+        width = second.offsetLeft - first.offsetLeft;
+      } else {
+        width = track.scrollWidth / 2;
+      }
+      if (width > 0) {
+        loopWidthRef.current = width;
+        if (directionRef.current === 'right' && !initializedRightRef.current) {
+          posRef.current = width * 0.5;
+          initializedRightRef.current = true;
+        } else {
+          posRef.current = wrapReelPosition(posRef.current, width);
+        }
+        applyTransform();
+      }
+    };
+
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(track);
+    window.addEventListener('resize', measure, { passive: true });
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [canLoop, rowItems.length, applyTransform]);
+
+  // Unified rAF loop for inertia coast + seamless idle automatic drift
+  useEffect(() => {
+    if (!canLoop) return;
+    let rafId: number | null = null;
+    let lastTs: number | null = null;
+    let cancelled = false;
+
+    const tick = (now: number) => {
+      if (cancelled) return;
+      if (lastTs === null) {
+        lastTs = now;
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      const dtMs = Math.min(50, Math.max(0, now - lastTs));
+      lastTs = now;
+      const loopWidth = loopWidthRef.current;
+
+      if (loopWidth > 0 && !isDraggingRef.current) {
+        if (Math.abs(velocityRef.current) > 0.02) {
+          posRef.current = wrapReelPosition(posRef.current + velocityRef.current * dtMs, loopWidth);
+          applyTransform();
+          velocityRef.current *= Math.exp(-dtMs / 260);
+          if (Math.abs(velocityRef.current) <= 0.02) {
+            velocityRef.current = 0;
+            scrubCooldownUntilRef.current = now + REEL_IDLE_RESUME_MS;
+            scheduleScrubRelease(REEL_IDLE_RESUME_MS);
+          }
+        } else if (
+          !pausedRef.current &&
+          !reducedMotionRef.current &&
+          now >= scrubCooldownUntilRef.current &&
+          speedSecondsRef.current > 0
+        ) {
+          const speedPxPerSec = loopWidth / speedSecondsRef.current;
+          const dirSign = directionRef.current === 'left' ? 1 : -1;
+          posRef.current = wrapReelPosition(
+            posRef.current + dirSign * speedPxPerSec * (dtMs / 1000),
+            loopWidth,
+          );
+          applyTransform();
+        }
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      cancelled = true;
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [canLoop, applyTransform, scheduleScrubRelease]);
+
+  // Pointer drag (touch, mouse, pen) + horizontal/Shift wheel scrub
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport || !canLoop) return;
+
+    let activeDragCleanup: (() => void) | null = null;
+
+    const clearSuppressClick = () => {
+      suppressClickRef.current = false;
+      if (suppressTimerRef.current !== null) {
+        window.clearTimeout(suppressTimerRef.current);
+        suppressTimerRef.current = null;
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      const isHorizontalWheel = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      if (!isHorizontalWheel && !e.shiftKey) return;
+
+      const loopWidth = loopWidthRef.current;
+      if (loopWidth <= 0) return;
+
+      const rawDelta = isHorizontalWheel ? e.deltaX : e.deltaY;
+      const multiplier = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? viewport.clientWidth : 1;
+      const deltaPx = rawDelta * multiplier;
+      if (Math.abs(deltaPx) < 0.1) return;
+
+      e.preventDefault();
+      velocityRef.current = 0;
+      posRef.current = wrapReelPosition(posRef.current + deltaPx, loopWidth);
+      applyTransform();
+
+      scrubCooldownUntilRef.current = performance.now() + REEL_IDLE_RESUME_MS;
+      onScrubChangeRef.current?.(true);
+      scheduleScrubRelease(REEL_IDLE_RESUME_MS);
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (loopWidthRef.current <= 0) return;
+
+      activeDragCleanup?.();
+      clearSuppressClick();
+
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const startPos = posRef.current;
+      let lastX = e.clientX;
+      let lastTs = performance.now();
+      let velocity = 0;
+      let mode: 'pending' | 'horizontal' | 'vertical' = 'pending';
+
+      // Stop prior inertia immediately when grabbing the reel
+      velocityRef.current = 0;
+
+      const onWindowPointerMove = (moveEvent: PointerEvent) => {
+        if (moveEvent.pointerId !== e.pointerId || mode === 'vertical') return;
+        const dx = moveEvent.clientX - startX;
+        const dy = moveEvent.clientY - startY;
+
+        if (mode === 'pending') {
+          if (e.pointerType !== 'mouse' && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) {
+            mode = 'vertical';
+            detach();
+            return;
+          }
+          if (Math.abs(dx) < REEL_DRAG_THRESHOLD_PX) return;
+          if (e.pointerType !== 'mouse' && Math.abs(dx) < Math.abs(dy)) {
+            mode = 'vertical';
+            detach();
+            return;
+          }
+          mode = 'horizontal';
+          isDraggingRef.current = true;
+          clearScrubEndTimer();
+          onScrubChangeRef.current?.(true);
+        }
+
+        moveEvent.preventDefault();
+        const now = performance.now();
+        const dt = Math.max(1, now - lastTs);
+        const stepVel = (lastX - moveEvent.clientX) / dt;
+        velocity = velocity * 0.45 + stepVel * 0.55;
+        lastX = moveEvent.clientX;
+        lastTs = now;
+
+        posRef.current = wrapReelPosition(startPos - dx, loopWidthRef.current);
+        applyTransform();
+      };
+
+      const detach = () => {
+        window.removeEventListener('pointermove', onWindowPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerUp);
+        activeDragCleanup = null;
+        isDraggingRef.current = false;
+      };
+
+      const onPointerUp = (endEvent: PointerEvent) => {
+        if (endEvent.pointerId !== e.pointerId) return;
+        const wasDragging = mode === 'horizontal';
+        detach();
+
+        if (!wasDragging) return;
+
+        suppressClickRef.current = true;
+        suppressTimerRef.current = window.setTimeout(clearSuppressClick, 180);
+
+        const clampedVel = Math.max(-2.6, Math.min(2.6, velocity));
+        if (Math.abs(clampedVel) > 0.04) {
+          velocityRef.current = clampedVel;
+        } else {
+          velocityRef.current = 0;
+          scrubCooldownUntilRef.current = performance.now() + REEL_IDLE_RESUME_MS;
+          scheduleScrubRelease(REEL_IDLE_RESUME_MS);
+        }
+      };
+
+      activeDragCleanup = detach;
+      window.addEventListener('pointermove', onWindowPointerMove, { passive: false });
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerUp);
+    };
+
+    const onClickCapture = (e: MouseEvent) => {
+      if (!suppressClickRef.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+      clearSuppressClick();
+    };
+
+    viewport.addEventListener('wheel', onWheel, { passive: false });
+    viewport.addEventListener('pointerdown', onPointerDown);
+    viewport.addEventListener('click', onClickCapture, true);
+
+    return () => {
+      activeDragCleanup?.();
+      clearSuppressClick();
+      clearScrubEndTimer();
+      viewport.removeEventListener('wheel', onWheel);
+      viewport.removeEventListener('pointerdown', onPointerDown);
+      viewport.removeEventListener('click', onClickCapture, true);
+      onScrubChangeRef.current?.(false);
+    };
+  }, [canLoop, applyTransform, clearScrubEndTimer, scheduleScrubRelease]);
 
   return (
     <div
-      className="relative overflow-hidden py-3"
+      ref={viewportRef}
+      style={{ touchAction: 'pan-y' }}
+      className={`relative overflow-hidden py-3 select-none ${
+        canLoop ? 'cursor-grab active:cursor-grabbing' : ''
+      }`}
       onMouseEnter={() => onHoverChange(true)}
       onMouseLeave={() => onHoverChange(false)}
+      onDragStart={(e) => e.preventDefault()}
     >
       {/* Subtle perforation guide rail */}
       <div
@@ -229,26 +579,21 @@ function FilmstripRow({
       />
 
       <div
-        className={`flex gap-5 w-max will-change-transform px-2 ${
-          rowItems.length >= 2
-            ? direction === 'left'
-              ? 'reel-track-left'
-              : 'reel-track-right'
-            : ''
-        }`}
-        style={
-          rowItems.length >= 2
-            ? {
-                animationDuration: `${speedSeconds}s`,
-                animationPlayState: paused ? 'paused' : 'running',
-              }
-            : undefined
-        }
+        ref={trackRef}
+        className="flex gap-5 w-max will-change-transform px-2"
       >
         {repeated.map(({ item, globalIdx }, dupIdx) => (
           <motion.button
             key={`reel-${item.id}-${dupIdx}`}
+            ref={
+              dupIdx === 0
+                ? firstCopyStartRef
+                : canLoop && dupIdx === rowItems.length
+                ? secondCopyStartRef
+                : undefined
+            }
             type="button"
+            draggable={false}
             onClick={() => onOpen(globalIdx)}
             whileHover={{ y: -8, scale: 1.045, rotate: dupIdx % 2 === 0 ? -0.6 : 0.6 }}
             transition={{ type: 'spring', stiffness: 280, damping: 22 }}
@@ -259,7 +604,14 @@ function FilmstripRow({
               <span>{item.mediaType === 'video' ? 'REEL' : 'STILL'}</span>
             </div>
             <div className="aspect-[16/10] w-full overflow-hidden bg-[#E9E1D5] border border-[#E4DDD1]">
-              {item.mediaType === 'video' && item.mediaUrl ? (
+              {isItemLockedPreview(item.id) ? (
+                <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-[#EFE9DF] px-3 text-center">
+                  <Lock className="w-5 h-5 text-[#8B7460]" strokeWidth={1.6} />
+                  <span className="text-[10px] uppercase tracking-[0.12em] text-[#8B7460]">
+                    Close Friends Only
+                  </span>
+                </div>
+              ) : item.mediaType === 'video' && item.mediaUrl ? (
                 <VideoThumbnail
                   src={item.mediaUrl}
                   title={item.title}
@@ -295,11 +647,13 @@ function FilmstripRow({
 function ExplodedConstellation({
   items,
   batchOffset,
+  isItemLockedPreview,
   onOpen,
   onHoverChange,
 }: {
   items: MediaItem[];
   batchOffset: number;
+  isItemLockedPreview: (id: string) => boolean;
   onOpen: (globalIdx: number) => void;
   onHoverChange: (hovered: boolean) => void;
 }) {
@@ -462,7 +816,14 @@ function ExplodedConstellation({
             className="absolute text-left bg-[#FAF7F2] border border-[#D8D1C6] p-2 shadow-[0_20px_42px_-20px_rgba(35,35,35,0.4)] hover:border-[#445648] hover:shadow-[0_32px_64px_-24px_rgba(35,35,35,0.52)] cursor-pointer group"
           >
             <div className="aspect-[4/3] w-full overflow-hidden bg-[#E9E1D5] border border-[#E4DDD1]">
-              {item.mediaType === 'video' && item.mediaUrl ? (
+              {isItemLockedPreview(item.id) ? (
+                <div className="w-full h-full flex flex-col items-center justify-center gap-1 bg-[#EFE9DF] px-2 text-center">
+                  <Lock className="w-4 h-4 text-[#8B7460]" strokeWidth={1.6} />
+                  <span className="text-[9px] uppercase tracking-[0.1em] text-[#8B7460]">
+                    Locked
+                  </span>
+                </div>
+              ) : item.mediaType === 'video' && item.mediaUrl ? (
                 <VideoThumbnail
                   src={item.mediaUrl}
                   title={item.title}
@@ -506,8 +867,20 @@ export function MediaLibrarySection({
   const [loopCycle, setLoopCycle] = useState(0);
   const [paused, setPaused] = useState(false);
   const [stageHovered, setStageHovered] = useState(false);
+  const [stageScrubbing, setStageScrubbing] = useState(false);
   const [selectedAlbum, setSelectedAlbum] = useState<string>('all');
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const { getPayloadForItem, getGateById, isGateUnlocked } = useAccessGate();
+  const isItemLockedPreview = useCallback(
+    (id: string) => {
+      const p = getPayloadForItem('mediaItems', id);
+      if (!p || p.appearance !== 'close_preview_only') return false;
+      const g = getGateById(p.gateId);
+      if (!g) return false;
+      return !isGateUnlocked(g.id);
+    },
+    [getPayloadForItem, getGateById, isGateUnlocked],
+  );
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [lightboxDir, setLightboxDir] = useState<1 | -1>(1);
   const [zoom, setZoom] = useState(1);
@@ -558,6 +931,7 @@ export function MediaLibrarySection({
     displayed.length > 0 &&
     !paused &&
     !stageHovered &&
+    !stageScrubbing &&
     lightboxIdx === null;
 
   const isReelPaused = paused || stageHovered || lightboxIdx !== null;
@@ -813,6 +1187,8 @@ export function MediaLibrarySection({
                       item={item}
                       index={idx}
                       isDimmed={hoveredId !== null && hoveredId !== item.id}
+                      isLockedPreview={isItemLockedPreview(item.id)}
+                      hasCloseFriendsTab={Boolean(getPayloadForItem('mediaItems', item.id))}
                       onHoverStart={() => setHoveredId(item.id)}
                       onHoverEnd={() => setHoveredId(null)}
                       onOpen={() => openLightbox(idx)}
@@ -823,10 +1199,15 @@ export function MediaLibrarySection({
             ) : (
               <div className="relative bg-[#EDE6DA]/60 border border-[#D8D1C6] pt-5 pb-7 overflow-hidden">
                 <div className="px-5 md:px-6 pb-4 flex flex-wrap items-baseline justify-center sm:justify-between gap-3 text-[11px] uppercase tracking-[0.14em] text-[#6E5B4A] text-center sm:text-left">
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
                     <span className="font-medium text-[#232323]">
                       {effectivePhase === 'filmstrip' ? 'Filmreel Sequence' : 'Exploded Constellation'}
                     </span>
+                    {effectivePhase === 'filmstrip' && displayed.length >= 2 && (
+                      <span className="normal-case tracking-normal text-[#8B7460]">
+                        · Drag or swipe to browse
+                      </span>
+                    )}
                     {stageLayout === 'loop' && (
                       <span className="normal-case tracking-normal text-[#8B7460]">
                         · Loops automatically to {effectivePhase === 'filmstrip' ? 'Exploded View' : 'Filmreel'}
@@ -871,8 +1252,10 @@ export function MediaLibrarySection({
                         direction="left"
                         paused={isReelPaused}
                         speedSeconds={Math.max(24, reelRows.top.length * 6.5)}
+                        isItemLockedPreview={isItemLockedPreview}
                         onOpen={openLightbox}
                         onHoverChange={setStageHovered}
+                        onScrubChange={setStageScrubbing}
                       />
 
                       {reelRows.bottom.length > 0 && (
@@ -881,8 +1264,10 @@ export function MediaLibrarySection({
                           direction="right"
                           paused={isReelPaused}
                           speedSeconds={Math.max(28, reelRows.bottom.length * 7.2)}
+                          isItemLockedPreview={isItemLockedPreview}
                           onOpen={openLightbox}
                           onHoverChange={setStageHovered}
+                          onScrubChange={setStageScrubbing}
                         />
                       )}
                     </motion.div>
@@ -897,6 +1282,7 @@ export function MediaLibrarySection({
                       <ExplodedConstellation
                         items={displayed}
                         batchOffset={explodeBatchOffset}
+                        isItemLockedPreview={isItemLockedPreview}
                         onOpen={openLightbox}
                         onHoverChange={setStageHovered}
                       />
@@ -940,31 +1326,35 @@ export function MediaLibrarySection({
                 <span className="font-serif text-lg sm:text-xl truncate">{active.title}</span>
               </div>
               <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setZoom((z) => Math.max(1, z - 0.35))}
-                  aria-label="Zoom out"
-                  className="min-w-[24px] sm:min-w-[38px] min-h-[24px] sm:min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
-                >
-                  <Minus className="w-4 h-4" />
-                </button>
-                <span className="hidden sm:inline-block text-xs tabular-nums w-12 text-center">{Math.round(zoom * 100)}%</span>
-                <button
-                  type="button"
-                  onClick={() => setZoom((z) => Math.min(3, z + 0.35))}
-                  aria-label="Zoom in"
-                  className="min-w-[24px] sm:min-w-[38px] min-h-[24px] sm:min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setZoom(1)}
-                  aria-label="Reset zoom"
-                  className="min-w-[24px] sm:min-w-[38px] min-h-[24px] sm:min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                </button>
+                {!isItemLockedPreview(active.id) && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setZoom((z) => Math.max(1, z - 0.35))}
+                      aria-label="Zoom out"
+                      className="min-w-[24px] sm:min-w-[38px] min-h-[24px] sm:min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <span className="hidden sm:inline-block text-xs tabular-nums w-12 text-center">{Math.round(zoom * 100)}%</span>
+                    <button
+                      type="button"
+                      onClick={() => setZoom((z) => Math.min(3, z + 0.35))}
+                      aria-label="Zoom in"
+                      className="min-w-[24px] sm:min-w-[38px] min-h-[24px] sm:min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setZoom(1)}
+                      aria-label="Reset zoom"
+                      className="min-w-[24px] sm:min-w-[38px] min-h-[24px] sm:min-h-[38px] flex items-center justify-center hover:bg-[#2A2925] cursor-pointer"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={() => setLightboxIdx(null)}
@@ -1006,60 +1396,96 @@ export function MediaLibrarySection({
                   animate={{ opacity: 1, x: 0, scale: 1 }}
                   exit={{ opacity: 0, x: -lightboxDir * 44, scale: 0.96 }}
                   transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-                  className="flex items-center justify-center"
+                  className="flex items-center justify-center w-full max-w-2xl overflow-y-auto max-h-full"
                 >
-                  {active.mediaType === 'video' && active.mediaUrl ? (
-                    <VideoPlayer
-                      src={active.mediaUrl}
-                      title={active.title}
-                      className={
-                        isEmbedVideoUrl(active.mediaUrl)
-                          ? 'w-[min(85vw,960px)]'
-                          : 'max-h-[68vh] max-w-[85vw]'
-                      }
-                    />
-                  ) : (
-                    <div
-                      className="transition-transform duration-200 origin-center"
-                      style={{ transform: `scale(${zoom})` }}
-                    >
-                      <ArchiveImage
-                        src={active.mediaUrl || ARCHIVE_IMAGES.galleryRoad}
-                        alt={active.title}
-                        dark
-                        className="max-h-[68vh] max-w-[85vw] object-contain"
+                  {(() => {
+                    const activePayload = getPayloadForItem('mediaItems', active.id);
+                    const activeGate = activePayload ? getGateById(activePayload.gateId) : null;
+                    const activeLocked =
+                      Boolean(
+                        activePayload &&
+                          activeGate &&
+                          activePayload.appearance === 'close_preview_only' &&
+                          !isGateUnlocked(activeGate.id),
+                      );
+                    if (activeLocked && activePayload && activeGate) {
+                      return (
+                        <div className="w-full text-[#232323] text-left">
+                          <CloseFriendsGatePanel
+                            gate={activeGate}
+                            payload={activePayload}
+                            onUnlocked={() => {
+                              // AccessGateContext updates unlocked state reactively, revealing media.
+                            }}
+                            onReturnPublic={() => setLightboxIdx(null)}
+                          />
+                        </div>
+                      );
+                    }
+                    return active.mediaType === 'video' && active.mediaUrl ? (
+                      <VideoPlayer
+                        src={active.mediaUrl}
+                        title={active.title}
+                        className={
+                          isEmbedVideoUrl(active.mediaUrl)
+                            ? 'w-[min(85vw,960px)]'
+                            : 'max-h-[68vh] max-w-[85vw]'
+                        }
                       />
-                    </div>
-                  )}
+                    ) : (
+                      <div
+                        className="transition-transform duration-200 origin-center"
+                        style={{ transform: `scale(${zoom})` }}
+                      >
+                        <ArchiveImage
+                          src={active.mediaUrl || ARCHIVE_IMAGES.galleryRoad}
+                          alt={active.title}
+                          dark
+                          className="max-h-[68vh] max-w-[85vw] object-contain"
+                        />
+                      </div>
+                    );
+                  })()}
                 </motion.div>
               </AnimatePresence>
             </div>
 
-            <div className="px-4 sm:px-6 md:px-10 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-[#2C2B27] bg-[#181816] space-y-2 shrink-0 text-center sm:text-left">
-              <div className="text-xs text-[#C9BEA9] tabular-nums">
-                {active.album} · Source: {active.source || 'Archive'} · {active.originalDate || 'Date unknown'}
-                {active.locationName ? ` · ${active.locationName}` : ''}
-              </div>
-              {active.caption && <p className="text-sm text-[#EAE4D9] max-w-3xl mx-auto sm:mx-0">{active.caption}</p>}
-              {active.peopleTags.length > 0 && (
-                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs text-[#B8B3AA]">
-                  <span>People:</span>
-                  {active.peopleTags.map((person) => (
-                    <button
-                      key={person}
-                      type="button"
-                      onClick={() => {
-                        setLightboxIdx(null);
-                        onSearchPerson(person);
-                      }}
-                      className="underline underline-offset-4 hover:text-[#F5F1E9] cursor-pointer"
-                    >
-                      {person}
-                    </button>
-                  ))}
+            {!isItemLockedPreview(active.id) && (
+              <div className="px-4 sm:px-6 md:px-10 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-[#2C2B27] bg-[#181816] space-y-2 shrink-0 text-center sm:text-left max-h-[45vh] overflow-y-auto">
+                <div className="text-xs text-[#C9BEA9] tabular-nums">
+                  {active.album} · Source: {active.source || 'Archive'} · {active.originalDate || 'Date unknown'}
+                  {active.locationName ? ` · ${active.locationName}` : ''}
                 </div>
-              )}
-            </div>
+                {active.caption && <p className="text-sm text-[#EAE4D9] max-w-3xl mx-auto sm:mx-0">{active.caption}</p>}
+                {active.peopleTags.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs text-[#B8B3AA]">
+                    <span>People:</span>
+                    {active.peopleTags.map((person) => (
+                      <button
+                        key={person}
+                        type="button"
+                        onClick={() => {
+                          setLightboxIdx(null);
+                          onSearchPerson(person);
+                        }}
+                        className="underline underline-offset-4 hover:text-[#F5F1E9] cursor-pointer"
+                      >
+                        {person}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {getPayloadForItem('mediaItems', active.id) && (
+                  <div className="bg-[#FAF7F2] text-[#232323] p-3 sm:p-4 mt-2 text-left">
+                    <ItemAccessGateShell collection="mediaItems" recordId={active.id}>
+                      <p className="text-xs text-[#5E584F]">
+                        Showing public photo details. Switch to Close Friends &amp; Relatives to unlock personal context and extra files.
+                      </p>
+                    </ItemAccessGateShell>
+                  </div>
+                )}
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

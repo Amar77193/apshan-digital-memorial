@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { ArchiveImage } from './ArchiveImage';
 import { VideoPlayer } from './VideoEmbed';
+import { ItemAccessGateShell } from './access/CloseFriendsGateView';
 import {
   deleteMemoryLink,
   loadConversationMessages,
@@ -30,7 +31,37 @@ import {
   getRelatedMemories,
   type WallMemoryItem,
 } from '../lib/memoryWall';
+import type { AccessGateCollectionKey } from '../types/accessGate';
 import type { ArchivedMessage, MemoryLink, SectionId } from '../types/memorial';
+
+function resolveAccessTarget(
+  item: WallMemoryItem,
+): { collection: AccessGateCollectionKey; recordId: string } | null {
+  switch (item.raw.kind) {
+    case 'media':
+      return { collection: 'mediaItems', recordId: item.raw.data.id };
+    case 'conversation':
+      return { collection: 'conversations', recordId: item.raw.data.id };
+    case 'audio':
+      return { collection: 'audioRecordings', recordId: item.raw.data.id };
+    case 'social':
+      return { collection: 'socialPosts', recordId: item.raw.data.id };
+    case 'link':
+      return { collection: 'sharedLinks', recordId: item.raw.data.id };
+    case 'favorite':
+      return { collection: 'favorites', recordId: item.raw.data.id };
+    case 'place':
+      return { collection: 'places', recordId: item.raw.data.id };
+    case 'document':
+      return { collection: 'documents', recordId: item.raw.data.id };
+    case 'museum':
+      return { collection: 'museumItems', recordId: item.raw.data.id };
+    case 'memory':
+      return { collection: 'memories', recordId: item.raw.data.id };
+    default:
+      return null;
+  }
+}
 
 interface MemoryDetailViewerProps {
   item: WallMemoryItem | null;
@@ -703,24 +734,42 @@ export function MemoryDetailViewer({
         <div className="flex-1 overflow-y-auto touch-scroll grid grid-cols-1 lg:grid-cols-12">
           {/* Left / Main Stage */}
           <div className="lg:col-span-7 flex flex-col min-w-0">
-            {renderPrimaryStage()}
-            {item.description && (
-              <div className="p-4 sm:p-6 md:p-7 space-y-1.5 sm:space-y-2 text-center sm:text-left">
-                <h2 className="font-serif text-[14px] sm:text-2xl md:text-3xl leading-tight mobile-safe-text">{item.title}</h2>
-                <p
-                  className={`text-[10.5px] md:text-[15px] leading-relaxed whitespace-pre-line ${
-                    dark ? 'text-[#D6CFC3]' : 'text-[#43403A]'
-                  }`}
+            {(() => {
+              const target = resolveAccessTarget(item);
+              const inner = (
+                <>
+                  {renderPrimaryStage()}
+                  {item.description && (
+                    <div className="p-4 sm:p-6 md:p-7 space-y-1.5 sm:space-y-2 text-center sm:text-left">
+                      <h2 className="font-serif text-[14px] sm:text-2xl md:text-3xl leading-tight mobile-safe-text">{item.title}</h2>
+                      <p
+                        className={`text-[10.5px] md:text-[15px] leading-relaxed whitespace-pre-line ${
+                          dark ? 'text-[#D6CFC3]' : 'text-[#43403A]'
+                        }`}
+                      >
+                        {item.description}
+                      </p>
+                    </div>
+                  )}
+                  {!item.description && (
+                    <div className="p-4 sm:p-6 md:p-7 text-center sm:text-left">
+                      <h2 className="font-serif text-[14px] sm:text-2xl md:text-3xl leading-tight mobile-safe-text">{item.title}</h2>
+                    </div>
+                  )}
+                </>
+              );
+              return target ? (
+                <ItemAccessGateShell
+                  collection={target.collection}
+                  recordId={target.recordId}
+                  className="p-3 sm:p-5"
                 >
-                  {item.description}
-                </p>
-              </div>
-            )}
-            {!item.description && (
-              <div className="p-4 sm:p-6 md:p-7 text-center sm:text-left">
-                <h2 className="font-serif text-[14px] sm:text-2xl md:text-3xl leading-tight mobile-safe-text">{item.title}</h2>
-              </div>
-            )}
+                  {inner}
+                </ItemAccessGateShell>
+              ) : (
+                inner
+              );
+            })()}
           </div>
 
           {/* Right / Metadata & Related Memories */}
