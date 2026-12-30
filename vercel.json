@@ -3,9 +3,17 @@
     "api/companion/**/*.ts": {
       "includeFiles": "firebase-applet-config.json",
       "maxDuration": 60
+    },
+    "api/access-gates.ts": {
+      "includeFiles": "firebase-applet-config.json",
+      "maxDuration": 30
     }
   },
   "rewrites": [
+    {
+      "source": "/api/access-gates/:path*",
+      "destination": "/api/access-gates?__route=:path*"
+    },
     {
       "source": "/((?!api/).*)",
       "destination": "/index.html"

@@ -40,11 +40,77 @@ function sendJson(res: ApiResponse, statusCode: number, payload: unknown): void 
   res.end(JSON.stringify(payload));
 }
 
-function getBodyObject(req: ApiRequest): Record<string, unknown> {
-  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
-    return req.body as Record<string, unknown>;
+const MAX_BODY_BYTES = 128 * 1024;
+
+async function readBodyObject(req: ApiRequest): Promise<Record<string, unknown>> {
+  if (req.body !== undefined) {
+    if (typeof req.body === 'string') {
+      if (Buffer.byteLength(req.body, 'utf-8') > MAX_BODY_BYTES) return {};
+      try {
+        const parsed = JSON.parse(req.body) as unknown;
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+          ? (parsed as Record<string, unknown>)
+          : {};
+      } catch {
+        return {};
+      }
+    }
+    if (Buffer.isBuffer(req.body)) {
+      if (req.body.byteLength > MAX_BODY_BYTES) return {};
+      try {
+        const parsed = JSON.parse(req.body.toString('utf-8')) as unknown;
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+          ? (parsed as Record<string, unknown>)
+          : {};
+      } catch {
+        return {};
+      }
+    }
+    if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) {
+      return req.body as Record<string, unknown>;
+    }
+    return {};
   }
-  return {};
+
+  return await new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+    let settled = false;
+
+    const finish = (val: Record<string, unknown>) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+
+    req.on('data', (chunk: Buffer | string) => {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf-8');
+      totalBytes += buf.byteLength;
+      if (totalBytes > MAX_BODY_BYTES) {
+        req.destroy();
+        finish({});
+        return;
+      }
+      chunks.push(buf);
+    });
+    req.on('end', () => {
+      if (chunks.length === 0) {
+        finish({});
+        return;
+      }
+      try {
+        const parsed = JSON.parse(Buffer.concat(chunks).toString('utf-8')) as unknown;
+        finish(
+          parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+            ? (parsed as Record<string, unknown>)
+            : {},
+        );
+      } catch {
+        finish({});
+      }
+    });
+    req.on('error', () => finish({}));
+  });
 }
 
 export async function handlePublicAccessMeta(_req: ApiRequest, res: ApiResponse): Promise<void> {
@@ -61,7 +127,7 @@ export async function handlePublicAccessMeta(_req: ApiRequest, res: ApiResponse)
 
 export async function handleVerifyAccessGate(req: ApiRequest, res: ApiResponse): Promise<void> {
   try {
-    const body = getBodyObject(req);
+    const body = await readBodyObject(req);
     const unlockHeader = getHeader(req, 'x-access-unlock-token');
     const result = await verifyAccessGateAnswer({
       gateId: typeof body.gateId === 'string' ? body.gateId : '',
@@ -82,7 +148,7 @@ export async function handleVerifyAccessGate(req: ApiRequest, res: ApiResponse):
 
 export async function handleFetchAccessPayload(req: ApiRequest, res: ApiResponse): Promise<void> {
   try {
-    const body = getBodyObject(req);
+    const body = await readBodyObject(req);
     const unlockHeader = getHeader(req, 'x-access-unlock-token');
     const result = await fetchDecryptedPayload({
       collection: typeof body.collection === 'string' ? body.collection : '',
@@ -112,7 +178,7 @@ export async function handleAdminListAccess(req: ApiRequest, res: ApiResponse): 
 
 export async function handleAdminSaveGate(req: ApiRequest, res: ApiResponse): Promise<void> {
   try {
-    const result = await saveAdminGate(getHeader(req, 'authorization'), getBodyObject(req));
+    const result = await saveAdminGate(getHeader(req, 'authorization'), await readBodyObject(req));
     sendJson(res, result.status, result.body);
   } catch (err) {
     sendJson(res, 500, {
@@ -124,7 +190,7 @@ export async function handleAdminSaveGate(req: ApiRequest, res: ApiResponse): Pr
 
 export async function handleAdminDeleteGate(req: ApiRequest, res: ApiResponse): Promise<void> {
   try {
-    const body = getBodyObject(req);
+    const body = await readBodyObject(req);
     const result = await deleteAdminGate(
       getHeader(req, 'authorization'),
       typeof body.id === 'string' ? body.id : '',
@@ -140,7 +206,7 @@ export async function handleAdminDeleteGate(req: ApiRequest, res: ApiResponse): 
 
 export async function handleAdminSavePayload(req: ApiRequest, res: ApiResponse): Promise<void> {
   try {
-    const result = await saveAdminPayload(getHeader(req, 'authorization'), getBodyObject(req));
+    const result = await saveAdminPayload(getHeader(req, 'authorization'), await readBodyObject(req));
     sendJson(res, result.status, result.body);
   } catch (err) {
     sendJson(res, 500, {
@@ -152,7 +218,7 @@ export async function handleAdminSavePayload(req: ApiRequest, res: ApiResponse):
 
 export async function handleAdminDeletePayload(req: ApiRequest, res: ApiResponse): Promise<void> {
   try {
-    const body = getBodyObject(req);
+    const body = await readBodyObject(req);
     const result = await deleteAdminPayload(
       getHeader(req, 'authorization'),
       typeof body.id === 'string' ? body.id : '',
@@ -168,7 +234,10 @@ export async function handleAdminDeletePayload(req: ApiRequest, res: ApiResponse
 
 export async function handleAdminSavePayloadBatch(req: ApiRequest, res: ApiResponse): Promise<void> {
   try {
-    const result = await saveAdminPayloadBatch(getHeader(req, 'authorization'), getBodyObject(req));
+    const result = await saveAdminPayloadBatch(
+      getHeader(req, 'authorization'),
+      await readBodyObject(req),
+    );
     sendJson(res, result.status, result.body);
   } catch (err) {
     sendJson(res, 500, {
@@ -180,7 +249,7 @@ export async function handleAdminSavePayloadBatch(req: ApiRequest, res: ApiRespo
 
 export async function handleAdminDeletePayloadBatch(req: ApiRequest, res: ApiResponse): Promise<void> {
   try {
-    const body = getBodyObject(req);
+    const body = await readBodyObject(req);
     const result = await deleteAdminPayloadBatch(getHeader(req, 'authorization'), body.ids);
     sendJson(res, result.status, result.body);
   } catch (err) {
@@ -193,7 +262,7 @@ export async function handleAdminDeletePayloadBatch(req: ApiRequest, res: ApiRes
 
 export async function handleAdminTestMatch(req: ApiRequest, res: ApiResponse): Promise<void> {
   try {
-    const result = await runAdminTestMatch(getHeader(req, 'authorization'), getBodyObject(req));
+    const result = await runAdminTestMatch(getHeader(req, 'authorization'), await readBodyObject(req));
     sendJson(res, result.status, result.body);
   } catch (err) {
     sendJson(res, 500, {

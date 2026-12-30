@@ -135,22 +135,114 @@ async function adminPostJson<T>(url: string, body: unknown): Promise<T> {
   return attempt.data;
 }
 
-export async function fetchPublicAccessMeta(): Promise<AccessGatePublicMetaResponse> {
-  const res = await fetch('/api/access-gates/public-meta', {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-    cache: 'no-store',
-  });
-  const data = (await res.json().catch(() => ({}))) as Partial<AccessGatePublicMetaResponse>;
-  if (!res.ok || !data.ok) {
+async function fetchPublicAccessMetaFromFirestore(): Promise<AccessGatePublicMetaResponse> {
+  try {
+    const { collection, getDocs, limit, query, where } = await import('firebase/firestore');
+    const { db } = await import('./firebase');
+
+    const [gateSnap, payloadSnap] = await Promise.all([
+      getDocs(query(collection(db, 'closeFriendGates'), where('active', '==', true), limit(250))),
+      getDocs(
+        query(collection(db, 'closeFriendPayloads'), where('active', '==', true), limit(250)),
+      ),
+    ]);
+
+    const toIso = (val: unknown): string => {
+      if (typeof val === 'string') return val;
+      if (val && typeof val === 'object' && 'toDate' in val) {
+        const d = (val as { toDate: () => Date }).toDate();
+        if (d instanceof Date && !Number.isNaN(d.getTime())) return d.toISOString();
+      }
+      return new Date().toISOString();
+    };
+
+    // Strictly copy only non-secret public fields; encrypted blobs are never returned or stored.
+    const gates: CloseFriendGatePublic[] = gateSnap.docs
+      .map((snap) => {
+        const row = snap.data() as Record<string, unknown>;
+        if (row.active === false) return null;
+        return {
+          id: String(row.id || snap.id),
+          label: String(row.label || '').slice(0, 120),
+          scope: row.scope === 'group' ? ('group' as const) : ('item' as const),
+          groupKey: String(row.groupKey || '').slice(0, 80),
+          question: String(row.question || '').slice(0, 400),
+          hint: String(row.hint || '').slice(0, 240),
+          noticeTitle: String(row.noticeTitle || 'Close Friends & Relatives Only').slice(0, 160),
+          noticeBody: String(
+            row.noticeBody ||
+              'This section holds personal details reserved for close friends and relatives who knew him personally. Only the public version is shown until access is verified.',
+          ).slice(0, 600),
+          cooldownSeconds: Math.max(10, Math.min(600, Number(row.cooldownSeconds) || 30)),
+          maxAttempts: Math.max(1, Math.min(10, Number(row.maxAttempts) || 3)),
+          allowAiCheck: Boolean(row.allowAiCheck),
+          active: true,
+          updatedAt: toIso(row.updatedAt),
+        };
+      })
+      .filter((g): g is CloseFriendGatePublic => g !== null);
+
+    const validCollections = new Set<AccessGateCollectionKey>([
+      'memories',
+      'mediaItems',
+      'documents',
+      'audioRecordings',
+      'museumItems',
+      'conversations',
+      'places',
+      'favorites',
+      'socialPosts',
+      'sharedLinks',
+    ]);
+
+    const payloads: CloseFriendPayloadPublic[] = payloadSnap.docs
+      .map((snap) => {
+        const row = snap.data() as Record<string, unknown>;
+        const col = String(row.collection || '') as AccessGateCollectionKey;
+        if (row.active === false || !validCollections.has(col)) return null;
+        return {
+          id: String(row.id || snap.id),
+          collection: col,
+          recordId: String(row.recordId || '').slice(0, 128),
+          gateId: String(row.gateId || '').slice(0, 128),
+          appearance:
+            row.appearance === 'close_preview_only'
+              ? ('close_preview_only' as const)
+              : ('public_plus_close' as const),
+          teaserSummary: String(row.teaserSummary || 'Protected details').slice(0, 200),
+          protectedCount: Math.max(0, Math.min(200, Number(row.protectedCount) || 0)),
+          active: true,
+          updatedAt: toIso(row.updatedAt),
+        };
+      })
+      .filter((p): p is CloseFriendPayloadPublic => p !== null);
+
+    return { ok: true, configured: false, gates, payloads };
+  } catch {
     return { ok: false, configured: false, gates: [], payloads: [] };
   }
-  return {
-    ok: true,
-    configured: Boolean(data.configured),
-    gates: Array.isArray(data.gates) ? data.gates : [],
-    payloads: Array.isArray(data.payloads) ? data.payloads : [],
-  };
+}
+
+export async function fetchPublicAccessMeta(): Promise<AccessGatePublicMetaResponse> {
+  try {
+    const res = await fetch('/api/access-gates/public-meta', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    const data = (await res.json().catch(() => ({}))) as Partial<AccessGatePublicMetaResponse>;
+    if (res.ok && data.ok) {
+      return {
+        ok: true,
+        configured: Boolean(data.configured),
+        gates: Array.isArray(data.gates) ? data.gates : [],
+        payloads: Array.isArray(data.payloads) ? data.payloads : [],
+      };
+    }
+  } catch {
+    // Fall through to read-only public Firestore metadata so locks still display.
+  }
+  return await fetchPublicAccessMetaFromFirestore();
 }
 
 export async function verifyAccessGateAnswerClient(params: {
