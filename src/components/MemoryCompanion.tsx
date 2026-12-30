@@ -298,7 +298,10 @@ function buildDynamicSuggestions(
   available: CompanionCategoryKey[],
   wallItems: WallMemoryItem[],
 ): string[] {
-  const shortName = personName?.trim() ? personName.trim().split(' ')[0] : 'him';
+  const firstWord = personName?.trim().split(/\s+/)[0] || '';
+  const shortName = firstWord
+    ? firstWord.charAt(0).toUpperCase() + firstWord.slice(1).toLowerCase()
+    : 'him';
   const has = (k: CompanionCategoryKey) =>
     available.includes(k) ||
     wallItems.some((it) => {
@@ -425,7 +428,7 @@ export function MemoryCompanion({
 
   useEffect(() => {
     if (open || inviteDismissed) return;
-    const t = window.setTimeout(() => setInviteReady(true), 800);
+    const t = window.setTimeout(() => setInviteReady(true), 350);
     return () => window.clearTimeout(t);
   }, [open, inviteDismissed]);
 
@@ -468,6 +471,12 @@ export function MemoryCompanion({
     [personName, status?.availableCategories, allWallItems],
   );
 
+  const displayFirstName = useMemo(() => {
+    const raw = personName?.trim().split(/\s+/)[0] || '';
+    if (!raw) return '';
+    return raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
+  }, [personName]);
+
   useEffect(() => {
     if (open || inviteDismissed || suggestions.length <= 1) return;
     const interval = window.setInterval(() => {
@@ -480,14 +489,22 @@ export function MemoryCompanion({
   if (activeSection === 'admin' && !open) return null;
   if (status && !status.enabled && !open) return null;
 
-  const dismissInvite = () => {
+  const dismissInvite = (persist = true) => {
     setInviteDismissed(true);
+    if (!persist) return;
     try {
       sessionStorage.setItem('memory_companion_invite_dismissed', '1');
     } catch {
       // Ignore storage errors in restricted browsing modes
     }
   };
+
+  const inviteHeadline = displayFirstName
+    ? `Ask me about ${displayFirstName}`
+    : 'Ask me about his life';
+  const compactHint = displayFirstName
+    ? `Ask about ${displayFirstName}`
+    : 'Ask about his life';
 
   const featuredPrompt = suggestions[promptIndex % Math.max(1, suggestions.length)] || '';
 
@@ -763,58 +780,50 @@ export function MemoryCompanion({
             <div
               role="region"
               aria-label="Memory Companion suggestion"
-              className="companion-bubble-in pointer-events-auto relative mb-2 sm:mb-3 max-w-[210px] sm:max-w-[258px] bg-[#FFFFFF] border border-[#D8D1C6] rounded-2xl shadow-lg px-3 py-2.5 sm:px-3.5 sm:py-3 text-left"
+              className="companion-bubble-in pointer-events-auto relative mb-2 sm:mb-3 max-w-[220px] sm:max-w-[264px] bg-[#FFFFFF] border border-[#C9BDAA] rounded-2xl shadow-lg px-3 py-2.5 sm:px-3.5 sm:py-3 text-left"
             >
               <button
                 type="button"
-                onClick={dismissInvite}
+                onClick={() => dismissInvite(true)}
                 aria-label="Dismiss suggestion"
-                className="absolute top-1.5 right-1.5 w-6 h-6 flex items-center justify-center rounded-full text-[#8E887E] hover:text-[#252525] hover:bg-[#F5F2EC] transition-colors cursor-pointer"
+                className="absolute top-1.5 right-1.5 w-6 h-6 flex items-center justify-center rounded-full text-[#7A746B] hover:text-[#252525] hover:bg-[#F5F2EC] transition-colors cursor-pointer"
               >
-                <X className="w-3 h-3" />
+                <X className="w-3.5 h-3.5" />
               </button>
               <div className="pr-5 space-y-1">
-                <p className="font-serif text-[13px] sm:text-[16px] leading-tight text-[#252525]">
-                  Ask me about his life
+                <p className="font-serif text-[13.5px] sm:text-[16px] leading-tight text-[#252525]">
+                  {inviteHeadline}
                 </p>
-                <p className="text-[9.5px] sm:text-[11.5px] leading-snug text-[#6A655D]">
-                  I can guide you through his memories, music, friends, and stories.
+                <p className="text-[10px] sm:text-[11.5px] leading-snug text-[#6A655D]">
+                  Tap me to ask about memories, music, friends, and stories kept here.
                 </p>
               </div>
               {featuredPrompt && (
                 <button
                   type="button"
                   onClick={() => {
-                    dismissInvite();
+                    dismissInvite(false);
                     setOpen(true);
                     window.setTimeout(() => {
                       submitPrompt(featuredPrompt);
                     }, 80);
                   }}
-                  className="mt-2 w-full text-left px-2.5 py-1.5 bg-[#F5F2EC] hover:bg-[#EAE3D7] border border-[#E4E0D8] hover:border-[#8B7460] rounded-lg text-[9.5px] sm:text-[11px] leading-snug text-[#252525] transition-colors cursor-pointer line-clamp-2"
+                  className="mt-2 w-full text-left px-2.5 py-1.5 bg-[#F5F2EC] hover:bg-[#EAE3D7] border border-[#DDD5C7] hover:border-[#8B7460] rounded-lg text-[10px] sm:text-[11px] leading-snug text-[#252525] transition-colors cursor-pointer line-clamp-2"
                 >
-                  <span className="text-[#8B7460] font-medium">Try: </span>
+                  <span className="text-[#7A634E] font-medium">Try asking: </span>
                   {featuredPrompt}
                 </button>
               )}
-              {/* Small speech bubble tail pointing toward the cat mascot */}
+              {/* Speech bubble tail seated flush against the straight right edge */}
               <span
                 aria-hidden="true"
-                className="hidden sm:block absolute -right-[7px] bottom-4 w-3 h-3 bg-[#FFFFFF] border-r border-t border-[#D8D1C6] rotate-45"
+                className="absolute -right-[5.5px] bottom-[24px] w-[10px] h-[10px] bg-[#FFFFFF] border-r border-t border-[#C9BDAA] rotate-45"
               />
             </div>
           )}
 
-          {/* Circular Classic Cartoon Cat Face Trigger */}
-          <div className="relative group pointer-events-auto shrink-0">
-            {(inviteDismissed || !inviteReady) && (
-              <span
-                aria-hidden="true"
-                className="hidden sm:block pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-200 absolute right-full mr-2.5 top-1/2 -translate-y-1/2 px-3 py-1.5 bg-[#252525] text-[#F5F2EC] text-xs font-medium whitespace-nowrap rounded-lg shadow-md"
-              >
-                Ask about his life
-              </span>
-            )}
+          {/* Circular Kitten Mascot Trigger with persistent subtle invitation label */}
+          <div className="relative group pointer-events-auto shrink-0 flex flex-col items-center">
             <button
               type="button"
               onMouseEnter={() => setCatHovered(true)}
@@ -822,19 +831,26 @@ export function MemoryCompanion({
               onFocus={() => setCatHovered(true)}
               onBlur={() => setCatHovered(false)}
               onClick={() => {
-                dismissInvite();
+                dismissInvite(false);
                 setCatHovered(false);
                 setOpen(true);
                 window.setTimeout(() => inputRef.current?.focus(), 120);
               }}
-              aria-label="Open The Memory Companion"
-              className="companion-cat-bob relative w-[56px] h-[56px] sm:w-[72px] sm:h-[72px] rounded-full p-0.5 bg-[#F5F2EC] border-2 border-[#8B7460] shadow-xl hover:border-[#232323] hover:scale-105 hover:-rotate-2 active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#232323]"
+              aria-label={`Open The Memory Companion — ${compactHint}`}
+              className="flex flex-col items-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#232323] rounded-2xl"
             >
-              <CompanionCatMascot
-                active={catHovered}
-                allowSleep={true}
-                className="rounded-full"
-              />
+              <span className="companion-cat-bob relative block w-[56px] h-[56px] sm:w-[72px] sm:h-[72px] rounded-full p-0.5 bg-[#F5F2EC] border-2 border-[#8B7460] shadow-xl group-hover:border-[#232323] group-hover:scale-105 group-hover:-rotate-2 group-active:scale-95 transition-all duration-200">
+                <CompanionCatMascot
+                  active={catHovered}
+                  allowSleep={true}
+                  className="rounded-full"
+                />
+              </span>
+              {(inviteDismissed || !inviteReady) && (
+                <span className="mt-1 px-2 py-0.5 bg-[#FAF6EE] border border-[#C9BDAA] group-hover:border-[#8B7460] group-hover:bg-[#FFFFFF] text-[#252525] text-[9.5px] sm:text-[10.5px] font-medium leading-tight whitespace-nowrap rounded-full shadow-sm transition-colors">
+                  {compactHint}
+                </span>
+              )}
             </button>
           </div>
         </div>
