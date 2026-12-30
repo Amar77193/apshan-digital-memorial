@@ -24,6 +24,7 @@ import {
 } from './lib/defaults';
 import { invalidateExtendedAdminCache } from './lib/archiveService';
 import { auth, testConnection } from './lib/firebase';
+import { promoteGardenPreload, scheduleGardenIdlePreload } from './lib/gardenStartup';
 import { runInkDropTransition } from './lib/inkDropTransition';
 import { buildWallItems, type WallMemoryItem } from './lib/memoryWall';
 import {
@@ -170,6 +171,7 @@ function MemorialShell() {
   const [searchQuerySeed, setSearchQuerySeed] = useState('');
   const [companionContextItem, setCompanionContextItem] = useState<WallMemoryItem | null>(null);
   const [companionOpenedItem, setCompanionOpenedItem] = useState<WallMemoryItem | null>(null);
+  const [hasVisitedGarden, setHasVisitedGarden] = useState(false);
 
   const isAdminRef = useRef(false);
   const visibilityConfigRef = useRef<PublicContentVisibilityConfig>(visibilityConfig);
@@ -323,8 +325,23 @@ function MemorialShell() {
     };
   }, [refreshArchive]);
 
+  // Silently preload the Garden chunk & procedural textures after Home renders on idle
+  useEffect(() => {
+    if (loading || activeSection !== 'home') return;
+    return scheduleGardenIdlePreload();
+  }, [loading, activeSection]);
+
+  useEffect(() => {
+    if (activeSection === 'garden' && pageAccess.access === 'allow') {
+      setHasVisitedGarden(true);
+    }
+  }, [activeSection, pageAccess.access]);
+
   const navigateTo = useCallback(
     (section: SectionId) => {
+      if (section === 'garden') {
+        void promoteGardenPreload();
+      }
       runInkDropTransition(() => {
         setActiveSection((prev) => {
           if (prev !== section) setPreviousSection(prev);
@@ -535,17 +552,6 @@ function MemorialShell() {
                   />
                 )}
                 {activeSection === 'quilt' && <QuiltSection tiles={visibleArchive.quiltTiles} />}
-                {activeSection === 'garden' && (
-                  <GardenSection
-                    plants={visibleArchive.gardenPlants}
-                    events={visibleArchive.gardenEvents}
-                    candles={visibleArchive.memorialCandles}
-                    candleHolderLocks={visibleArchive.candleHolderLocks}
-                    candleVarieties={visibleArchive.candleVarieties}
-                    autoOpenForm={autoOpenTarget === 'garden'}
-                    onConsumeAutoOpen={() => setAutoOpenTarget(null)}
-                  />
-                )}
                 {activeSection === 'time' && (
                   <ContinuingTimeSection
                     personName={visibleArchive.config.personFullName}
@@ -596,6 +602,26 @@ function MemorialShell() {
                 )}
               </motion.div>
             </AnimatePresence>
+          )}
+          {/* Keep the 3D Memorial Garden alive (paused at 0% CPU/GPU) once visited so returning is instant */}
+          {!loading && hasVisitedGarden && (
+            <div
+              className={activeSection === 'garden' && pageAccess.access === 'allow' ? 'block' : 'hidden'}
+              aria-hidden={!(activeSection === 'garden' && pageAccess.access === 'allow')}
+            >
+              <Suspense fallback={<SectionLoadingFallback />}>
+                <GardenSection
+                  plants={visibleArchive.gardenPlants}
+                  events={visibleArchive.gardenEvents}
+                  candles={visibleArchive.memorialCandles}
+                  candleHolderLocks={visibleArchive.candleHolderLocks}
+                  candleVarieties={visibleArchive.candleVarieties}
+                  autoOpenForm={autoOpenTarget === 'garden'}
+                  onConsumeAutoOpen={() => setAutoOpenTarget(null)}
+                  isActive={activeSection === 'garden' && pageAccess.access === 'allow'}
+                />
+              </Suspense>
+            </div>
           )}
         </main>
 

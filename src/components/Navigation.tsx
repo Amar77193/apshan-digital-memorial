@@ -12,6 +12,7 @@ import { disableWaterTilt } from '../lib/waterTiltController';
 import { MOBILE_NAV_COLORS, computeActiveLinkScrollLeft } from '../lib/mobileNavTokens';
 import { DEFAULT_NAVBAR_SPEED, isValidNavbarSpeedInput } from '../lib/navbarMarquee';
 import { fetchNavbarSpeed, NAVBAR_SPEED_UPDATED_EVENT } from '../lib/navbarSettingsService';
+import { promoteGardenPreload } from '../lib/gardenStartup';
 import {
   getWaterEngineState,
   registerNavbarElement,
@@ -1061,10 +1062,12 @@ export function Navigation({
                     onHover={() => {
                       setDesktopHoverId(item.id);
                       triggerLinkTouch('d', item.id);
+                      if (item.id === 'garden') void promoteGardenPreload();
                     }}
                     onFocus={() => {
                       setDesktopHoverId(item.id);
                       triggerLinkTouch('d', item.id);
+                      if (item.id === 'garden') void promoteGardenPreload();
                     }}
                     onBlur={() => setDesktopHoverId(null)}
                     onPointerDown={() => triggerLinkTouch('d', item.id)}
@@ -1244,15 +1247,18 @@ export function Navigation({
                     onHover={() => {
                       setMobileHoverId(item.id);
                       triggerLinkTouch('m', item.id);
+                      if (item.id === 'garden') void promoteGardenPreload();
                     }}
                     onFocus={() => {
                       setMobileHoverId(item.id);
                       triggerLinkTouch('m', item.id);
+                      if (item.id === 'garden') void promoteGardenPreload();
                     }}
                     onBlur={() => setMobileHoverId(null)}
                     onPointerDown={() => {
                       setMobileHoverId(item.id);
                       triggerLinkTouch('m', item.id);
+                      if (item.id === 'garden') void promoteGardenPreload();
                     }}
                     onSelect={() => handleSelect(item.id, true)}
                   />

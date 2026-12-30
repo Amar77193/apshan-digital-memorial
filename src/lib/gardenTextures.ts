@@ -35,9 +35,11 @@ interface CachedCanvases {
   leafBC: HTMLCanvasElement;
 }
 
-// Module-level canvas cache so re-entering the park (or React StrictMode remounts)
+export type GardenTextureTier = 'desktop' | 'mobile';
+
+// Module-level canvas cache keyed by tier so re-entering the park (or React StrictMode remounts)
 // avoids regenerating procedural maps while keeping WebGL texture disposal clean.
-let cachedCanvases: CachedCanvases | null = null;
+const cachedCanvasesByTier: Partial<Record<GardenTextureTier, CachedCanvases>> = {};
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -50,12 +52,16 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function makeCanvas(size: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+function makeCanvas(size: number, scale = 1): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
+  const px = Math.max(32, Math.round(size * scale));
+  c.width = px;
+  c.height = px;
   const ctx = c.getContext('2d');
   if (!ctx) throw new Error('Unable to create 2D canvas context');
+  if (scale !== 1) {
+    ctx.scale(scale, scale);
+  }
   return [c, ctx];
 }
 
@@ -76,13 +82,15 @@ function setupRepeatTexture(
   return tex;
 }
 
-function buildCachedCanvases(): CachedCanvases {
-  if (cachedCanvases) return cachedCanvases;
+function buildCachedCanvases(tier: GardenTextureTier = 'desktop'): CachedCanvases {
+  const existing = cachedCanvasesByTier[tier];
+  if (existing) return existing;
+  const scale = tier === 'mobile' ? 0.5 : 1;
   const rng = mulberry32(20260512);
 
   // 1. Natural estate garden lawn — batched tonal paths avoid 24,000+ Canvas2D draw calls
-  const [grassC, gCtx] = makeCanvas(512);
-  const [grassBC, gbCtx] = makeCanvas(256);
+  const [grassC, gCtx] = makeCanvas(512, scale);
+  const [grassBC, gbCtx] = makeCanvas(256, scale);
   gCtx.fillStyle = '#4F633B';
   gCtx.fillRect(0, 0, 512, 512);
   gbCtx.fillStyle = '#808080';
@@ -167,8 +175,8 @@ function buildCachedCanvases(): CachedCanvases {
   });
 
   // 2. Dark tilled organic garden soil + fine mulch bark flecks (batched)
-  const [soilC, sCtx] = makeCanvas(512);
-  const [soilBC, sbCtx] = makeCanvas(256);
+  const [soilC, sCtx] = makeCanvas(512, scale);
+  const [soilBC, sbCtx] = makeCanvas(256, scale);
   sCtx.fillStyle = '#4A392B';
   sCtx.fillRect(0, 0, 512, 512);
   sbCtx.fillStyle = '#707070';
@@ -254,8 +262,8 @@ function buildCachedCanvases(): CachedCanvases {
   });
 
   // 3. Warm limestone pea-gravel path (batched)
-  const [gravelC, grCtx] = makeCanvas(512);
-  const [gravelBC, grbCtx] = makeCanvas(256);
+  const [gravelC, grCtx] = makeCanvas(512, scale);
+  const [gravelBC, grbCtx] = makeCanvas(256, scale);
   grCtx.fillStyle = '#B8AF9E';
   grCtx.fillRect(0, 0, 512, 512);
   grbCtx.fillStyle = '#555555';
@@ -301,8 +309,8 @@ function buildCachedCanvases(): CachedCanvases {
   });
 
   // 4. Weathered cedar/oak wood grain (bench & timber bed edging)
-  const [woodC, wCtx] = makeCanvas(512);
-  const [woodBC, wbCtx] = makeCanvas(256);
+  const [woodC, wCtx] = makeCanvas(512, scale);
+  const [woodBC, wbCtx] = makeCanvas(256, scale);
   wCtx.fillStyle = '#8C7258';
   wCtx.fillRect(0, 0, 512, 512);
   wbCtx.fillStyle = '#808080';
@@ -329,8 +337,8 @@ function buildCachedCanvases(): CachedCanvases {
   wCtx.stroke();
 
   // 5. Natural garden limestone/fieldstone (batched)
-  const [stoneC, stCtx] = makeCanvas(512);
-  const [stoneBC, stbCtx] = makeCanvas(256);
+  const [stoneC, stCtx] = makeCanvas(512, scale);
+  const [stoneBC, stbCtx] = makeCanvas(256, scale);
   stCtx.fillStyle = '#9D978A';
   stCtx.fillRect(0, 0, 512, 512);
   stbCtx.fillStyle = '#808080';
@@ -383,8 +391,8 @@ function buildCachedCanvases(): CachedCanvases {
   });
 
   // 6. Tree bark
-  const [barkC, bCtx] = makeCanvas(256);
-  const [barkBC, bbCtx] = makeCanvas(256);
+  const [barkC, bCtx] = makeCanvas(256, scale);
+  const [barkBC, bbCtx] = makeCanvas(256, scale);
   bCtx.fillStyle = '#6B5C4D';
   bCtx.fillRect(0, 0, 256, 256);
   bbCtx.fillStyle = '#7A7A7A';
@@ -399,7 +407,7 @@ function buildCachedCanvases(): CachedCanvases {
   }
 
   // 7. Delicate petal vein bump map
-  const [petalBC, pbCtx] = makeCanvas(128);
+  const [petalBC, pbCtx] = makeCanvas(128, scale);
   pbCtx.fillStyle = '#808080';
   pbCtx.fillRect(0, 0, 128, 128);
   pbCtx.strokeStyle = 'rgba(195,195,195,0.45)';
@@ -412,7 +420,7 @@ function buildCachedCanvases(): CachedCanvases {
   pbCtx.stroke();
 
   // 8. Leaf midrib & lateral veins bump map
-  const [leafBC, lbCtx] = makeCanvas(128);
+  const [leafBC, lbCtx] = makeCanvas(128, scale);
   lbCtx.fillStyle = '#7E7E7E';
   lbCtx.fillRect(0, 0, 128, 128);
   lbCtx.strokeStyle = '#C8C8C8';
@@ -432,7 +440,7 @@ function buildCachedCanvases(): CachedCanvases {
   }
   lbCtx.stroke();
 
-  cachedCanvases = {
+  const built: CachedCanvases = {
     grassC,
     grassBC,
     soilC,
@@ -448,11 +456,21 @@ function buildCachedCanvases(): CachedCanvases {
     petalBC,
     leafBC,
   };
-  return cachedCanvases;
+  cachedCanvasesByTier[tier] = built;
+  return built;
 }
 
-export function createGardenTextures(maxAnisotropy = 4): GardenTextureSet {
-  const c = buildCachedCanvases();
+/** Pre-warms procedural offscreen canvases during idle time without initializing WebGL. */
+export function warmGardenTextureCanvases(tier: GardenTextureTier = 'desktop'): void {
+  if (typeof document === 'undefined') return;
+  buildCachedCanvases(tier);
+}
+
+export function createGardenTextures(
+  maxAnisotropy = 4,
+  tier: GardenTextureTier = 'desktop',
+): GardenTextureSet {
+  const c = buildCachedCanvases(tier);
 
   const grassMap = setupRepeatTexture(c.grassC, 9, 7, true, maxAnisotropy);
   const grassBump = setupRepeatTexture(c.grassBC, 9, 7, false, maxAnisotropy);

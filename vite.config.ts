@@ -72,6 +72,11 @@ export default defineConfig(() => {
                 priority: 15,
               },
               {
+                name: 'three',
+                test: /node_modules[\\/]three[\\/]/,
+                priority: 20,
+              },
+              {
                 name: 'icons',
                 test: /node_modules[\\/]lucide-react[\\/]/,
                 priority: 15,

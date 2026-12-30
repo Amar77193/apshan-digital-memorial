@@ -1534,11 +1534,15 @@ export function buildExpandedParkForest(
   return group;
 }
 
-/** Master builder mounting all 12 new districts, bridges, lake, creek, and signposts cleanly. */
-export function buildExpandedParkDistricts(
+export interface SlicedExpandedDistrictsHandle extends ExpandedDistrictsHandle {
+  districtTasks: Array<() => void>;
+}
+
+/** Progressive builder returning one micro-task per district so mobile never freezes after Frame 1. */
+export function buildExpandedParkDistrictsSliced(
   textures: GardenTextureSet,
   maxAniso = 4,
-): ExpandedDistrictsHandle {
+): SlicedExpandedDistrictsHandle {
   const group = new THREE.Group();
   group.name = 'park-expanded-districts';
   const detailGroup = new THREE.Group();
@@ -1547,45 +1551,79 @@ export function buildExpandedParkDistricts(
 
   const mats = makeSharedMats(textures);
   const waterTex = makeWaterNormalRippleTexture();
+  const updaters: Array<(elapsed: number) => void> = [];
 
-  const lake = buildLakeDistrict(mats, waterTex, detailGroup);
-  const creek = buildCreekDistrict(mats, waterTex);
-  const botanical = buildBotanicalDistrict(mats, detailGroup);
-  const arboretum = buildArboretumDistrict(mats, maxAniso);
-  const woodlandReserve = buildWoodlandReserveDistrict(mats, detailGroup);
-  const meadow = buildMeadowDistrict(mats, detailGroup);
-  const hilltop = buildHilltopDistrict(mats, maxAniso);
-  const pavilion = buildPavilionDistrict(mats);
-  const sculpture = buildSculptureDistrict(mats, maxAniso);
-  const orchard = buildOrchardDistrict(mats);
-  const lakesideSanctuary = buildLakesideSanctuaryDistrict(mats);
-  const facilities = buildFacilitiesDistrict(mats, maxAniso);
-  const signposts = buildWayfindingSignposts(mats, maxAniso);
-
-  group.add(
-    lake.group,
-    creek.group,
-    botanical.group,
-    arboretum,
-    woodlandReserve,
-    meadow,
-    hilltop,
-    pavilion,
-    sculpture,
-    orchard,
-    lakesideSanctuary,
-    facilities,
-    signposts,
-  );
+  const districtTasks: Array<() => void> = [
+    () => {
+      const lake = buildLakeDistrict(mats, waterTex, detailGroup);
+      group.add(lake.group);
+      updaters.push(lake.update);
+    },
+    () => {
+      const creek = buildCreekDistrict(mats, waterTex);
+      group.add(creek.group);
+      updaters.push(creek.update);
+    },
+    () => {
+      const botanical = buildBotanicalDistrict(mats, detailGroup);
+      group.add(botanical.group);
+      updaters.push(botanical.update);
+    },
+    () => {
+      group.add(buildArboretumDistrict(mats, maxAniso));
+    },
+    () => {
+      group.add(buildWoodlandReserveDistrict(mats, detailGroup));
+    },
+    () => {
+      group.add(buildMeadowDistrict(mats, detailGroup));
+    },
+    () => {
+      group.add(buildHilltopDistrict(mats, maxAniso));
+    },
+    () => {
+      group.add(buildPavilionDistrict(mats));
+    },
+    () => {
+      group.add(buildSculptureDistrict(mats, maxAniso));
+    },
+    () => {
+      group.add(buildOrchardDistrict(mats));
+    },
+    () => {
+      group.add(buildLakesideSanctuaryDistrict(mats));
+    },
+    () => {
+      group.add(buildFacilitiesDistrict(mats, maxAniso));
+      group.add(buildWayfindingSignposts(mats, maxAniso));
+    },
+  ];
 
   return {
     group,
     detailGroup,
+    districtTasks,
     update: (elapsed: number, reducedMotion: boolean) => {
       if (reducedMotion) return;
-      lake.update(elapsed);
-      creek.update(elapsed);
-      botanical.update(elapsed);
+      for (let i = 0; i < updaters.length; i += 1) {
+        updaters[i](elapsed);
+      }
     },
+  };
+}
+
+/** Master builder mounting all 12 new districts, bridges, lake, creek, and signposts cleanly. */
+export function buildExpandedParkDistricts(
+  textures: GardenTextureSet,
+  maxAniso = 4,
+): ExpandedDistrictsHandle {
+  const sliced = buildExpandedParkDistrictsSliced(textures, maxAniso);
+  for (let i = 0; i < sliced.districtTasks.length; i += 1) {
+    sliced.districtTasks[i]();
+  }
+  return {
+    group: sliced.group,
+    detailGroup: sliced.detailGroup,
+    update: sliced.update,
   };
 }

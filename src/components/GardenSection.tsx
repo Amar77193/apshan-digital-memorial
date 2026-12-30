@@ -79,6 +79,7 @@ import {
   type ParkTimeMode,
   type TimeOfDayPreset,
 } from '../lib/parkTimeSystem';
+import { detectGardenDeviceProfile } from '../lib/gardenStartup';
 import {
   fetchCandleHolderLocks,
   formatContributor,
@@ -102,6 +103,7 @@ interface GardenSectionProps {
   candleVarieties?: CandleVarietyConfig[];
   autoOpenForm?: boolean;
   onConsumeAutoOpen?: () => void;
+  isActive?: boolean;
 }
 
 type PlantFlowStep = 'idle' | 'select' | 'place' | 'dedicate' | 'animating';
@@ -187,6 +189,7 @@ export function GardenSection({
   candleVarieties = DEFAULT_CANDLE_VARIETIES,
   autoOpenForm = false,
   onConsumeAutoOpen,
+  isActive = true,
 }: GardenSectionProps) {
   const [step, setStep] = useState<PlantFlowStep>(autoOpenForm ? 'select' : 'idle');
   const [species, setSpecies] = useState<FlowerSpecies>('rose');
@@ -249,8 +252,58 @@ export function GardenSection({
   const [mapOpen, setMapOpen] = useState(false);
   const [dockTab, setDockTab] = useState<'places' | 'time' | 'walk'>('places');
   const [playerPos, setPlayerPos] = useState<{ x: number; z: number; yaw: number }>({ x: 0, z: 61.5, yaw: 0 });
+  const deviceProfile = useMemo(() => detectGardenDeviceProfile(), []);
   const [atmospherePreset, setAtmospherePreset] = useState<ParkAtmospherePreset>('day');
-  const [qualityPreset, setQualityPreset] = useState<ParkQualityPreset>('high');
+  const [qualityPreset, setQualityPreset] = useState<ParkQualityPreset>(
+    () => deviceProfile.defaultQuality,
+  );
+  const [loadStage, setLoadStage] = useState<{ progress: number; label: string; ready: boolean }>({
+    progress: 0.08,
+    label: 'Gathering sanctuary materials',
+    ready: false,
+  });
+  const [posterHidden, setPosterHidden] = useState(false);
+  const [contextLossVersion, setContextLossVersion] = useState(0);
+  const contextRecoveryNeededRef = useRef(false);
+
+  const handleLoadProgress = useCallback(
+    (next: { progress: number; label: string; ready: boolean }) => {
+      setLoadStage((prev) => ({
+        progress: next.ready ? 1 : Math.max(prev.progress, next.progress),
+        label: next.label,
+        ready: prev.ready || next.ready,
+      }));
+    },
+    [],
+  );
+
+  const handleContextLostRecoveryNeeded = useCallback(() => {
+    contextRecoveryNeededRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!isActive || !contextRecoveryNeededRef.current) return;
+    contextRecoveryNeededRef.current = false;
+    setPosterHidden(false);
+    setLoadStage({
+      progress: 0.1,
+      label: 'Restoring sanctuary view',
+      ready: false,
+    });
+    setContextLossVersion((v) => v + 1);
+  }, [isActive]);
+
+  useEffect(() => {
+    if (!loadStage.ready && !webglUnavailable) return;
+    if (webglUnavailable || reducedMotion) {
+      setPosterHidden(true);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setPosterHidden(true);
+    }, 420);
+    return () => window.clearTimeout(timer);
+  }, [loadStage.ready, webglUnavailable, reducedMotion]);
   const [districtBanner, setDistrictBanner] = useState<{ name: string; subtitle: string; seq: number } | null>(null);
   const [nearbyLandmark, setNearbyLandmark] = useState<InteractiveLandmarkDef | null>(null);
   const [activeLandmarkCard, setActiveLandmarkCard] = useState<InteractiveLandmarkDef | null>(null);
@@ -876,6 +929,7 @@ export function GardenSection({
         <div className="relative w-full h-[420px] sm:h-[60vh] sm:min-h-[470px] sm:max-h-[620px] overflow-hidden border border-[#D8D1C6] bg-[#DCE3DE]">
           {!webglUnavailable ? (
             <MemorialGarden3D
+              key={`garden-3d-${contextLossVersion}`}
               plants={allPlants}
               selectedPlantId={selectedPlant?.id || null}
               placementMode={step === 'place'}
@@ -953,6 +1007,9 @@ export function GardenSection({
               sitCommandSeq={sitCommandSeq}
               onSittingChange={setSittingBenchId}
               onTimeSnapshot={setTimeSnapshot}
+              isActive={isActive}
+              onLoadProgress={handleLoadProgress}
+              onContextLostRecoveryNeeded={handleContextLostRecoveryNeeded}
             />
           ) : fallbackCandleView === 'candles' ? (
             <CandleTerraceFallback2D
@@ -1016,6 +1073,40 @@ export function GardenSection({
                   />
                 </button>
               ))}
+            </div>
+          )}
+
+          {/* Soft sanctuary poster with staged progress bar while WebGL finishes Frame 1 */}
+          {!webglUnavailable && !posterHidden && (
+            <div
+              className={`absolute inset-0 z-30 flex items-center justify-center overflow-hidden bg-[#DCE3DE] transition-opacity duration-400 ${
+                loadStage.ready ? 'opacity-0 pointer-events-none' : 'opacity-100'
+              }`}
+              role="status"
+              aria-live="polite"
+            >
+              <ArchiveImage
+                src={ARCHIVE_IMAGES.gardenSanctuary}
+                alt=""
+                aria-hidden="true"
+                className="w-full h-full object-cover scale-[1.02]"
+              />
+              <div className="absolute inset-0 bg-[#1F261F]/40" />
+              <div className="relative z-10 w-[min(320px,calc(100%-2rem))] bg-[#FAF7F2]/95 border border-[#D8D1C6] px-5 py-4 text-center shadow-sm">
+                <p className="font-serif italic text-[1.2rem] sm:text-[1.35rem] leading-snug text-[#232323]">
+                  Preparing the Memorial Garden
+                </p>
+                <p className="text-[11px] text-[#6E5B4A] mt-1">{loadStage.label}</p>
+                <div className="mt-3.5 h-[2px] w-full bg-[#DFD8CC] overflow-hidden">
+                  <div
+                    className="h-full bg-[#445648] transition-[width] duration-300 ease-out"
+                    style={{ width: `${Math.round(loadStage.progress * 100)}%` }}
+                  />
+                </div>
+                <p className="text-[10px] text-[#7A7165] tabular-nums mt-1.5">
+                  {Math.round(loadStage.progress * 100)}%
+                </p>
+              </div>
             </div>
           )}
 
@@ -1755,7 +1846,7 @@ export function GardenSection({
                                   : 'bg-[#F5F1E9] text-[#4A4640] hover:bg-[#E7E0D3]'
                               }`}
                             >
-                              {q}
+                              {q === 'medium' && deviceProfile.isMobile ? 'Balanced' : q}
                             </button>
                           ))}
                         </div>
