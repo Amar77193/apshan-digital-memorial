@@ -338,7 +338,16 @@ export async function handleCompanionChatStream(req: ApiRequest, res: ApiRespons
       },
       {
         signal: controller.signal,
-        onStatus: (stage, label, intent) => sendEvent('status', { stage, label, intent }),
+        onStatus: (stage, label, intent, meta) =>
+          sendEvent('status', {
+            stage,
+            label,
+            intent,
+            detail: meta?.detail,
+            stepStatus: meta?.stepStatus,
+            durationMs: meta?.durationMs,
+          }),
+        onThought: (text) => sendEvent('thought', { text }),
         onSources: (payload) => sendEvent('sources', payload),
         onDelta: (text) => sendEvent('delta', { text }),
         onDone: (payload) => sendEvent('done', payload),

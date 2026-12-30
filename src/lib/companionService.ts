@@ -157,7 +157,15 @@ export async function sendCompanionMessage(input: {
 }
 
 export interface CompanionStreamCallbacks {
-  onStatus?: (payload: { stage: string; label: string; intent: CompanionQueryIntent }) => void;
+  onStatus?: (payload: {
+    stage: string;
+    label: string;
+    intent: CompanionQueryIntent;
+    detail?: string;
+    stepStatus?: 'active' | 'done';
+    durationMs?: number;
+  }) => void;
+  onThought?: (text: string) => void;
   onSources?: (payload: {
     sources: CompanionSource[];
     intent: CompanionQueryIntent;
@@ -204,13 +212,28 @@ function dispatchSseBlock(
   }
 
   if (eventName === 'status') {
-    const p = payload as { stage?: string; label?: string; intent?: CompanionQueryIntent };
+    const p = payload as {
+      stage?: string;
+      label?: string;
+      intent?: CompanionQueryIntent;
+      detail?: string;
+      stepStatus?: 'active' | 'done';
+      durationMs?: number;
+    };
     if (p.label) {
       callbacks.onStatus?.({
         stage: p.stage || 'routing',
         label: p.label,
         intent: p.intent || 'general',
+        detail: typeof p.detail === 'string' ? p.detail : undefined,
+        stepStatus: p.stepStatus === 'active' || p.stepStatus === 'done' ? p.stepStatus : undefined,
+        durationMs: typeof p.durationMs === 'number' ? p.durationMs : undefined,
       });
+    }
+  } else if (eventName === 'thought') {
+    const p = payload as { text?: string };
+    if (typeof p.text === 'string' && p.text.length > 0) {
+      callbacks.onThought?.(p.text);
     }
   } else if (eventName === 'sources') {
     const p = payload as {

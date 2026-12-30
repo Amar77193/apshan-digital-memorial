@@ -668,6 +668,15 @@ export interface CompanionPerformanceReport {
   recent: CompanionTiming[];
 }
 
+export interface CompanionThinkingStep {
+  id: string;
+  stage: string;
+  label: string;
+  detail?: string;
+  status: 'active' | 'done';
+  durationMs?: number;
+}
+
 export interface CompanionChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -682,6 +691,9 @@ export interface CompanionChatMessage {
   stopped?: boolean;
   streaming?: boolean;
   statusLabel?: string;
+  thinkingSteps?: CompanionThinkingStep[];
+  thinkingSummary?: string;
+  thinkingDurationMs?: number;
   retryPrompt?: string;
 }
 

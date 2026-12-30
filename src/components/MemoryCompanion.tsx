@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
+  Check,
+  ChevronDown,
   ExternalLink,
   Maximize2,
   Minimize2,
@@ -18,6 +20,7 @@ import type {
   CompanionChatMessage,
   CompanionSource,
   CompanionStatus,
+  CompanionThinkingStep,
   SectionId,
 } from '../types/memorial';
 
@@ -44,6 +47,171 @@ function renderInlineBold(text: string): React.ReactNode[] {
     }
     return <span key={idx}>{part}</span>;
   });
+}
+
+function formatStepDuration(ms?: number): string | null {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return null;
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function upsertThinkingStep(
+  existing: CompanionThinkingStep[] | undefined,
+  incoming: {
+    stage: string;
+    label: string;
+    detail?: string;
+    stepStatus?: 'active' | 'done';
+    durationMs?: number;
+  },
+): CompanionThinkingStep[] {
+  const list = existing ? [...existing] : [];
+  const nextStatus: 'active' | 'done' = incoming.stepStatus || 'active';
+  const idx = list.findIndex((s) => s.id === incoming.stage);
+  const nextStep: CompanionThinkingStep = {
+    id: incoming.stage,
+    stage: incoming.stage,
+    label: incoming.label,
+    detail: incoming.detail ?? (idx >= 0 ? list[idx].detail : undefined),
+    status: nextStatus,
+    durationMs: incoming.durationMs ?? (idx >= 0 ? list[idx].durationMs : undefined),
+  };
+  if (idx >= 0) {
+    list[idx] = nextStep;
+  } else {
+    // Mark any prior active step done before appending the new stage
+    for (let i = 0; i < list.length; i += 1) {
+      if (list[i].status === 'active') {
+        list[i] = { ...list[i], status: 'done' };
+      }
+    }
+    list.push(nextStep);
+  }
+  return list;
+}
+
+function finalizeThinkingSteps(
+  existing: CompanionThinkingStep[] | undefined,
+): CompanionThinkingStep[] | undefined {
+  if (!existing || existing.length === 0) return existing;
+  return existing.map((s) => (s.status === 'active' ? { ...s, status: 'done' } : s));
+}
+
+function ThinkingProcess({
+  steps,
+  summary,
+  durationMs,
+  active,
+  hasReplyText,
+  stopped,
+}: {
+  steps?: CompanionThinkingStep[];
+  summary?: string;
+  durationMs?: number;
+  active: boolean;
+  hasReplyText: boolean;
+  stopped?: boolean;
+}) {
+  const hasSteps = Boolean(steps && steps.length > 0);
+  const hasSummary = Boolean(summary && summary.trim().length > 0);
+  const autoExpand = active && !hasReplyText;
+  const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
+  const expanded = userExpanded !== null ? userExpanded : autoExpand;
+
+  if (!hasSteps && !hasSummary) return null;
+
+  const totalLabel = formatStepDuration(durationMs);
+  const stepCount = steps?.length || 0;
+  const activeStep = steps?.find((s) => s.status === 'active') || steps?.[stepCount - 1];
+
+  const headerText = active && !hasReplyText
+    ? activeStep?.label || 'Thinking through your question...'
+    : stopped
+      ? `Stopped thinking${stepCount > 0 ? ` · ${stepCount} ${stepCount === 1 ? 'step' : 'steps'}` : ''}`
+      : `Thought${totalLabel ? ` for ${totalLabel}` : ''}${stepCount > 0 ? ` · ${stepCount} ${stepCount === 1 ? 'step' : 'steps'}` : ''}`;
+
+  return (
+    <div
+      className={
+        hasReplyText
+          ? 'mb-2.5 pb-2 border-b border-[#EFEBE3]'
+          : 'space-y-1.5'
+      }
+    >
+      <button
+        type="button"
+        onClick={() => setUserExpanded((prev) => !(prev !== null ? prev : autoExpand))}
+        aria-expanded={expanded}
+        className="w-full flex items-center justify-between gap-2 text-left text-[11px] text-[#77736C] hover:text-[#252525] transition-colors cursor-pointer"
+      >
+        <span className="inline-flex items-center gap-1.5 min-w-0">
+          <span
+            aria-hidden="true"
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+              active && !hasReplyText
+                ? 'bg-[#9A846E] animate-pulse'
+                : 'bg-[#B9B0A2]'
+            }`}
+          />
+          <span className="truncate italic">{headerText}</span>
+        </span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+            expanded ? 'rotate-180' : ''
+          }`}
+          strokeWidth={1.6}
+        />
+      </button>
+
+      {expanded && (
+        <div className="mt-2 pl-2 border-l border-[#E4E0D8] space-y-1.5">
+          {steps?.map((step) => {
+            const stepTime = formatStepDuration(step.durationMs);
+            return (
+              <div key={step.id} className="flex items-start gap-2 text-[11px] leading-snug">
+                <span className="mt-[2px] w-3 h-3 shrink-0 flex items-center justify-center">
+                  {step.status === 'active' && active ? (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#9A846E] animate-pulse" />
+                  ) : (
+                    <Check className="w-3 h-3 text-[#6E7A65]" strokeWidth={2} />
+                  )}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span
+                      className={
+                        step.status === 'active' && active
+                          ? 'text-[#252525] font-medium'
+                          : 'text-[#55514B]'
+                      }
+                    >
+                      {step.label}
+                    </span>
+                    {stepTime && (
+                      <span className="shrink-0 tabular-nums text-[10px] text-[#9A958C]">
+                        {stepTime}
+                      </span>
+                    )}
+                  </div>
+                  {step.detail && (
+                    <p className="text-[10.5px] text-[#7D786F] mt-0.5">{step.detail}</p>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          {hasSummary && (
+            <div className="pt-1 mt-1 border-t border-[#F0ECE4]">
+              <p className="text-[10.5px] leading-relaxed text-[#6E6960] italic whitespace-pre-wrap">
+                {summary!.trim()}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function FormattedReply({ text, streaming }: { text: string; streaming?: boolean }) {
@@ -355,6 +523,16 @@ export function MemoryCompanion({
                 stopped: false,
                 streaming: true,
                 statusLabel: 'Understanding your question...',
+                thinkingSteps: [
+                  {
+                    id: 'understanding',
+                    stage: 'understanding',
+                    label: 'Understanding your question...',
+                    status: 'active',
+                  },
+                ],
+                thinkingSummary: undefined,
+                thinkingDurationMs: undefined,
                 retryPrompt: clean,
               }
             : m,
@@ -375,6 +553,14 @@ export function MemoryCompanion({
         createdAt: new Date(now).toISOString(),
         streaming: true,
         statusLabel: 'Understanding your question...',
+        thinkingSteps: [
+          {
+            id: 'understanding',
+            stage: 'understanding',
+            label: 'Understanding your question...',
+            status: 'active',
+          },
+        ],
         retryPrompt: clean,
       };
       setMessages((prev) => [...prev, userMsg, placeholderMsg]);
@@ -383,6 +569,8 @@ export function MemoryCompanion({
 
     setSending(true);
     let accumulated = '';
+    let accumulatedThought = '';
+    const requestStartedAt = performance.now();
 
     try {
       await streamCompanionMessage(
@@ -397,15 +585,36 @@ export function MemoryCompanion({
           },
         },
         {
-          onStatus: ({ stage, label }) => {
-            const safeLabel =
-              stage === 'searching'
-                ? 'Searching the memory archive...'
-                : label === 'Understanding your question...'
-                  ? label
-                  : 'Understanding your question...';
+          onStatus: ({ stage, label, detail, stepStatus, durationMs }) => {
             setMessages((prev) =>
-              prev.map((m) => (m.id === assistantId ? { ...m, statusLabel: safeLabel } : m)),
+              prev.map((m) =>
+                m.id === assistantId
+                  ? {
+                      ...m,
+                      statusLabel: label,
+                      thinkingSteps: upsertThinkingStep(m.thinkingSteps, {
+                        stage,
+                        label,
+                        detail,
+                        stepStatus,
+                        durationMs,
+                      }),
+                    }
+                  : m,
+              ),
+            );
+          },
+          onThought: (chunk) => {
+            accumulatedThought += chunk;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId
+                  ? {
+                      ...m,
+                      thinkingSummary: accumulatedThought,
+                    }
+                  : m,
+              ),
             );
           },
           onDelta: (delta) => {
@@ -413,17 +622,28 @@ export function MemoryCompanion({
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId
-                  ? { ...m, text: accumulated, statusLabel: undefined }
+                  ? {
+                      ...m,
+                      text: accumulated,
+                      statusLabel: undefined,
+                      thinkingSteps: finalizeThinkingSteps(m.thinkingSteps),
+                      thinkingDurationMs:
+                        m.thinkingDurationMs ?? Math.max(0, Math.round(performance.now() - requestStartedAt)),
+                    }
                   : m,
               ),
             );
           },
-          onDone: ({ reply, sources, relatedMemories, responseMode, confidenceNote }) => {
+          onDone: ({ reply, sources, relatedMemories, responseMode, confidenceNote, timing }) => {
             const showCitations =
               responseMode !== 'conversational' &&
               responseMode !== 'clarifying' &&
               responseMode !== 'off_topic' &&
               responseMode !== 'no_match';
+            const computedDuration =
+              typeof timing?.ttftMs === 'number' && timing.ttftMs > 0
+                ? timing.ttftMs
+                : Math.max(0, Math.round(performance.now() - requestStartedAt));
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId
@@ -443,6 +663,8 @@ export function MemoryCompanion({
                         responseMode === 'partial_confidence' ? confidenceNote : undefined,
                       streaming: false,
                       statusLabel: undefined,
+                      thinkingSteps: finalizeThinkingSteps(m.thinkingSteps),
+                      thinkingDurationMs: m.thinkingDurationMs ?? computedDuration,
                     }
                   : m,
               ),
@@ -461,6 +683,9 @@ export function MemoryCompanion({
                 text: accumulated || m.text || 'I could not find matching details in the approved archive.',
                 streaming: false,
                 statusLabel: undefined,
+                thinkingSteps: finalizeThinkingSteps(m.thinkingSteps),
+                thinkingDurationMs:
+                  m.thinkingDurationMs ?? Math.max(0, Math.round(performance.now() - requestStartedAt)),
               }
             : m,
         ),
@@ -476,6 +701,9 @@ export function MemoryCompanion({
                   streaming: false,
                   stopped: true,
                   statusLabel: undefined,
+                  thinkingSteps: finalizeThinkingSteps(m.thinkingSteps),
+                  thinkingDurationMs:
+                    m.thinkingDurationMs ?? Math.max(0, Math.round(performance.now() - requestStartedAt)),
                   retryPrompt: clean,
                 }
               : m,
@@ -494,6 +722,7 @@ export function MemoryCompanion({
                   error: true,
                   streaming: false,
                   statusLabel: undefined,
+                  thinkingSteps: finalizeThinkingSteps(m.thinkingSteps),
                   retryPrompt: clean,
                 }
               : m,
@@ -745,6 +974,14 @@ export function MemoryCompanion({
                       {msg.role === 'assistant' && !msg.error ? (
                         msg.text ? (
                           <>
+                            <ThinkingProcess
+                              steps={msg.thinkingSteps}
+                              summary={msg.thinkingSummary}
+                              durationMs={msg.thinkingDurationMs}
+                              active={Boolean(msg.streaming)}
+                              hasReplyText={true}
+                              stopped={msg.stopped}
+                            />
                             <FormattedReply text={msg.text} streaming={msg.streaming} />
                             {msg.stopped && (
                               <div className="mt-2 pt-2 border-t border-[#ECE7DD] flex items-center justify-between gap-2 text-[11px] text-[#77736C]">
@@ -762,21 +999,35 @@ export function MemoryCompanion({
                             )}
                           </>
                         ) : msg.streaming ? (
-                          <p className="text-xs text-[#77736C] italic">
-                            {msg.statusLabel || 'Understanding your question...'}
-                          </p>
+                          <ThinkingProcess
+                            steps={msg.thinkingSteps}
+                            summary={msg.thinkingSummary}
+                            durationMs={msg.thinkingDurationMs}
+                            active={true}
+                            hasReplyText={false}
+                          />
                         ) : msg.stopped ? (
-                          <div className="flex items-center gap-3 text-xs text-[#77736C]">
-                            <span>Response stopped.</span>
-                            {msg.retryPrompt && !sending && (
-                              <button
-                                type="button"
-                                onClick={() => submitPrompt(msg.retryPrompt!, msg.id)}
-                                className="underline underline-offset-4 text-[#252525] hover:text-[#9A846E] cursor-pointer"
-                              >
-                                Retry
-                              </button>
-                            )}
+                          <div className="space-y-2 text-xs text-[#77736C]">
+                            <ThinkingProcess
+                              steps={msg.thinkingSteps}
+                              summary={msg.thinkingSummary}
+                              durationMs={msg.thinkingDurationMs}
+                              active={false}
+                              hasReplyText={false}
+                              stopped={true}
+                            />
+                            <div className="flex items-center gap-3">
+                              <span>Response stopped.</span>
+                              {msg.retryPrompt && !sending && (
+                                <button
+                                  type="button"
+                                  onClick={() => submitPrompt(msg.retryPrompt!, msg.id)}
+                                  className="underline underline-offset-4 text-[#252525] hover:text-[#9A846E] cursor-pointer"
+                                >
+                                  Retry
+                                </button>
+                              )}
+                            </div>
                           </div>
                         ) : null
                       ) : msg.error ? (

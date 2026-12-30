@@ -224,7 +224,7 @@ function createRng(seed: number): () => number {
 /** Build the vast 760m × 760m undulating park terrain blending manicured lawns, meadows, water beds & distant wooded hills. */
 function buildParkTerrain(textures: GardenTextureSet): THREE.Mesh {
   const size = EXPANDED_TERRAIN_SIZE;
-  const segs = 184;
+  const segs = 128;
   const geo = new THREE.PlaneGeometry(size, size, segs, segs);
   geo.rotateX(-Math.PI * 0.5);
 
@@ -599,72 +599,77 @@ function buildFlowerBeds(textures: GardenTextureSet): THREE.Group {
  * Procedural 256×256 alpha-cutout botanical leaf-cluster texture.
  * Drawn in bright neutral-sage values so per-instance SRGB tints drive oak, birch, and maple hues naturally.
  */
+let cachedLeafClusterCanvas: HTMLCanvasElement | null = null;
+
 function createLeafClusterTexture(maxAniso: number): THREE.CanvasTexture {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.clearRect(0, 0, size, size);
-    const rng = createRng(4077);
-    const cx = size * 0.5;
-    const cy = size * 0.5;
+  if (!cachedLeafClusterCanvas) {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, size, size);
+      const rng = createRng(4077);
+      const cx = size * 0.5;
+      const cy = size * 0.5;
 
-    // Fine inner twig stems so cards look genuinely botanical close up
-    ctx.strokeStyle = 'rgba(92, 82, 66, 0.9)';
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-    for (let t = 0; t < 6; t += 1) {
-      const ang = (t / 6) * Math.PI * 2 + (rng() - 0.5) * 0.4;
-      const len = 42 + rng() * 34;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
-      ctx.stroke();
+      // Fine inner twig stems so cards look genuinely botanical close up
+      ctx.strokeStyle = 'rgba(92, 82, 66, 0.9)';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      for (let t = 0; t < 6; t += 1) {
+        const ang = (t / 6) * Math.PI * 2 + (rng() - 0.5) * 0.4;
+        const len = 42 + rng() * 34;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
+        ctx.stroke();
+      }
+
+      // Layered oval/pointed leaf blades with soft inner self-shadow and sunlit outer tips
+      const leafCount = 62;
+      for (let i = 0; i < leafCount; i += 1) {
+        const ring = i < 24 ? 0.12 + rng() * 0.42 : 0.36 + rng() * 0.48;
+        const ang = rng() * Math.PI * 2;
+        const dist = ring * size * 0.41;
+        const lx = cx + Math.cos(ang) * dist;
+        const ly = cy + Math.sin(ang) * dist;
+        const lw = 11 + rng() * 11;
+        const lh = 21 + rng() * 18;
+        const rot = ang + Math.PI * 0.5 + (rng() - 0.5) * 0.95;
+
+        // Bright neutral-warm shading (darker inside cluster, sunlit toward rim)
+        const lum = Math.round(148 + ring * 82 + (rng() - 0.5) * 26);
+        const r = Math.min(252, lum - 6);
+        const g = Math.min(255, lum + 10);
+        const b = Math.max(95, lum - 20);
+
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(rot);
+        ctx.beginPath();
+        ctx.moveTo(0, -lh * 0.55);
+        ctx.bezierCurveTo(lw * 0.95, -lh * 0.18, lw * 0.85, lh * 0.35, 0, lh * 0.55);
+        ctx.bezierCurveTo(-lw * 0.85, lh * 0.35, -lw * 0.95, -lh * 0.18, 0, -lh * 0.55);
+        ctx.closePath();
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.fill();
+
+        // Subtle central leaf vein
+        ctx.strokeStyle = `rgba(${Math.max(70, r - 35)},${Math.max(85, g - 35)},${Math.max(60, b - 30)},0.45)`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, -lh * 0.4);
+        ctx.lineTo(0, lh * 0.44);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
-
-    // Layered oval/pointed leaf blades with soft inner self-shadow and sunlit outer tips
-    const leafCount = 62;
-    for (let i = 0; i < leafCount; i += 1) {
-      const ring = i < 24 ? 0.12 + rng() * 0.42 : 0.36 + rng() * 0.48;
-      const ang = rng() * Math.PI * 2;
-      const dist = ring * size * 0.41;
-      const lx = cx + Math.cos(ang) * dist;
-      const ly = cy + Math.sin(ang) * dist;
-      const lw = 11 + rng() * 11;
-      const lh = 21 + rng() * 18;
-      const rot = ang + Math.PI * 0.5 + (rng() - 0.5) * 0.95;
-
-      // Bright neutral-warm shading (darker inside cluster, sunlit toward rim)
-      const lum = Math.round(148 + ring * 82 + (rng() - 0.5) * 26);
-      const r = Math.min(252, lum - 6);
-      const g = Math.min(255, lum + 10);
-      const b = Math.max(95, lum - 20);
-
-      ctx.save();
-      ctx.translate(lx, ly);
-      ctx.rotate(rot);
-      ctx.beginPath();
-      ctx.moveTo(0, -lh * 0.55);
-      ctx.bezierCurveTo(lw * 0.95, -lh * 0.18, lw * 0.85, lh * 0.35, 0, lh * 0.55);
-      ctx.bezierCurveTo(-lw * 0.85, lh * 0.35, -lw * 0.95, -lh * 0.18, 0, -lh * 0.55);
-      ctx.closePath();
-      ctx.fillStyle = `rgb(${r},${g},${b})`;
-      ctx.fill();
-
-      // Subtle central leaf vein
-      ctx.strokeStyle = `rgba(${Math.max(70, r - 35)},${Math.max(85, g - 35)},${Math.max(60, b - 30)},0.45)`;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(0, -lh * 0.4);
-      ctx.lineTo(0, lh * 0.44);
-      ctx.stroke();
-      ctx.restore();
-    }
+    cachedLeafClusterCanvas = canvas;
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(cachedLeafClusterCanvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = Math.min(4, maxAniso);
   tex.needsUpdate = true;
@@ -1457,18 +1462,11 @@ export function MemorialGarden3D({
     const leafClusterTex = createLeafClusterTexture(maxAniso);
     const forestGroup = buildParkTreeForest(textures, leafClusterTex);
     scene.add(forestGroup);
-    const landscapeGroup = buildLandscapeDetails(textures);
-    scene.add(landscapeGroup);
 
-    // Expanded 12 districts (Lake, Creek, Bridges, Botanical, Arboretum, Woodland Reserve, Meadow, Hilltop, Pavilion, Sculpture, Orchard, Facilities, Signposts)
-    const expandedDistricts = buildExpandedParkDistricts(textures, maxAniso);
-    scene.add(expandedDistricts.group);
-    const expandedForest = buildExpandedParkForest(
-      textures,
-      leafClusterTex,
-      isSoftwareGl ? 'low' : propsRef.current.qualityPreset || 'high',
-    );
-    scene.add(expandedForest);
+    // Secondary details & expanded 12 districts hydrate progressively after the first live frame
+    // so visitors enter the park quickly with zero compromise in visual quality or functionality.
+    let expandedDistricts: ReturnType<typeof buildExpandedParkDistricts> | null = null;
+    let hydrationTimerId: number | null = null;
 
     // Dedicated physical park landmarks (strictly part of the 3D scene!)
     const entranceGate = buildEntranceGate(textures, parkGroundHeightAt(0, 48), maxAniso);
@@ -1525,22 +1523,22 @@ export function MemorialGarden3D({
 
     // Dynamic water material collection for seamless day/night reflections & tint
     const waterMats: THREE.MeshStandardMaterial[] = [];
-    expandedDistricts.group.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
-        const mat = (obj as THREE.Mesh).material;
-        if (mat instanceof THREE.MeshStandardMaterial && mat.transparent && mat.opacity > 0.7 && mat.roughness < 0.3) {
-          waterMats.push(mat);
+    const registerWaterMats = (root: THREE.Object3D, minOpacity: number, maxRoughness: number) => {
+      root.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const mat = (obj as THREE.Mesh).material;
+          if (
+            mat instanceof THREE.MeshStandardMaterial &&
+            mat.transparent &&
+            mat.opacity > minOpacity &&
+            mat.roughness < maxRoughness
+          ) {
+            waterMats.push(mat);
+          }
         }
-      }
-    });
-    reflectionBasin.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
-        const mat = (obj as THREE.Mesh).material;
-        if (mat instanceof THREE.MeshStandardMaterial && mat.transparent && mat.roughness < 0.35) {
-          waterMats.push(mat);
-        }
-      }
-    });
+      });
+    };
+    registerWaterMats(reflectionBasin, -1, 0.35);
 
     // Optional 3D guided walk route indicator ribbon
     const guideLineGeo = new THREE.BufferGeometry();
@@ -2170,22 +2168,22 @@ export function MemorialGarden3D({
     const applyQuality = (preset: ParkQualityPreset) => {
       if (isSoftwareGl) {
         renderer.setPixelRatio(1);
-        expandedDistricts.detailGroup.visible = preset !== 'low';
+        if (expandedDistricts) expandedDistricts.detailGroup.visible = preset !== 'low';
         requestRender();
         return;
       }
       if (preset === 'low') {
         renderer.setPixelRatio(1);
         sun.shadow.mapSize.set(1024, 1024);
-        expandedDistricts.detailGroup.visible = false;
+        if (expandedDistricts) expandedDistricts.detailGroup.visible = false;
       } else if (preset === 'medium') {
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
         sun.shadow.mapSize.set(1024, 1024);
-        expandedDistricts.detailGroup.visible = true;
+        if (expandedDistricts) expandedDistricts.detailGroup.visible = true;
       } else {
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         sun.shadow.mapSize.set(2048, 2048);
-        expandedDistricts.detailGroup.visible = true;
+        if (expandedDistricts) expandedDistricts.detailGroup.visible = true;
       }
       requestRender();
     };
@@ -3292,7 +3290,7 @@ export function MemorialGarden3D({
       }
 
       // Gently animate lake ripples, flowing creek water & fountains
-      if (!propsRef.current.reducedMotion && !isSoftwareGl) {
+      if (expandedDistricts && !propsRef.current.reducedMotion && !isSoftwareGl) {
         expandedDistricts.update(elapsed, false);
         dirty = true;
       }
@@ -3305,10 +3303,55 @@ export function MemorialGarden3D({
       rafId = requestAnimationFrame(tick);
     };
 
+    // Progressive Phase-2 hydration across short idle ticks so Frame 1 paints immediately
+    // and full park detail (benches/shrubs, 12 expanded districts, expanded forest) streams in seamlessly.
+    const hydrationSteps: Array<() => void> = [
+      () => {
+        const landscapeGroup = buildLandscapeDetails(textures);
+        scene.add(landscapeGroup);
+        dirty = true;
+      },
+      () => {
+        const built = buildExpandedParkDistricts(textures, maxAniso);
+        const currentPreset = propsRef.current.qualityPreset || 'high';
+        built.detailGroup.visible = currentPreset !== 'low';
+        expandedDistricts = built;
+        registerWaterMats(built.group, 0.7, 0.3);
+        scene.add(built.group);
+        dirty = true;
+      },
+      () => {
+        const expandedForest = buildExpandedParkForest(
+          textures,
+          leafClusterTex,
+          isSoftwareGl ? 'low' : propsRef.current.qualityPreset || 'high',
+        );
+        scene.add(expandedForest);
+        dirty = true;
+      },
+    ];
+    let hydrationIndex = 0;
+    const scheduleNextHydration = () => {
+      if (disposed || hydrationIndex >= hydrationSteps.length) return;
+      hydrationTimerId = window.setTimeout(() => {
+        hydrationTimerId = null;
+        if (disposed) return;
+        const step = hydrationSteps[hydrationIndex];
+        hydrationIndex += 1;
+        step();
+        scheduleNextHydration();
+      }, 24);
+    };
+
     rafId = requestAnimationFrame(tick);
+    scheduleNextHydration();
 
     return () => {
       disposed = true;
+      if (hydrationTimerId !== null) {
+        window.clearTimeout(hydrationTimerId);
+        hydrationTimerId = null;
+      }
       cancelAnimationFrame(rafId);
       if (resizeRafId !== null) cancelAnimationFrame(resizeRafId);
       ro.disconnect();

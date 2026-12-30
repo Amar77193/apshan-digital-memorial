@@ -3404,8 +3404,15 @@ function decisionToStreamIntent(intentClass: IntentClass): QueryIntent {
 // -----------------------------------------------------------------------------
 // Streamed Execution (Two-Stage Intent Gate -> Search ONLY When Needed)
 // -----------------------------------------------------------------------------
+export interface StreamStatusMeta {
+  detail?: string;
+  stepStatus?: 'active' | 'done';
+  durationMs?: number;
+}
+
 export interface StreamChatCallbacks {
-  onStatus: (stage: string, label: string, intent: QueryIntent) => void;
+  onStatus: (stage: string, label: string, intent: QueryIntent, meta?: StreamStatusMeta) => void;
+  onThought?: (text: string) => void;
   onSources: (payload: {
     sources: CompanionSourcePayload[];
     intent: QueryIntent;
@@ -3442,7 +3449,9 @@ export async function runCompanionChatStream(
   const totalStart = performance.now();
 
   // Phase 1: neutral status while deciding whether this message needs an archive lookup
-  cb.onStatus('understanding', 'Understanding your question...', 'general');
+  cb.onStatus('understanding', 'Understanding your question...', 'general', {
+    stepStatus: 'active',
+  });
 
   // Stage 1: Instant Rule Guardrails (0ms, zero DB reads)
   const classifyStart = performance.now();
@@ -3461,6 +3470,30 @@ export async function runCompanionChatStream(
   }
   const classifyMs = Number((performance.now() - classifyStart).toFixed(2));
   if (cb.signal?.aborted) return;
+
+  const langLabel =
+    decision.language === 'nepali'
+      ? 'Nepali'
+      : decision.language === 'romanized_nepali'
+        ? 'Romanized Nepali'
+        : 'English';
+  const understandDetail = !decision.needsSearch
+    ? decision.intentClass === 'ambiguous'
+      ? 'Needs a quick clarification before searching'
+      : decision.intentClass === 'off_topic'
+        ? 'Outside memorial archive scope'
+        : `Conversational reply (${langLabel})`
+    : decision.intentClass === 'archive_overview'
+      ? `Broad archive overview question (${langLabel})`
+      : decision.resolvedQuery.trim() && decision.resolvedQuery.trim().toLowerCase() !== input.message.trim().toLowerCase()
+        ? `Follow-up question connected to context (${langLabel})`
+        : `Archive question identified (${langLabel})`;
+
+  cb.onStatus('understanding', 'Understood your question', decisionToStreamIntent(decision.intentClass), {
+    stepStatus: 'done',
+    detail: understandDetail,
+    durationMs: Math.round(classifyMs),
+  });
 
   // Short-circuit: Non-search intents NEVER query the archive database or display Sources / Related Memories
   if (!decision.needsSearch) {
@@ -3530,7 +3563,9 @@ export async function runCompanionChatStream(
   }
 
   // Phase 2: Confirmed archive question — now notify visitor & load warm/cached public archive index
-  cb.onStatus('searching', 'Searching the memory archive...', 'general');
+  cb.onStatus('searching', 'Searching approved public records...', 'general', {
+    stepStatus: 'active',
+  });
 
   const dbStart = performance.now();
   const idx = await getArchiveIndex(false);
@@ -3581,6 +3616,14 @@ export async function runCompanionChatStream(
       metrics.questionsAsked += 1;
       metrics.cacheHits += 1;
       if (hit.sources.length > 0) metrics.groundedReplies += 1;
+      cb.onStatus('searching', 'Retrieved verified cached answer', hit.intent, {
+        stepStatus: 'done',
+        detail:
+          hit.sources.length > 0
+            ? `${hit.sources.length} approved ${hit.sources.length === 1 ? 'source' : 'sources'} matched earlier`
+            : 'Using verified cached reply',
+        durationMs: Math.round(dbRetrievalMs),
+      });
       cb.onDelta(hit.reply);
       const totalMs = Math.round(performance.now() - totalStart);
       const timing: RequestTiming = {
@@ -3623,16 +3666,58 @@ export async function runCompanionChatStream(
     isExplicitOverview,
   });
 
+  const targetCatLabels = route.targetCategories
+    .slice(0, 3)
+    .map((c) => CATEGORY_DISPLAY_NAMES[c])
+    .filter(Boolean);
+  const catScopeSuffix =
+    route.targetCategories.length > 0 && route.targetCategories.length <= 3
+      ? ` across ${targetCatLabels.join(', ')}`
+      : route.targetCategories.length > 3
+        ? ` across ${route.targetCategories.length} archive sections`
+        : '';
+
+  cb.onStatus('searching', 'Searched approved public archive', route.intent, {
+    stepStatus: 'done',
+    detail: `Checked ${idx.records.length} approved records${catScopeSuffix}`,
+    durationMs: Math.round(dbRetrievalMs + retrieval.searchMs),
+  });
+
   // 4. Assemble strictly scoped grounded context bundle
+  cb.onStatus('reviewing', 'Reviewing matching memories...', route.intent, {
+    stepStatus: 'active',
+  });
   const prepStart = performance.now();
   const evidenceBlock = buildRichContext(idx, retrieval);
   const systemInstruction = buildSystemInstruction(idx.profile?.personFullName || '');
   const { modelName, thinkingLevel } = selectModelForRoute(idx, route);
   const contextPrepMs = Number((performance.now() - prepStart).toFixed(2));
 
+  const matchCount = retrieval.primaryRanked.length;
+  const reviewDetail =
+    retrieval.responseMode === 'no_match'
+      ? 'No strong matching public records found'
+      : retrieval.responseMode === 'partial_confidence'
+        ? `Found ${matchCount} possibly related ${matchCount === 1 ? 'record' : 'records'}`
+        : `Selected ${matchCount} supporting ${matchCount === 1 ? 'record' : 'records'}`;
+
+  cb.onStatus('reviewing', 'Reviewed matching memories', route.intent, {
+    stepStatus: 'done',
+    detail: reviewDetail,
+    durationMs: Math.round(contextPrepMs),
+  });
+
   if (cb.signal?.aborted) return;
 
   // 5. Generate complete validated answer internally before revealing sources or related memories
+  cb.onStatus('composing', 'Preparing grounded reply...', route.intent, {
+    stepStatus: 'active',
+    detail:
+      thinkingLevel === 'minimal'
+        ? 'Quick synthesis from verified records'
+        : 'Carefully checking details against sources',
+  });
+
   const ai = getGeminiClient();
   const geminiStart = performance.now();
   metrics.questionsAsked += 1;
@@ -3654,6 +3739,7 @@ export async function runCompanionChatStream(
   const geminiInitMs = Number((performance.now() - geminiStart).toFixed(2));
   let firstTokenAt: number | null = null;
   let fullReply = '';
+  let emittedThoughtDelta = false;
 
   for await (const event of stream) {
     if (cb.signal?.aborted) break;
@@ -3661,16 +3747,59 @@ export async function runCompanionChatStream(
       const msg = event?.error?.message || 'Upstream streaming error occurred.';
       throw new Error(String(msg));
     }
-    if (event?.event_type === 'step.delta' && event?.delta?.type === 'text' && event.delta.text) {
-      if (firstTokenAt === null) {
-        firstTokenAt = performance.now();
+    if (event?.event_type === 'step.delta') {
+      const deltaType = event?.delta?.type;
+      if (deltaType === 'thought_summary' || deltaType === 'thought') {
+        const thoughtText =
+          typeof event.delta?.text === 'string'
+            ? event.delta.text
+            : typeof event.delta?.content?.text === 'string'
+              ? event.delta.content.text
+              : Array.isArray(event.delta?.content)
+                ? event.delta.content
+                    .filter((c: { type?: string; text?: string }) => c?.type === 'text' && typeof c.text === 'string')
+                    .map((c: { text: string }) => c.text)
+                    .join('')
+                : '';
+        if (thoughtText) {
+          emittedThoughtDelta = true;
+          cb.onThought?.(thoughtText);
+        }
+      } else if (deltaType === 'text' && event.delta.text) {
+        if (firstTokenAt === null) {
+          firstTokenAt = performance.now();
+          cb.onStatus('composing', 'Grounded reply ready', route.intent, {
+            stepStatus: 'done',
+            durationMs: Math.round(firstTokenAt - geminiStart),
+          });
+        }
+        fullReply += event.delta.text;
+        cb.onDelta(event.delta.text);
       }
-      fullReply += event.delta.text;
-      cb.onDelta(event.delta.text);
+    } else if (
+      !emittedThoughtDelta &&
+      event?.event_type === 'step.stop' &&
+      event?.step?.type === 'thought' &&
+      Array.isArray(event.step.summary)
+    ) {
+      const summaryText = event.step.summary
+        .filter((c: { type?: string; text?: string }) => c?.type === 'text' && typeof c.text === 'string')
+        .map((c: { text: string }) => c.text)
+        .join('');
+      if (summaryText) {
+        cb.onThought?.(summaryText);
+      }
     }
   }
 
   if (cb.signal?.aborted) return;
+
+  if (firstTokenAt === null) {
+    cb.onStatus('composing', 'Grounded reply ready', route.intent, {
+      stepStatus: 'done',
+      durationMs: Math.round(performance.now() - geminiStart),
+    });
+  }
 
   const endAt = performance.now();
   const ttftMs = firstTokenAt !== null ? Math.round(firstTokenAt - totalStart) : Math.round(endAt - totalStart);

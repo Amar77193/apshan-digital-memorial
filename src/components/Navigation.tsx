@@ -310,6 +310,8 @@ export function Navigation({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerFilter, setDrawerFilter] = useState('');
   const [drawerTopPx, setDrawerTopPx] = useState<number>(48);
+  const [clickingDrawerId, setClickingDrawerId] = useState<SectionId | null>(null);
+  const drawerClickTimerRef = useRef<number | null>(null);
   const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
     typeof window !== 'undefined' && window.matchMedia
       ? window.matchMedia('(min-width: 1024px)').matches
@@ -796,12 +798,45 @@ export function Navigation({
     spawnRipple(e.clientX, e.clientY);
   };
 
+  useEffect(() => {
+    return () => {
+      if (drawerClickTimerRef.current !== null) {
+        window.clearTimeout(drawerClickTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleSelect = (id: SectionId, fromNavStrip = false) => {
     justClickedNavRef.current = fromNavStrip;
     playWaterDrop(1);
+    if (drawerClickTimerRef.current !== null) {
+      window.clearTimeout(drawerClickTimerRef.current);
+      drawerClickTimerRef.current = null;
+    }
+    setClickingDrawerId(null);
     setDrawerOpen(false);
     setDrawerFilter('');
     onNavigate(id);
+  };
+
+  const handleDrawerSelect = (id: SectionId) => {
+    if (reducedMotion || engineState.paused) {
+      handleSelect(id);
+      return;
+    }
+    if (drawerClickTimerRef.current !== null) {
+      window.clearTimeout(drawerClickTimerRef.current);
+    }
+    setClickingDrawerId(id);
+    playWaterDrop(1);
+    drawerClickTimerRef.current = window.setTimeout(() => {
+      drawerClickTimerRef.current = null;
+      setClickingDrawerId(null);
+      justClickedNavRef.current = false;
+      setDrawerOpen(false);
+      setDrawerFilter('');
+      onNavigate(id);
+    }, 150);
   };
 
   const openDrawer = () => {
@@ -815,6 +850,11 @@ export function Navigation({
   };
 
   const closeDrawer = () => {
+    if (drawerClickTimerRef.current !== null) {
+      window.clearTimeout(drawerClickTimerRef.current);
+      drawerClickTimerRef.current = null;
+    }
+    setClickingDrawerId(null);
     setDrawerOpen(false);
     setDrawerFilter('');
   };
@@ -1348,46 +1388,47 @@ export function Navigation({
                   onClick={(e) => e.stopPropagation()}
                   aria-label="Memorial directory"
                   data-testid="archive-index-panel"
-                  className="fixed right-0 bottom-0 z-[71] w-[min(68vw,260px)] rounded-tl-[14px] bg-[#F7F5EF] text-[#14343C] border-t border-l border-[#3E7F8A]/22 shadow-[0_18px_42px_-12px_rgba(20,52,60,0.28),-6px_0_24px_-8px_rgba(20,52,60,0.14)] flex flex-col overflow-hidden"
+                  data-paused={engineState.paused || reducedMotion ? 'true' : 'false'}
+                  className="fixed right-0 bottom-0 z-[71] w-[min(68vw,252px)] rounded-tl-[14px] bg-[#F7F5EF] text-[#14343C] border-t border-l border-[#3E7F8A]/22 shadow-[0_18px_42px_-12px_rgba(20,52,60,0.28),-6px_0_24px_-8px_rgba(20,52,60,0.14)] flex flex-col overflow-hidden"
                 >
-                  <div className="h-[40px] min-h-[40px] px-3 border-b border-[#D8D1C6] flex items-center justify-between shrink-0">
-                    <span className="font-serif text-[16px] leading-none text-left">Archive Index</span>
+                  <div className="h-[34px] min-h-[34px] px-2.5 border-b border-[#D8D1C6] flex items-center justify-between shrink-0">
+                    <span className="font-serif text-[15px] leading-none text-left">Archive Index</span>
                     <button
                       type="button"
                       onClick={closeDrawer}
                       aria-label="Close directory"
-                      className="w-[36px] h-[36px] -mr-1.5 flex items-center justify-center rounded-md hover:bg-[#DDEDEC]/60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3E7F8A]"
+                      className="w-[28px] h-[28px] -mr-1 flex items-center justify-center rounded-md hover:bg-[#DDEDEC]/60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3E7F8A]"
                     >
-                      <X className="w-[17px] h-[17px]" strokeWidth={1.6} />
+                      <X className="w-[15px] h-[15px]" strokeWidth={1.6} />
                     </button>
                   </div>
 
-                  <div className="px-3 py-2 border-b border-[#E4DDD1] bg-[#EFECE5] shrink-0 space-y-1.5">
+                  <div className="px-2.5 py-1.5 border-b border-[#E4DDD1] bg-[#EFECE5] shrink-0 space-y-1">
                     <input
                       type="search"
                       value={drawerFilter}
                       onChange={(e) => setDrawerFilter(e.target.value)}
                       placeholder="Find any section..."
                       aria-label="Find a section in directory"
-                      className="water-drawer-search w-full h-[36px] min-h-[36px] bg-[#F7F5EF] border border-[#3E7F8A]/25 rounded-[6px] px-2.5 text-[13px] text-[#14343C] placeholder:text-[#5E767C] focus:border-[#3E7F8A] focus:outline-none text-left"
+                      className="water-drawer-search w-full h-[29px] min-h-[29px] bg-[#F7F5EF] border border-[#3E7F8A]/25 rounded-[6px] px-2 text-[12px] text-[#14343C] placeholder:text-[#5E767C] focus:border-[#3E7F8A] focus:outline-none text-left"
                     />
                     <button
                       type="button"
                       role="switch"
                       aria-checked={!engineState.paused}
                       onClick={() => setWaterPaused(!engineState.paused)}
-                      className={`w-full h-[28px] min-h-[28px] px-0.5 flex items-center justify-between gap-2 text-left text-[13px] text-[#14343C] cursor-pointer ${focusRingClass}`}
+                      className={`w-full h-[23px] min-h-[23px] px-0.5 flex items-center justify-between gap-2 text-left text-[12px] text-[#14343C] cursor-pointer ${focusRingClass}`}
                     >
                       <span className="font-normal">Water motion</span>
                       <span
                         aria-hidden="true"
-                        className={`relative inline-flex items-center w-[32px] h-[18px] rounded-full shrink-0 transition-colors duration-150 ${
+                        className={`relative inline-flex items-center w-[28px] h-[16px] rounded-full shrink-0 transition-colors duration-150 ${
                           engineState.paused ? 'bg-[#B9C5C7]' : 'bg-[#14343C]'
                         }`}
                       >
                         <span
-                          className={`inline-block w-[14px] h-[14px] rounded-full bg-[#F7F5EF] shadow-sm transition-transform duration-150 ${
-                            engineState.paused ? 'translate-x-[2px]' : 'translate-x-[16px]'
+                          className={`inline-block w-[12px] h-[12px] rounded-full bg-[#F7F5EF] shadow-sm transition-transform duration-150 ${
+                            engineState.paused ? 'translate-x-[2px]' : 'translate-x-[14px]'
                           }`}
                         />
                       </span>
@@ -1401,34 +1442,45 @@ export function Navigation({
                     className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-scroll"
                   >
                     {filteredGroups.length === 0 ? (
-                      <p className="px-3 py-6 text-center text-[13px] text-[#4F686F]">
+                      <p className="px-2.5 py-5 text-center text-[12px] text-[#4F686F]">
                         No section matches “{drawerFilter}”.
                       </p>
                     ) : (
                       filteredGroups.map(({ group, items }, groupIdx) => (
-                        <div key={group} className={groupIdx === 0 ? 'pt-1.5' : 'pt-2.5'}>
-                          <div className="px-3 pb-1 text-[11px] uppercase tracking-[0.1em] text-[#3E7F8A] font-medium text-left">
+                        <div key={group} className={groupIdx === 0 ? 'pt-1' : 'pt-1.5'}>
+                          <div className="px-2.5 pb-0.5 text-[9.5px] uppercase tracking-[0.11em] text-[#3E7F8A] font-medium text-left">
                             {group}
                           </div>
-                          <div className="flex flex-col divide-y divide-[#E4DDD1] border-t border-b border-[#E4DDD1]">
+                          <div className="flex flex-col divide-y divide-[#E4DDD1]/80 border-t border-b border-[#E4DDD1]/80">
                             {items.map((sec) => {
                               const isActive = activeSection === sec.id;
+                              const isPressed = clickingDrawerId === sec.id;
                               return (
                                 <button
                                   key={sec.id}
                                   type="button"
-                                  onClick={() => handleSelect(sec.id)}
-                                  className={`w-full h-[40px] min-h-[40px] px-3 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#3E7F8A] ${
-                                    isActive
-                                      ? 'bg-[#DDEDEC]/60 text-[#14343C] font-medium'
-                                      : 'bg-transparent text-[#14343C] hover:bg-[#DDEDEC]/35'
+                                  data-active={isActive ? 'true' : undefined}
+                                  data-pressed={isPressed ? 'true' : undefined}
+                                  onClick={() => handleDrawerSelect(sec.id)}
+                                  className={`water-drawer-item w-full h-[29px] min-h-[29px] px-2.5 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#3E7F8A] ${
+                                    isActive ? 'text-[#14343C] font-medium' : 'text-[#14343C]'
                                   }`}
                                 >
-                                  <span className="font-serif text-[14px] leading-tight truncate">
+                                  <span aria-hidden="true" className="water-drawer-item-fill">
+                                    <span className="water-drawer-item-crest">
+                                      <svg viewBox="0 0 120 8" preserveAspectRatio="none" className="w-1/2 h-full block shrink-0">
+                                        <path d="M0 4 Q 30 0, 60 4 T 120 4 L 120 8 L 0 8 Z" fill="rgba(191,224,224,0.85)" />
+                                      </svg>
+                                      <svg viewBox="0 0 120 8" preserveAspectRatio="none" className="w-1/2 h-full block shrink-0">
+                                        <path d="M0 4 Q 30 0, 60 4 T 120 4 L 120 8 L 0 8 Z" fill="rgba(191,224,224,0.85)" />
+                                      </svg>
+                                    </span>
+                                  </span>
+                                  <span className="relative z-10 font-serif text-[13px] leading-none truncate">
                                     {sec.label}
                                   </span>
                                   {sec.badge === 'In Progress' && (
-                                    <span className="shrink-0 text-[11px] font-sans font-normal lowercase text-[#5A757C]/80">
+                                    <span className="water-drawer-item-meta relative z-10 shrink-0 text-[10px] font-sans font-normal lowercase text-[#5A757C]/80 transition-colors">
                                       soon
                                     </span>
                                   )}
@@ -1440,7 +1492,7 @@ export function Navigation({
                       ))
                     )}
 
-                    <p className="px-3 py-3 text-[11px] leading-snug text-[#4F686F] text-left">
+                    <p className="px-2.5 py-2 text-[10.5px] leading-snug text-[#4F686F] text-left">
                       Visitors may explore freely without an account. All public contributions pass moderation before appearing in the archive.
                     </p>
                   </div>

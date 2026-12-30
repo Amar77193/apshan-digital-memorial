@@ -932,6 +932,129 @@
   will-change: transform;
 }
 
+/* Compact Archive Index option with rising wavy water-fill on hover, focus, and click */
+.water-drawer-item {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: transparent;
+  transition: color 220ms ease, background-color 220ms ease;
+}
+
+.water-drawer-item[data-active='true'] {
+  background-color: rgba(221, 237, 236, 0.56);
+}
+
+.water-drawer-item-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 165%;
+  background: linear-gradient(
+    180deg,
+    rgba(191, 224, 224, 0.86) 0%,
+    rgba(130, 186, 191, 0.56) 55%,
+    rgba(62, 127, 138, 0.34) 100%
+  );
+  transform: translate3d(0, 108%, 0);
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform;
+}
+
+.water-drawer-item:hover .water-drawer-item-fill,
+.water-drawer-item:focus-visible .water-drawer-item-fill {
+  transform: translate3d(0, 10%, 0);
+}
+
+.water-drawer-item:active .water-drawer-item-fill,
+.water-drawer-item[data-pressed='true'] .water-drawer-item-fill {
+  transform: translate3d(0, -4%, 0);
+  transition-duration: 180ms;
+  background: linear-gradient(
+    180deg,
+    rgba(95, 158, 166, 0.9) 0%,
+    rgba(62, 127, 138, 0.84) 100%
+  );
+}
+
+.water-drawer-item:active,
+.water-drawer-item[data-pressed='true'] {
+  color: #F7F5EF;
+}
+
+.water-drawer-item:active .water-drawer-item-meta,
+.water-drawer-item[data-pressed='true'] .water-drawer-item-meta {
+  color: rgba(247, 245, 239, 0.86);
+}
+
+.water-drawer-item-crest {
+  position: absolute;
+  left: 0;
+  top: -7px;
+  width: 200%;
+  height: 8px;
+  display: flex;
+  animation: contribute-wave-shift 3.2s linear infinite;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.water-drawer-item-crest path {
+  fill: rgba(191, 224, 224, 0.85);
+  transition: fill 180ms ease;
+}
+
+.water-drawer-item:active .water-drawer-item-crest path,
+.water-drawer-item[data-pressed='true'] .water-drawer-item-crest path {
+  fill: rgba(95, 158, 166, 0.92);
+}
+
+.water-drawer-item[data-active='true'] .water-drawer-item-crest path {
+  fill: rgba(164, 208, 210, 0.86);
+}
+
+.water-drawer-item[data-active='true']:active .water-drawer-item-crest path,
+.water-drawer-item[data-active='true'][data-pressed='true'] .water-drawer-item-crest path {
+  fill: rgba(95, 158, 166, 0.92);
+}
+
+.water-drawer-item[data-active='true'] .water-drawer-item-fill {
+  background: linear-gradient(
+    180deg,
+    rgba(164, 208, 210, 0.86) 0%,
+    rgba(62, 127, 138, 0.38) 100%
+  );
+}
+
+.water-drawer-item[data-active='true']:active .water-drawer-item-fill,
+.water-drawer-item[data-active='true'][data-pressed='true'] .water-drawer-item-fill {
+  background: linear-gradient(
+    180deg,
+    rgba(95, 158, 166, 0.92) 0%,
+    rgba(62, 127, 138, 0.88) 100%
+  );
+}
+
+[data-paused='true'] .water-drawer-item-crest {
+  animation: none;
+}
+
+[data-paused='true'] .water-drawer-item-fill {
+  transition-duration: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .water-drawer-item-crest {
+    animation: none;
+  }
+  .water-drawer-item-fill {
+    transition-duration: 0ms;
+  }
+}
+
 /* Muted translucent droplet-style "soon" pills (layered so Tailwind display utilities win cleanly) */
 @layer components {
   .nav-soon-droplet {
