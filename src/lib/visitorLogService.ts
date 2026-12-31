@@ -8,6 +8,10 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  Timestamp,
+  where,
+  writeBatch,
+  type QueryConstraint,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import type { VisitorEventType, VisitorGpsStatus, VisitorLogEntry } from '../types/memorial';
@@ -241,13 +245,30 @@ export async function recordVisitorLog(input: {
   }
 }
 
-export async function loadVisitorLogs(maxRows = 150): Promise<VisitorLogEntry[]> {
+export interface LoadVisitorLogsOptions {
+  maxRows?: number;
+  startDate?: Date | null;
+  endDate?: Date | null;
+}
+
+export async function loadVisitorLogs(
+  optionsOrMaxRows: number | LoadVisitorLogsOptions = 150,
+): Promise<VisitorLogEntry[]> {
+  const opts: LoadVisitorLogsOptions =
+    typeof optionsOrMaxRows === 'number' ? { maxRows: optionsOrMaxRows } : optionsOrMaxRows;
+  const cappedRows = Math.max(1, Math.min(500, opts.maxRows ?? 250));
+
   try {
-    const q = query(
-      collection(db, 'visitorLogs'),
-      orderBy('createdAt', 'desc'),
-      limit(Math.max(1, Math.min(300, maxRows))),
-    );
+    const constraints: QueryConstraint[] = [];
+    if (opts.startDate && !Number.isNaN(opts.startDate.getTime())) {
+      constraints.push(where('createdAt', '>=', Timestamp.fromDate(opts.startDate)));
+    }
+    if (opts.endDate && !Number.isNaN(opts.endDate.getTime())) {
+      constraints.push(where('createdAt', '<=', Timestamp.fromDate(opts.endDate)));
+    }
+    constraints.push(orderBy('createdAt', 'desc'), limit(cappedRows));
+
+    const q = query(collection(db, 'visitorLogs'), ...constraints);
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<VisitorLogEntry, 'id'>) }));
   } catch (err) {
@@ -261,6 +282,29 @@ export async function deleteVisitorLog(id: string): Promise<void> {
     await deleteDoc(doc(db, 'visitorLogs', id));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `visitorLogs/${id}`);
+    throw err;
+  }
+}
+
+export async function deleteVisitorLogsBatch(ids: string[]): Promise<number> {
+  const uniqueIds = Array.from(
+    new Set(ids.map((id) => id.trim()).filter((id) => id.length > 0)),
+  );
+  if (uniqueIds.length === 0) return 0;
+
+  const CHUNK_SIZE = 450;
+  try {
+    for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
+      const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const id of chunk) {
+        batch.delete(doc(db, 'visitorLogs', id));
+      }
+      await batch.commit();
+    }
+    return uniqueIds.length;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, 'visitorLogs');
     throw err;
   }
 }
