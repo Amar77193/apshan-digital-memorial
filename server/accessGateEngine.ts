@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
 import { DEFAULT_MODEL, verifyAdminRequest } from './companionEngine.ts';
 import { evaluateStageOneAnswer } from './accessGateMatcher.ts';
+import { sanitizeArchiveUrl } from '../src/lib/urlSecurity.ts';
 import {
   decryptJsonEnvelope,
   encryptJsonEnvelope,
@@ -426,19 +427,7 @@ function stripPayloadPublic(payload: RawPayloadDoc): CloseFriendPayloadPublic {
 }
 
 function sanitizeSafeUrl(raw: string): string {
-  const trimmed = raw.trim().replace(/[\r\n]/g, '');
-  if (!trimmed || trimmed.length > 2000) return '';
-  if (/^fsmedia:[a-zA-Z0-9_-]+$/.test(trimmed)) return trimmed;
-  if (
-    (trimmed.startsWith('/src/assets/') || trimmed.startsWith('/assets/')) &&
-    !trimmed.includes('..')
-  ) {
-    return trimmed;
-  }
-  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
-    return trimmed;
-  }
-  return '';
+  return sanitizeArchiveUrl(raw, 2000);
 }
 
 function sanitizeAttachments(rawList: unknown): CloseFriendAttachment[] {

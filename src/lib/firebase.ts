@@ -9,6 +9,13 @@ import {
 } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
+import {
+  isValidOptionalArchiveUrl,
+  sanitizeArchiveUrl,
+  sanitizeExternalUrl,
+} from './urlSecurity';
+
+export { sanitizeExternalUrl };
 
 const app = initializeApp(firebaseConfig);
 
@@ -111,29 +118,11 @@ export function createDocumentId(prefix: string): string {
 }
 
 export function sanitizeUrl(url: string): string {
-  const trimmed = url.trim().replace(/[\r\n]/g, '');
-  if (!trimmed) return '';
-  if (/^fsmedia:[a-zA-Z0-9_-]+$/.test(trimmed)) {
-    return trimmed.slice(0, 140);
-  }
-  const isLocalAsset =
-    (trimmed.startsWith('/src/assets/') || trimmed.startsWith('/assets/')) &&
-    !trimmed.includes('..');
-  if (trimmed.startsWith('https://') || isLocalAsset) {
-    return trimmed.slice(0, 1500);
-  }
-  return '';
+  return sanitizeArchiveUrl(url, 1500);
 }
 
 export function isValidOptionalUrl(url: string): boolean {
-  const trimmed = url.trim();
-  if (!trimmed) return true;
-  if (trimmed.length > 1500 || /[\r\n]/.test(trimmed)) return false;
-  if (/^fsmedia:[a-zA-Z0-9_-]+$/.test(trimmed)) return true;
-  const isLocalAsset =
-    (trimmed.startsWith('/src/assets/') || trimmed.startsWith('/assets/')) &&
-    !trimmed.includes('..');
-  return trimmed.startsWith('https://') || isLocalAsset;
+  return isValidOptionalArchiveUrl(url, 1500);
 }
 
 export async function testConnection(): Promise<{ online: boolean; offlineError: boolean }> {

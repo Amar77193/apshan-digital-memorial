@@ -27,6 +27,7 @@ import {
   testWorkspaceConnection,
   WorkspaceAuthExpiredError,
 } from '../../lib/googleWorkspace';
+import { sanitizeExternalUrl } from '../../lib/firebase';
 import { formatTimestamp } from '../../lib/memorialService';
 import {
   DEFAULT_CONTRIBUTION_ADMIN_SETTINGS,
@@ -678,12 +679,13 @@ export function ContributionSettingsTab({
           </div>
         </div>
 
-        {formConfigured && (
+        {formConfigured && sanitizeExternalUrl(publicCfg.googleFormUrl) && (
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <a
-              href={publicCfg.googleFormUrl}
+              href={sanitizeExternalUrl(publicCfg.googleFormUrl)}
               target="_blank"
               rel="noopener noreferrer"
+              referrerPolicy="no-referrer"
               className="inline-flex items-center gap-1.5 text-xs text-[#445648] underline hover:text-[#232323]"
             >
               <ExternalLink className="w-3.5 h-3.5" />
@@ -778,24 +780,26 @@ export function ContributionSettingsTab({
           </label>
 
           {/* Manual Review Fallback Links */}
-          {(adminCfg.spreadsheetUrl || adminCfg.driveFolderUrl) && (
+          {(sanitizeExternalUrl(adminCfg.spreadsheetUrl) || sanitizeExternalUrl(adminCfg.driveFolderUrl)) && (
             <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
-              {adminCfg.spreadsheetUrl && (
+              {sanitizeExternalUrl(adminCfg.spreadsheetUrl) && (
                 <a
-                  href={adminCfg.spreadsheetUrl}
+                  href={sanitizeExternalUrl(adminCfg.spreadsheetUrl)}
                   target="_blank"
                   rel="noopener noreferrer"
+                  referrerPolicy="no-referrer"
                   className="inline-flex items-center gap-1.5 text-[#445648] underline hover:text-[#232323]"
                 >
                   <Sheet className="w-3.5 h-3.5" />
                   <span>Open response spreadsheet manually</span>
                 </a>
               )}
-              {adminCfg.driveFolderUrl && (
+              {sanitizeExternalUrl(adminCfg.driveFolderUrl) && (
                 <a
-                  href={adminCfg.driveFolderUrl}
+                  href={sanitizeExternalUrl(adminCfg.driveFolderUrl)}
                   target="_blank"
                   rel="noopener noreferrer"
+                  referrerPolicy="no-referrer"
                   className="inline-flex items-center gap-1.5 text-[#445648] underline hover:text-[#232323]"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />

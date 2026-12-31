@@ -339,6 +339,7 @@ export function ContributeArchiveSection({
                     href={validFormUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    referrerPolicy="no-referrer"
                     className="inline-flex items-center justify-center gap-2 px-6 py-3.5 min-h-[48px] bg-[#232323] text-[#F5F1E9] text-sm font-medium tracking-[0.04em] hover:bg-[#445648] transition-colors"
                   >
                     <Upload className="w-4 h-4" />
@@ -375,6 +376,7 @@ export function ContributeArchiveSection({
                         title="Upload Your Memory — Google Form"
                         className="w-full h-[380px] sm:h-[420px] border-0"
                         loading="lazy"
+                        referrerPolicy="no-referrer"
                         allow="camera; microphone"
                       >
                         Loading upload form...

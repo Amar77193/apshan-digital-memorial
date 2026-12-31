@@ -1,5 +1,6 @@
 import { Play } from 'lucide-react';
 import { sanitizeUrl } from '../lib/firebase';
+import { extractSafeYouTubeVideoId, sanitizeExternalUrl } from '../lib/urlSecurity';
 
 export type ParsedVideo =
   | { type: 'iframe'; embedUrl: string; thumbnailUrl: string; provider: 'YouTube' | 'Vimeo' | 'Google Drive' }
@@ -10,43 +11,54 @@ export function parseVideoSource(rawUrl: string): ParsedVideo {
   const safe = sanitizeUrl(rawUrl);
   if (!safe) return null;
 
-  // YouTube (watch, youtu.be, shorts, embed)
-  const ytMatch =
-    safe.match(/(?:youtube\.com\/(?:watch\?.*?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{6,15})/) ||
-    null;
-  if (ytMatch?.[1]) {
-    const id = ytMatch[1];
-    return {
-      type: 'iframe',
-      embedUrl: `https://www.youtube.com/embed/${id}?rel=0`,
-      thumbnailUrl: `https://img.youtube.com/vi/${id}/hqdefault.jpg`,
-      provider: 'YouTube',
-    };
-  }
+  const extSafe = sanitizeExternalUrl(safe);
+  if (extSafe) {
+    // YouTube (verified hostname + video ID)
+    const ytId = extractSafeYouTubeVideoId(extSafe);
+    if (ytId) {
+      return {
+        type: 'iframe',
+        embedUrl: `https://www.youtube.com/embed/${ytId}?rel=0`,
+        thumbnailUrl: `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`,
+        provider: 'YouTube',
+      };
+    }
 
-  // Vimeo
-  const vimeoMatch = safe.match(/vimeo\.com\/(?:video\/)?(\d{6,14})/) || null;
-  if (vimeoMatch?.[1]) {
-    return {
-      type: 'iframe',
-      embedUrl: `https://player.vimeo.com/video/${vimeoMatch[1]}`,
-      thumbnailUrl: '',
-      provider: 'Vimeo',
-    };
-  }
+    try {
+      const parsed = new URL(extSafe);
+      const host = parsed.hostname.toLowerCase();
 
-  // Google Drive shared file link
-  const driveMatch =
-    safe.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]{10,})/) ||
-    safe.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]{10,})/) ||
-    null;
-  if (driveMatch?.[1]) {
-    return {
-      type: 'iframe',
-      embedUrl: `https://drive.google.com/file/d/${driveMatch[1]}/preview`,
-      thumbnailUrl: '',
-      provider: 'Google Drive',
-    };
+      // Vimeo (verified hostname)
+      if (host === 'vimeo.com' || host === 'www.vimeo.com' || host === 'player.vimeo.com') {
+        const vimeoMatch = parsed.pathname.match(/^\/(?:video\/)?(\d{6,14})(?:\/|$)/);
+        if (vimeoMatch?.[1]) {
+          return {
+            type: 'iframe',
+            embedUrl: `https://player.vimeo.com/video/${vimeoMatch[1]}`,
+            thumbnailUrl: '',
+            provider: 'Vimeo',
+          };
+        }
+      }
+
+      // Google Drive shared file link (verified hostname)
+      if (host === 'drive.google.com') {
+        const fileMatch = parsed.pathname.match(/^\/file\/d\/([a-zA-Z0-9_-]{10,160})(?:\/|$)/);
+        const queryId = parsed.pathname === '/open' ? parsed.searchParams.get('id') || '' : '';
+        const driveId =
+          fileMatch?.[1] || (/^[a-zA-Z0-9_-]{10,160}$/.test(queryId) ? queryId : '');
+        if (driveId) {
+          return {
+            type: 'iframe',
+            embedUrl: `https://drive.google.com/file/d/${driveId}/preview`,
+            thumbnailUrl: '',
+            provider: 'Google Drive',
+          };
+        }
+      }
+    } catch {
+      return null;
+    }
   }
 
   // Direct video file or Storage URL
@@ -85,7 +97,7 @@ export function VideoPlayer({
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowFullScreen
           loading="lazy"
-          referrerPolicy="strict-origin-when-cross-origin"
+          referrerPolicy={parsed.provider === 'YouTube' ? 'strict-origin-when-cross-origin' : 'no-referrer'}
         />
       </div>
     );

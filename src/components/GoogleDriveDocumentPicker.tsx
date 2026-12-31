@@ -31,6 +31,7 @@ import {
   type DriveDocumentFilter,
   type DriveDocumentListItem,
 } from '../lib/googleWorkspace';
+import { sanitizeExternalUrl } from '../lib/firebase';
 import { validateGoogleDriveUrl, getDriveViewUrl } from '../lib/driveContributions';
 import {
   formatDocumentFileSize,
@@ -476,15 +477,18 @@ export function GoogleDriveDocumentPicker({
                 <Eye className="w-3 h-3" />
                 {previewOpen ? 'Hide preview' : 'Preview'}
               </button>
-              <a
-                href={value.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#CFC7B9] bg-[#F5F1E9] text-[11px] text-[#232323] hover:border-[#232323]"
-              >
-                <ExternalLink className="w-3 h-3" />
-                Open
-              </a>
+              {sanitizeExternalUrl(value.url) && (
+                <a
+                  href={sanitizeExternalUrl(value.url)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  referrerPolicy="no-referrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#CFC7B9] bg-[#F5F1E9] text-[11px] text-[#232323] hover:border-[#232323]"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  Open
+                </a>
+              )}
               {hasToken && selectedDriveItem && !selectedDriveItem.isPublicAnyone && (
                 <button
                   type="button"
@@ -550,6 +554,7 @@ export function GoogleDriveDocumentPicker({
                   title={`Preview of ${value.name}`}
                   src={previewBlobUrl || getDocumentDrivePreviewUrl(value)}
                   className="w-full h-[320px] border-0"
+                  referrerPolicy="no-referrer"
                   allow="autoplay"
                 />
               )}

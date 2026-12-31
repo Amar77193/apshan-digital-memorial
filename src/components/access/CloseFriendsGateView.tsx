@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useAccessGate } from '../../context/AccessGateContext';
 import { useResolvedMediaUrl } from '../../lib/freeMediaStore';
-import { sanitizeUrl } from '../../lib/firebase';
+import { sanitizeExternalUrl, sanitizeUrl } from '../../lib/firebase';
 import type {
   AccessGateCollectionKey,
   CloseFriendAttachment,
@@ -280,6 +280,7 @@ const ResolvedAttachmentCard: React.FC<{ attachment: CloseFriendAttachment }> = 
 }) => {
   const resolvedUrl = useResolvedMediaUrl(attachment.url);
   const safeHref = sanitizeUrl(resolvedUrl || attachment.url);
+  const safeExternalHref = sanitizeExternalUrl(resolvedUrl || attachment.url);
 
   const iconForType = () => {
     switch (attachment.type) {
@@ -308,11 +309,12 @@ const ResolvedAttachmentCard: React.FC<{ attachment: CloseFriendAttachment }> = 
             )}
           </div>
         </div>
-        {safeHref && (
+        {safeExternalHref && (
           <a
-            href={safeHref}
+            href={safeExternalHref}
             target="_blank"
             rel="noopener noreferrer"
+            referrerPolicy="no-referrer"
             className="inline-flex items-center gap-[4px] text-[12px] text-[#445648] hover:underline shrink-0 min-h-[32px]"
           >
             <span>Open</span>

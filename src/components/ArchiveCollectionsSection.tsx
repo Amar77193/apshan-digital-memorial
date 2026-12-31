@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, Eye, FileText, Lock, MapPin, P
 import { ArchiveImage } from './ArchiveImage';
 import { ItemAccessGateShell } from './access/CloseFriendsGateView';
 import { useAccessGate } from '../context/AccessGateContext';
-import { sanitizeUrl } from '../lib/firebase';
+import { sanitizeExternalUrl } from '../lib/firebase';
 import {
   getDocumentDrivePreviewUrl,
   getDocumentTypeBadge,
@@ -46,6 +46,16 @@ export function SocialArchiveSection({
   onNavigate: (section: SectionId) => void;
 }) {
   const [platform, setPlatform] = useState<SocialPlatform | 'all'>('all');
+  const { getPayloadForItem, getGateById, isGateUnlocked } = useAccessGate();
+  const isPostLocked = useCallback(
+    (id: string) => {
+      const p = getPayloadForItem('socialPosts', id);
+      if (!p || p.appearance !== 'close_preview_only') return false;
+      const g = getGateById(p.gateId);
+      return Boolean(g && !isGateUnlocked(g.id));
+    },
+    [getPayloadForItem, getGateById, isGateUnlocked],
+  );
 
   const filtered = useMemo(
     () => (platform === 'all' ? posts : posts.filter((p) => p.platform === platform)),
@@ -96,21 +106,31 @@ export function SocialArchiveSection({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
             {filtered.map((post) => {
-              const safeOriginal = sanitizeUrl(post.originalUrl);
+              const locked = isPostLocked(post.id);
+              const safeOriginal = locked ? '' : sanitizeExternalUrl(post.originalUrl);
               return (
                 <article
                   key={post.id}
                   className="border border-[#D8D1C6] bg-[#FAF7F2] flex flex-col justify-between text-center sm:text-left"
                 >
                   <div>
-                    {post.mediaUrl && (
-                      <div className="aspect-[4/3] overflow-hidden bg-[#E9E1D5] border-b border-[#E3DDD2]">
-                        <ArchiveImage
-                          src={post.mediaUrl}
-                          alt={post.title}
-                          className="w-full h-full object-cover"
-                        />
+                    {locked ? (
+                      <div className="aspect-[4/3] bg-[#EFE9DF] border-b border-[#E3DDD2] flex flex-col items-center justify-center gap-2 px-4 text-center">
+                        <Lock className="w-6 h-6 text-[#8B7460]" strokeWidth={1.6} />
+                        <p className="text-[11px] uppercase tracking-[0.14em] text-[#8B7460] font-medium">
+                          Close Friends Only
+                        </p>
                       </div>
+                    ) : (
+                      post.mediaUrl && (
+                        <div className="aspect-[4/3] overflow-hidden bg-[#E9E1D5] border-b border-[#E3DDD2]">
+                          <ArchiveImage
+                            src={post.mediaUrl}
+                            alt={post.title}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )
                     )}
                     <div className="p-6 space-y-3">
                       <div className="text-[11px] uppercase tracking-[0.1em] text-[#6E5B4A] tabular-nums">
@@ -118,25 +138,34 @@ export function SocialArchiveSection({
                         {post.datePrecision === 'approximate' ? ' (approx.)' : ''}
                       </div>
                       <h2 className="font-serif text-2xl leading-snug">{post.title}</h2>
-                      {post.caption && (
-                        <p className="text-sm text-[#4A4640] leading-relaxed whitespace-pre-line">
-                          {post.caption}
+                      {locked ? (
+                        <p className="text-xs text-[#6B655B] leading-relaxed">
+                          Original post details and external link are reserved for close friends and relatives.
                         </p>
-                      )}
-                      {post.commentsContext && (
-                        <p className="text-xs font-serif italic text-[#685545] pt-2 border-t border-[#E4DDD1]">
-                          {post.commentsContext}
-                        </p>
+                      ) : (
+                        <>
+                          {post.caption && (
+                            <p className="text-sm text-[#4A4640] leading-relaxed whitespace-pre-line">
+                              {post.caption}
+                            </p>
+                          )}
+                          {post.commentsContext && (
+                            <p className="text-xs font-serif italic text-[#685545] pt-2 border-t border-[#E4DDD1]">
+                              {post.commentsContext}
+                            </p>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
                   <div className="px-6 py-4 border-t border-[#E4DDD1] flex flex-wrap items-center justify-center sm:justify-between gap-3 text-xs text-[#6E675E]">
-                    <span className="truncate">{post.sourceLabel || 'Archive record'}</span>
-                    {safeOriginal && safeOriginal.startsWith('https://') && (
+                    <span className="truncate">{locked ? 'Protected record' : post.sourceLabel || 'Archive record'}</span>
+                    {safeOriginal && (
                       <a
                         href={safeOriginal}
                         target="_blank"
                         rel="noopener noreferrer"
+                        referrerPolicy="no-referrer"
                         className="inline-flex items-center gap-1 text-[#232323] underline underline-offset-4 shrink-0"
                       >
                         Original <ExternalLink className="w-3 h-3" />
@@ -171,6 +200,16 @@ export function SharedLinksSection({
 }) {
   const [availabilityFilter, setAvailabilityFilter] = useState<LinkAvailability | 'all'>('all');
   const [platformFilter, setPlatformFilter] = useState<string>('all');
+  const { getPayloadForItem, getGateById, isGateUnlocked } = useAccessGate();
+  const isLinkLocked = useCallback(
+    (id: string) => {
+      const p = getPayloadForItem('sharedLinks', id);
+      if (!p || p.appearance !== 'close_preview_only') return false;
+      const g = getGateById(p.gateId);
+      return Boolean(g && !isGateUnlocked(g.id));
+    },
+    [getPayloadForItem, getGateById, isGateUnlocked],
+  );
 
   const platforms = useMemo(() => {
     const s = new Set<string>();
@@ -244,22 +283,30 @@ export function SharedLinksSection({
         ) : (
           <div className="divide-y divide-[#D8D1C6] border-y border-[#D8D1C6] bg-[#FAF7F2]">
             {filtered.map((link) => {
-              const safeHref = sanitizeUrl(link.url);
+              const locked = isLinkLocked(link.id);
+              const safeHref = locked ? '' : sanitizeExternalUrl(link.url);
               return (
                 <article
                   key={link.id}
                   className="p-6 md:p-7 flex flex-col md:flex-row items-center md:items-start justify-between gap-6 text-center md:text-left"
                 >
                   <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 max-w-3xl">
-                    {link.previewUrl && (
-                      <div className="w-36 h-24 sm:w-40 sm:h-24 shrink-0 overflow-hidden border border-[#D8D1C6] bg-[#E9E1D5]">
-                        <ArchiveImage
-                          src={link.previewUrl}
-                          alt={link.title}
-                          fallbackTitle={link.title}
-                          className="w-full h-full object-cover"
-                        />
+                    {locked ? (
+                      <div className="w-36 h-24 sm:w-40 sm:h-24 shrink-0 border border-[#D8D1C6] bg-[#EFE9DF] flex flex-col items-center justify-center gap-1 text-[#8B7460]">
+                        <Lock className="w-4 h-4" strokeWidth={1.6} />
+                        <span className="text-[10px] uppercase tracking-[0.12em]">Protected</span>
                       </div>
+                    ) : (
+                      link.previewUrl && (
+                        <div className="w-36 h-24 sm:w-40 sm:h-24 shrink-0 overflow-hidden border border-[#D8D1C6] bg-[#E9E1D5]">
+                          <ArchiveImage
+                            src={link.previewUrl}
+                            alt={link.title}
+                            fallbackTitle={link.title}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )
                     )}
                     <div className="space-y-2 min-w-0">
                       <div className="text-[11px] uppercase tracking-[0.08em] text-[#6E5B4A] tabular-nums">
@@ -268,21 +315,34 @@ export function SharedLinksSection({
                         {AVAILABILITY_LABELS[link.availability]}
                       </div>
                       <h2 className="font-serif text-2xl text-[#232323]">{link.title}</h2>
-                      {link.description && (
-                        <p className="text-sm text-[#4A4640] leading-relaxed">{link.description}</p>
+                      {locked ? (
+                        <p className="text-xs text-[#6B655B] leading-relaxed">
+                          This link and its details are reserved for close friends and relatives.
+                        </p>
+                      ) : (
+                        <>
+                          {link.description && (
+                            <p className="text-sm text-[#4A4640] leading-relaxed">{link.description}</p>
+                          )}
+                          <div className="text-xs text-[#6E675E] space-x-3 pt-1">
+                            {link.sharedBy && <span>Shared by {link.sharedBy}</span>}
+                            {link.conversationRef && <span>· From: {link.conversationRef}</span>}
+                          </div>
+                        </>
                       )}
-                      <div className="text-xs text-[#6E675E] space-x-3 pt-1">
-                        {link.sharedBy && <span>Shared by {link.sharedBy}</span>}
-                        {link.conversationRef && <span>· From: {link.conversationRef}</span>}
-                      </div>
                     </div>
                   </div>
                   <div className="shrink-0">
-                    {safeHref && safeHref.startsWith('https://') ? (
+                    {locked ? (
+                      <span className="inline-flex items-center gap-1.5 text-xs text-[#8B7460]">
+                        <Lock className="w-3.5 h-3.5" /> Close Friends Only
+                      </span>
+                    ) : safeHref ? (
                       <a
                         href={safeHref}
                         target="_blank"
                         rel="noopener noreferrer"
+                        referrerPolicy="no-referrer"
                         className="inline-flex items-center gap-2 px-4 py-2 border border-[#B8B3AA] text-xs hover:border-[#232323] whitespace-nowrap"
                       >
                         Visit link <ExternalLink className="w-3.5 h-3.5" />
@@ -366,6 +426,16 @@ export function FavoritesSection({
   const [lastStep, setLastStep] = useState<1 | -1>(1);
   const [paused, setPaused] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const { getPayloadForItem, getGateById, isGateUnlocked } = useAccessGate();
+  const isFavoriteLocked = useCallback(
+    (id: string) => {
+      const p = getPayloadForItem('favorites', id);
+      if (!p || p.appearance !== 'close_preview_only') return false;
+      const g = getGateById(p.gateId);
+      return Boolean(g && !isGateUnlocked(g.id));
+    },
+    [getPayloadForItem, getGateById, isGateUnlocked],
+  );
 
   const filtered = useMemo(
     () => (kind === 'all' ? items : items.filter((i) => i.kind === kind)),
@@ -561,8 +631,9 @@ export function FavoritesSection({
                   {chainItems.map(({ item, slot, deckPos }) => {
                     const target = FAV_DESKTOP_SLOTS[slot] || FAV_DESKTOP_SLOTS[3];
                     const isFront = slot === 0;
-                    const safeUrl = sanitizeUrl(item.sourceUrl);
-                    const hasExternal = Boolean(safeUrl && safeUrl.startsWith('https://'));
+                    const locked = isFavoriteLocked(item.id);
+                    const safeUrl = locked ? '' : sanitizeExternalUrl(item.sourceUrl);
+                    const hasExternal = Boolean(safeUrl);
                     return (
                       <motion.div
                         key={item.id}
@@ -598,7 +669,14 @@ export function FavoritesSection({
                             : 'shadow-[0_18px_36px_-22px_rgba(35,35,35,0.32)] cursor-pointer hover:border-[#617565]'
                         }`}
                       >
-                        {item.relatedMediaUrl ? (
+                        {locked ? (
+                          <div className="relative aspect-[16/9] max-h-[265px] w-full overflow-hidden border border-[#E4DDD1] bg-[#EFE9DF] flex flex-col items-center justify-center gap-2 text-[#8B7460]">
+                            <Lock className="w-6 h-6" strokeWidth={1.6} />
+                            <span className="text-[11px] uppercase tracking-[0.14em] font-medium">
+                              Close Friends Only
+                            </span>
+                          </div>
+                        ) : item.relatedMediaUrl ? (
                           <div className="relative aspect-[16/9] max-h-[265px] w-full overflow-hidden border border-[#E4DDD1] bg-[#E9E1D5]">
                             <ArchiveImage
                               src={item.relatedMediaUrl}
@@ -655,6 +733,7 @@ export function FavoritesSection({
                               href={safeUrl}
                               target="_blank"
                               rel="noopener noreferrer"
+                              referrerPolicy="no-referrer"
                               onClick={(e) => e.stopPropagation()}
                               className="inline-flex items-center gap-1.5 text-[#232323] underline underline-offset-4 hover:text-[#445648]"
                             >
@@ -693,8 +772,9 @@ export function FavoritesSection({
                   {chainItems.slice(0, 3).map(({ item, slot, deckPos }) => {
                     const target = FAV_MOBILE_SLOTS[slot] || FAV_MOBILE_SLOTS[2];
                     const isFront = slot === 0;
-                    const safeUrl = sanitizeUrl(item.sourceUrl);
-                    const hasExternal = Boolean(safeUrl && safeUrl.startsWith('https://'));
+                    const locked = isFavoriteLocked(item.id);
+                    const safeUrl = locked ? '' : sanitizeExternalUrl(item.sourceUrl);
+                    const hasExternal = Boolean(safeUrl);
                     return (
                       <motion.div
                         key={item.id}
@@ -724,7 +804,14 @@ export function FavoritesSection({
                           isFront ? '' : 'cursor-pointer'
                         }`}
                       >
-                        {item.relatedMediaUrl ? (
+                        {locked ? (
+                          <div className="relative aspect-[16/9] w-full overflow-hidden border border-[#E4DDD1] bg-[#EFE9DF] flex flex-col items-center justify-center gap-1.5 text-[#8B7460]">
+                            <Lock className="w-5 h-5" strokeWidth={1.6} />
+                            <span className="text-[10.5px] uppercase tracking-[0.12em]">
+                              Close Friends Only
+                            </span>
+                          </div>
+                        ) : item.relatedMediaUrl ? (
                           <div className="relative aspect-[16/9] w-full overflow-hidden border border-[#E4DDD1] bg-[#E9E1D5]">
                             <ArchiveImage
                               src={item.relatedMediaUrl}
@@ -777,6 +864,7 @@ export function FavoritesSection({
                               href={safeUrl}
                               target="_blank"
                               rel="noopener noreferrer"
+                              referrerPolicy="no-referrer"
                               onClick={(e) => e.stopPropagation()}
                               className="inline-flex items-center gap-1 text-[#232323] underline underline-offset-4"
                             >
@@ -1014,11 +1102,12 @@ export function PlacesSection({
                         ))}
                       </div>
                     )}
-                    {sanitizeUrl(selected.mapsUrl).startsWith('https://') && (
+                    {sanitizeExternalUrl(selected.mapsUrl) && (
                       <a
-                        href={sanitizeUrl(selected.mapsUrl)}
+                        href={sanitizeExternalUrl(selected.mapsUrl)}
                         target="_blank"
                         rel="noopener noreferrer"
+                        referrerPolicy="no-referrer"
                         className="inline-flex items-center gap-1.5 text-xs text-[#232323] underline underline-offset-4 pt-1"
                       >
                         Open in external map <ExternalLink className="w-3 h-3" />
@@ -1181,11 +1270,12 @@ export function DocumentsSection({
                             {locked ? <Lock className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
                             {locked ? 'Unlock' : 'Preview'}
                           </button>
-                          {!locked && (
+                          {!locked && sanitizeExternalUrl(attachment.url) && (
                             <a
-                              href={attachment.url}
+                              href={sanitizeExternalUrl(attachment.url)}
                               target="_blank"
                               rel="noopener noreferrer"
+                              referrerPolicy="no-referrer"
                               className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#3E7F8A]/45 bg-[#EEF4F3] text-[11px] text-[#26535C] hover:bg-[#DDEDEC]"
                             >
                               <ExternalLink className="w-3 h-3" /> Open
@@ -1222,11 +1312,12 @@ export function DocumentsSection({
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                {!isDocLocked(previewDoc.id) && (
+                {!isDocLocked(previewDoc.id) && sanitizeExternalUrl(previewDoc.attachment.url) && (
                   <a
-                    href={previewDoc.attachment.url}
+                    href={sanitizeExternalUrl(previewDoc.attachment.url)}
                     target="_blank"
                     rel="noopener noreferrer"
+                    referrerPolicy="no-referrer"
                     className="inline-flex items-center gap-1 px-3 py-1.5 border border-[#CFC7B9] bg-[#F5F1E9] text-xs text-[#232323] hover:border-[#232323]"
                   >
                     <ExternalLink className="w-3.5 h-3.5" /> Open in Drive

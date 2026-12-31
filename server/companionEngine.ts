@@ -5,6 +5,11 @@ import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
 import { parseMemoryEntry } from '../src/lib/personalMemoryMeta.ts';
 import {
+  extractSafeYouTubeVideoId,
+  sanitizeArchiveUrl,
+  sanitizeExternalUrl,
+} from '../src/lib/urlSecurity.ts';
+import {
   assessMatchConfidence,
   buildConservativeFallbackDecision,
   buildEntityRelationships,
@@ -532,14 +537,7 @@ function cleanText(v: string, maxLen = 1200): string {
 }
 
 function safeHttpsOrLocal(url: string): string {
-  const clean = url.trim().replace(/[\r\n]/g, '');
-  if (!clean) return '';
-  if (/^fsmedia:[a-zA-Z0-9_-]+$/.test(clean)) return clean;
-  if (clean.startsWith('https://')) return clean;
-  if ((clean.startsWith('/assets/') || clean.startsWith('/src/assets/')) && !clean.includes('..')) {
-    return clean;
-  }
-  return '';
+  return sanitizeArchiveUrl(url, 2000);
 }
 
 function extractYear(raw: string): { year: string; sortDateKey: string } {
@@ -589,8 +587,8 @@ function formatLifeDateRange(data: Record<string, unknown>): { label: string; ye
 }
 
 function getYouTubeThumb(url: string): string {
-  const match = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([a-zA-Z0-9_-]{6,})/);
-  return match ? `https://i.ytimg.com/vi/${match[1]}/hqdefault.jpg` : '';
+  const videoId = extractSafeYouTubeVideoId(url);
+  return videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : '';
 }
 
 function buildLabels(entries: [string, string][]): Record<string, string> {
@@ -624,7 +622,7 @@ async function fetchFsDoc(docPath: string, bearerToken?: string): Promise<Record
 
 async function queryPublicCollection(
   collectionId: string,
-  filterMode: 'approvedPublic' | 'isPublic' | 'visibilityPublic' | 'none',
+  filterMode: 'approvedPublic' | 'isPublic' | 'visibilityPublic' | 'activeOnly' | 'none',
   parentPath = '',
   maxDocs = 150,
 ): Promise<{ id: string; data: Record<string, unknown> }[]> {
@@ -673,6 +671,14 @@ async function queryPublicCollection(
         field: { fieldPath: 'visibility' },
         op: 'EQUAL',
         value: { stringValue: 'public' },
+      },
+    };
+  } else if (filterMode === 'activeOnly') {
+    structuredQuery.where = {
+      fieldFilter: {
+        field: { fieldPath: 'active' },
+        op: 'EQUAL',
+        value: { booleanValue: true },
       },
     };
   }
@@ -1222,6 +1228,8 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
     tableDocs,
     reflectionDocs,
     memoryLinkDocs,
+    closeGateDocs,
+    closePayloadDocs,
   ] = await Promise.all([
     fetchFsDoc('companionConfig/main'),
     fetchFsDoc('siteConfig/main'),
@@ -1247,11 +1255,46 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
     queryPublicCollection('tableEntries', 'approvedPublic', '', 120),
     queryPublicCollection('reflections', 'isPublic', '', 60),
     queryPublicCollection('memoryLinks', 'isPublic', '', 250),
+    queryPublicCollection('closeFriendGates', 'activeOnly', '', 100),
+    queryPublicCollection('closeFriendPayloads', 'activeOnly', '', 300),
   ]);
 
   const config = normalizeStoredConfig(configDoc);
   const includedSet = new Set<CompanionCategoryKey>(config.includedCategories);
   const excludedSet = new Set(config.excludedKeys);
+
+  // Exclude items gated as close_preview_only so their original URLs, titles,
+  // captions, or conversation messages never leak through public AI answers.
+  const activeGateIds = new Set(
+    closeGateDocs
+      .filter(({ data }) => data.active !== false)
+      .map(({ id, data }) => str(data.id, id))
+      .filter(Boolean),
+  );
+  const collectionToKeyPrefix: Record<string, string> = {
+    mediaItems: 'media',
+    conversations: 'conversation',
+    audioRecordings: 'audio',
+    favorites: 'favorite',
+    socialPosts: 'social',
+    sharedLinks: 'link',
+    documents: 'document',
+    places: 'place',
+    museumItems: 'museum',
+    memories: 'memory',
+  };
+  const lockedPreviewKeys = new Set<string>();
+  for (const { data } of closePayloadDocs) {
+    if (data.active === false) continue;
+    if (str(data.appearance) !== 'close_preview_only') continue;
+    const gateId = str(data.gateId);
+    if (!gateId || !activeGateIds.has(gateId)) continue;
+    const colPrefix = collectionToKeyPrefix[str(data.collection)];
+    const recId = str(data.recordId);
+    if (colPrefix && recId) {
+      lockedPreviewKeys.add(`${colPrefix}:${recId}`);
+    }
+  }
 
   // Parse custom Life Timeline category labels
   const resolvedLifeCategoryLabels: Record<string, string> = { ...LIFE_CATEGORY_DEFAULT_LABELS };
@@ -1351,6 +1394,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
   const pushRecord = (rec: Omit<IndexedRecord, 'tokens'>) => {
     if (!includedSet.has(rec.categoryKey)) return;
     if (excludedSet.has(rec.key)) return;
+    if (lockedPreviewKeys.has(rec.key)) return;
     const labelText = Object.entries(rec.labels).map(([k, v]) => `${k} ${v}`).join(' ');
     const fullBlob = `${rec.searchBlob} ${labelText}`.toLowerCase();
     const fullRec: IndexedRecord = {
@@ -1536,7 +1580,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
       platform: source || (isVideo ? 'video' : 'photo'),
       sourceLabel: source || album,
       thumbnailUrl: isVideo ? getYouTubeThumb(mediaUrl) : mediaUrl,
-      externalUrl: isVideo && mediaUrl.startsWith('https://') ? mediaUrl : '',
+      externalUrl: isVideo ? sanitizeExternalUrl(mediaUrl, 2000) : '',
       targetSection: 'media',
       searchBlob: [title, album, caption, location, source, dateRaw, isVideo ? 'video' : 'photograph photo', ...people]
         .filter(Boolean)
@@ -1546,7 +1590,9 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
 
   // Conversations & Pre-Chunked Message Windows (up to 200 messages per thread!)
   if (includedSet.has('conversations')) {
-    const activeConvs = convDocs.slice(0, 40).filter(({ id }) => !excludedSet.has(`conversation:${id}`));
+    const activeConvs = convDocs
+      .slice(0, 40)
+      .filter(({ id }) => !excludedSet.has(`conversation:${id}`) && !lockedPreviewKeys.has(`conversation:${id}`));
     const msgFetchResults = await Promise.all(
       activeConvs.map(async ({ id, data }) => {
         const msgs = await queryPublicCollection('messages', 'none', `conversations/${encodeURIComponent(id)}`, 200);
@@ -1731,7 +1777,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
       platform: kind,
       sourceLabel: 'Music & Entertainment',
       thumbnailUrl: safeHttpsOrLocal(str(data.relatedMediaUrl)),
-      externalUrl: safeHttpsOrLocal(str(data.sourceUrl)),
+      externalUrl: sanitizeExternalUrl(str(data.sourceUrl), 2000),
       targetSection: 'favorites',
       searchBlob: [title, creator, kind, kindLabel, assoc, reason, 'favorite liked loved'].filter(Boolean).join(' '),
     });
@@ -1744,7 +1790,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
     const title = str(data.title, `${platLabel} post`);
     const dateRaw = str(data.publicationDate);
     const { year, sortDateKey } = extractYear(dateRaw);
-    const origUrl = safeHttpsOrLocal(str(data.originalUrl));
+    const origUrl = sanitizeExternalUrl(str(data.originalUrl), 2000);
     const caption = str(data.caption);
     const comments = str(data.commentsContext);
     pushRecord({
@@ -1781,7 +1827,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
 
   // Shared Links
   for (const { id, data } of linkDocs) {
-    const url = safeHttpsOrLocal(str(data.url));
+    const url = sanitizeExternalUrl(str(data.url), 2000);
     const title = str(data.title, url || 'Shared Link');
     const dateRaw = str(data.sharedDate);
     const { year, sortDateKey } = extractYear(dateRaw);
@@ -1896,7 +1942,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
       platform: 'place',
       sourceLabel: 'Places & Experiences',
       thumbnailUrl: safeHttpsOrLocal(str(data.photoUrl)),
-      externalUrl: safeHttpsOrLocal(str(data.mapsUrl)),
+      externalUrl: sanitizeExternalUrl(str(data.mapsUrl), 2000),
       targetSection: 'places',
       searchBlob: [name, desc, notes, dateRaw, 'place travel location', ...people].filter(Boolean).join(' '),
     });
@@ -2013,7 +2059,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
       platform: 'museum',
       sourceLabel: 'The Museum',
       thumbnailUrl: kind === 'video' ? getYouTubeThumb(mediaUrl) : mediaUrl,
-      externalUrl: kind === 'video' && mediaUrl.startsWith('https://') ? mediaUrl : '',
+      externalUrl: kind === 'video' ? sanitizeExternalUrl(mediaUrl, 2000) : '',
       targetSection: 'museum',
       searchBlob: [title, subtitle, roomTitle, desc, str(data.category), kind, dateRaw, 'museum exhibit'].filter(Boolean).join(' '),
     });

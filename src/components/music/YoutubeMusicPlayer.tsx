@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { formatAudioTime } from '../../lib/musicSystem';
+import { extractSafeYouTubeVideoId, sanitizeExternalUrl } from '../../lib/urlSecurity';
 
 interface YTPlayerInstance {
   destroy: () => void;
@@ -270,9 +271,14 @@ export function YoutubeMusicPlayer({
     };
   }, [videoId, startTime, endTime, autoPlay, reactId]);
 
-  const safeHref = /^https:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i.test(youtubeUrl)
-    ? youtubeUrl
-    : `https://www.youtube.com/watch?v=${videoId}`;
+  const validatedYtUrl = sanitizeExternalUrl(youtubeUrl);
+  const safeVideoId = /^[a-zA-Z0-9_-]{6,20}$/.test(videoId) ? videoId : '';
+  const safeHref =
+    validatedYtUrl && extractSafeYouTubeVideoId(validatedYtUrl)
+      ? validatedYtUrl
+      : safeVideoId
+        ? `https://www.youtube.com/watch?v=${safeVideoId}`
+        : 'https://www.youtube.com';
 
   return (
     <div className="border border-[#D8D1C6] bg-[#FAF7F2]">
@@ -290,6 +296,7 @@ export function YoutubeMusicPlayer({
               href={safeHref}
               target="_blank"
               rel="noopener noreferrer"
+              referrerPolicy="no-referrer"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#C6C0B4] text-[#FAF7F2] hover:bg-[#2E2D29]"
             >
               Watch on YouTube <ExternalLink className="w-3 h-3" />
@@ -332,6 +339,7 @@ export function YoutubeMusicPlayer({
           href={safeHref}
           target="_blank"
           rel="noopener noreferrer"
+          referrerPolicy="no-referrer"
           className="inline-flex items-center gap-1 px-2 py-1 border border-[#D8D1C6] text-[10.5px] text-[#5E584F] hover:text-[#232323] hover:bg-[#EFE9DE] whitespace-nowrap shrink-0"
         >
           Open <ExternalLink className="w-3 h-3" />

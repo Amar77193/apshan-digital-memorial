@@ -13,7 +13,7 @@ import {
 import { CompanionCatMascot } from './CompanionCatMascot';
 import { ArchiveImage } from './ArchiveImage';
 import { fetchCompanionStatus, streamCompanionMessage } from '../lib/companionService';
-import { sanitizeUrl } from '../lib/firebase';
+import { sanitizeExternalUrl } from '../lib/firebase';
 import type { WallMemoryItem } from '../lib/memoryWall';
 import type {
   CompanionCategoryKey,
@@ -1089,7 +1089,7 @@ export function MemoryCompanion({
                           }`}
                         >
                           {msg.sources.map((src) => {
-                            const safeExt = sanitizeUrl(src.externalUrl);
+                            const safeExt = sanitizeExternalUrl(src.externalUrl);
                             return (
                               <div
                                 key={src.key}
@@ -1130,6 +1130,7 @@ export function MemoryCompanion({
                                     href={safeExt}
                                     target="_blank"
                                     rel="noopener noreferrer"
+                                    referrerPolicy="no-referrer"
                                     aria-label={`Open external link for ${src.title}`}
                                     className="min-w-[36px] min-h-[36px] flex items-center justify-center self-center text-[#77736C] hover:text-[#252525] shrink-0"
                                   >

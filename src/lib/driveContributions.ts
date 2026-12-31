@@ -3,6 +3,7 @@ import type {
   ContributionRelationship,
   ContributionStatus,
 } from '../types/memorial';
+import { sanitizeArchiveUrl, sanitizeExternalUrl } from './urlSecurity';
 
 export const CONTRIBUTION_CONTENT_TYPES: { id: ContributionContentType; label: string }[] = [
   { id: 'photograph', label: 'Photograph' },
@@ -116,6 +117,16 @@ export function validateGoogleDriveUrl(rawUrl: string): DriveValidationResult {
     };
   }
 
+  if (/[\u0000-\u001F\u007F\s\\]/.test(trimmed)) {
+    return {
+      valid: false,
+      normalizedUrl: '',
+      fileId: '',
+      isFolder: false,
+      error: 'The link contains invalid characters.',
+    };
+  }
+
   let parsed: URL;
   try {
     parsed = new URL(trimmed);
@@ -129,13 +140,13 @@ export function validateGoogleDriveUrl(rawUrl: string): DriveValidationResult {
     };
   }
 
-  if (parsed.protocol !== 'https:') {
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || (parsed.port && parsed.port !== '443')) {
     return {
       valid: false,
       normalizedUrl: '',
       fileId: '',
       isFolder: false,
-      error: 'Only secure https:// Google Drive links are accepted.',
+      error: 'Only secure https:// Google Drive links without embedded credentials are accepted.',
     };
   }
 
@@ -259,17 +270,20 @@ export function getDriveThumbnailUrl(driveFileId: string, size = 1600): string {
  * Returns [rawUrl] untouched for non-Drive URLs or folders.
  */
 export function extractDriveImageCandidates(rawUrl: string): string[] {
-  const trimmed = (rawUrl || '').trim();
-  if (!trimmed) return [];
+  const safe = sanitizeArchiveUrl(rawUrl, 2000);
+  if (!safe) return [];
+  if (safe.startsWith('/assets/') || safe.startsWith('/src/assets/') || safe.startsWith('fsmedia:')) {
+    return [safe];
+  }
   let parsed: URL;
   try {
-    parsed = new URL(trimmed);
+    parsed = new URL(safe);
   } catch {
-    return [trimmed];
+    return [];
   }
   const host = parsed.hostname.toLowerCase();
   if (host !== 'drive.google.com' && host !== 'docs.google.com') {
-    return [trimmed];
+    return [safe];
   }
   if (/\/drive\/(?:u\/\d+\/)?folders\//.test(parsed.pathname)) {
     return [];
@@ -277,7 +291,7 @@ export function extractDriveImageCandidates(rawUrl: string): string[] {
   const fileMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]{10,160})/);
   const queryId = parsed.searchParams.get('id') || '';
   const fileId = fileMatch?.[1] || (/^[a-zA-Z0-9_-]{10,160}$/.test(queryId) ? queryId : '');
-  if (!fileId) return [trimmed];
+  if (!fileId) return [];
 
   return [
     getDriveThumbnailUrl(fileId, 1600),
@@ -317,8 +331,8 @@ export const DEFAULT_UPLOAD_INSTRUCTIONS = [
 export function validateGoogleFormUrl(rawUrl: string): { valid: boolean; normalizedUrl: string; error?: string } {
   const trimmed = (rawUrl || '').trim().replace(/[\r\n]/g, '');
   if (!trimmed) return { valid: true, normalizedUrl: '' };
-  if (trimmed.length > 1200) {
-    return { valid: false, normalizedUrl: '', error: 'Google Form URL is too long.' };
+  if (trimmed.length > 1200 || /[\u0000-\u001F\u007F\s\\]/.test(trimmed)) {
+    return { valid: false, normalizedUrl: '', error: 'Google Form URL is invalid or too long.' };
   }
   let parsed: URL;
   try {
@@ -326,7 +340,7 @@ export function validateGoogleFormUrl(rawUrl: string): { valid: boolean; normali
   } catch {
     return { valid: false, normalizedUrl: '', error: 'Enter a valid https:// Google Form URL.' };
   }
-  if (parsed.protocol !== 'https:') {
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || (parsed.port && parsed.port !== '443')) {
     return { valid: false, normalizedUrl: '', error: 'Only secure https:// Google Form links are allowed.' };
   }
   const host = parsed.hostname.toLowerCase();
@@ -389,7 +403,13 @@ export function extractGoogleSpreadsheetId(rawInput: string): { valid: boolean; 
   }
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== 'docs.google.com') {
+    if (
+      parsed.protocol !== 'https:' ||
+      parsed.username ||
+      parsed.password ||
+      (parsed.port && parsed.port !== '443') ||
+      parsed.hostname.toLowerCase() !== 'docs.google.com'
+    ) {
       return { valid: false, id: '', normalizedUrl: '', error: 'Use a secure https://docs.google.com/spreadsheets/... URL.' };
     }
     const match = parsed.pathname.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]{15,160})/);
@@ -418,7 +438,13 @@ export function extractGoogleDriveFolderId(rawInput: string): { valid: boolean; 
   }
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== 'drive.google.com') {
+    if (
+      parsed.protocol !== 'https:' ||
+      parsed.username ||
+      parsed.password ||
+      (parsed.port && parsed.port !== '443') ||
+      parsed.hostname.toLowerCase() !== 'drive.google.com'
+    ) {
       return { valid: false, id: '', normalizedUrl: '', error: 'Use a secure https://drive.google.com/drive/folders/... URL.' };
     }
     const folderMatch = parsed.pathname.match(/\/drive\/(?:u\/\d+\/)?folders\/([a-zA-Z0-9_-]{10,160})/);
@@ -477,18 +503,26 @@ export function getSubmissionFiles(sub: {
   const names = Array.isArray(sub.driveFileNames) ? sub.driveFileNames : [];
   const urls = Array.isArray(sub.driveFileUrls) ? sub.driveFileUrls : [];
   if (ids.length > 0) {
-    return ids.map((id, i) => ({
-      id,
-      name: (names[i] || '').trim() || `File ${i + 1}`,
-      url: (urls[i] || '').trim() || getDriveViewUrl(id),
-    }));
+    return ids.map((id, i) => {
+      const candidate = (urls[i] || '').trim();
+      const validated = validateGoogleDriveUrl(candidate);
+      return {
+        id,
+        name: (names[i] || '').trim() || `File ${i + 1}`,
+        url: validated.valid ? validated.normalizedUrl : getDriveViewUrl(id),
+      };
+    });
   }
   if (sub.driveFileId || sub.driveUrl) {
+    const validated = validateGoogleDriveUrl(sub.driveUrl || '');
+    const safeUrl = validated.valid
+      ? validated.normalizedUrl
+      : getDriveViewUrl(sub.driveFileId) || sanitizeExternalUrl(sub.driveUrl);
     return [
       {
         id: sub.driveFileId || '',
         name: 'Submitted file',
-        url: sub.driveUrl || getDriveViewUrl(sub.driveFileId),
+        url: safeUrl,
       },
     ];
   }

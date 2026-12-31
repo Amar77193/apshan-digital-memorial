@@ -35,10 +35,13 @@ service cloud.firestore {
         && url.size() <= 2000
         && (
           url == ''
-          || (url.size() >= 8 && url[0:8] == 'https://')
-          || (url.size() >= 12 && url[0:12] == '/src/assets/')
-          || (url.size() >= 8 && url[0:8] == '/assets/')
-          || url.matches('^fsmedia:[a-zA-Z0-9_-]+$')
+          || (
+            url.size() >= 12
+            && url.matches('^https://[a-zA-Z0-9][a-zA-Z0-9.-]*\\.[a-zA-Z0-9-]+(:443)?(/[^\\s\\\\]*)?$')
+            && !url.matches('^https://[^/]*@.*')
+          )
+          || (url.matches('^/(src/)?assets/[^\\s\\\\]+$') && !url.matches('.*\\.\\..*'))
+          || url.matches('^fsmedia:[a-zA-Z0-9_-]{1,128}$')
         );
     }
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink, MessageSquare, Shuffle } from 'lucide-react';
 import { ItemAccessGateShell } from './access/CloseFriendsGateView';
 import { loadConversationMessages } from '../lib/archiveService';
+import { sanitizeExternalUrl } from '../lib/firebase';
 import type { ArchivedConversation, ArchivedMessage, ChatPlatform, SectionId } from '../types/memorial';
 
 interface ConversationsSectionProps {
@@ -332,11 +333,12 @@ export function ConversationsSection({ conversations, onNavigate }: Conversation
                             <p className="text-sm text-[#38342E] mt-1.5 leading-relaxed whitespace-pre-line">
                               {msg.text}
                             </p>
-                            {msg.attachmentUrl && (
+                            {sanitizeExternalUrl(msg.attachmentUrl) && (
                               <a
-                                href={msg.attachmentUrl}
+                                href={sanitizeExternalUrl(msg.attachmentUrl)}
                                 target="_blank"
-                                rel="noreferrer"
+                                rel="noopener noreferrer"
+                                referrerPolicy="no-referrer"
                                 className="inline-flex items-center gap-1.5 text-xs text-[#445648] underline underline-offset-4 mt-2"
                               >
                                 <ExternalLink className="w-3 h-3" /> Open archived attachment ({msg.attachmentType})

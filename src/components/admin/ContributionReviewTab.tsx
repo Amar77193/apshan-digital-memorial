@@ -27,6 +27,7 @@ import {
   getWorkspaceAccountEmail,
   WorkspaceAuthExpiredError,
 } from '../../lib/googleWorkspace';
+import { sanitizeExternalUrl } from '../../lib/firebase';
 import { formatTimestamp } from '../../lib/memorialService';
 import {
   approveAndPublishSubmission,
@@ -989,15 +990,18 @@ export function ContributionReviewTab({
                           <span>Preview</span>
                         </button>
                       )}
-                      <a
-                        href={f.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#D8D1C6] bg-[#FAF7F2] text-[11px] text-[#445648] hover:border-[#232323]"
-                      >
-                        <span>Open in Drive</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
+                      {sanitizeExternalUrl(f.url) && (
+                        <a
+                          href={sanitizeExternalUrl(f.url)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          referrerPolicy="no-referrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#D8D1C6] bg-[#FAF7F2] text-[11px] text-[#445648] hover:border-[#232323]"
+                        >
+                          <span>Open in Drive</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
                     </div>
                   </div>
                 ))}

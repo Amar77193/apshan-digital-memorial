@@ -788,6 +788,7 @@ export function VisitorLogsTab() {
                             href={buildMapsUrl(entry.gpsLat, entry.gpsLng)}
                             target="_blank"
                             rel="noopener noreferrer"
+                            referrerPolicy="no-referrer"
                             className="inline-flex items-center gap-1 text-[#445648] hover:underline tabular-nums"
                           >
                             <MapPin className="w-3 h-3 shrink-0" />

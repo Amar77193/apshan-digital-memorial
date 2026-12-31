@@ -19,12 +19,13 @@ import {
 import { ArchiveImage } from './ArchiveImage';
 import { VideoPlayer } from './VideoEmbed';
 import { ItemAccessGateShell } from './access/CloseFriendsGateView';
+import { useAccessGate } from '../context/AccessGateContext';
 import {
   deleteMemoryLink,
   loadConversationMessages,
   saveMemoryLink,
 } from '../lib/archiveService';
-import { sanitizeUrl } from '../lib/firebase';
+import { sanitizeExternalUrl, sanitizeUrl } from '../lib/firebase';
 import {
   extractDomain,
   formatDuration,
@@ -476,11 +477,12 @@ function ConversationStage({
                     <ArchiveImage src={attachUrl} alt="Message attachment" className="w-full h-auto object-cover" />
                   </div>
                 )}
-                {attachUrl && m.attachmentType !== 'image' && (
+                {sanitizeExternalUrl(attachUrl) && m.attachmentType !== 'image' && (
                   <a
-                    href={attachUrl}
+                    href={sanitizeExternalUrl(attachUrl)}
                     target="_blank"
                     rel="noopener noreferrer"
+                    referrerPolicy="no-referrer"
                     className="mt-1.5 inline-flex items-center gap-1 text-xs underline underline-offset-4"
                   >
                     Open attachment <ExternalLink className="w-3 h-3" />
@@ -515,6 +517,7 @@ export function MemoryDetailViewer({
   const [linkNote, setLinkNote] = useState('');
   const [linkSaving, setLinkSaving] = useState(false);
   const [linkError, setLinkError] = useState('');
+  const { getPayloadForItem, getGateById, isGateUnlocked } = useAccessGate();
 
   useEffect(() => {
     setConnectOpen(false);
@@ -550,7 +553,18 @@ export function MemoryDetailViewer({
 
   if (!item) return null;
 
-  const safeExternal = sanitizeUrl(item.externalUrl);
+  const accessTarget = resolveAccessTarget(item);
+  const accessPayload = accessTarget
+    ? getPayloadForItem(accessTarget.collection, accessTarget.recordId)
+    : null;
+  const accessGate = accessPayload ? getGateById(accessPayload.gateId) : null;
+  const isLockedPreview = Boolean(
+    accessPayload &&
+      accessGate &&
+      accessPayload.appearance === 'close_preview_only' &&
+      !isGateUnlocked(accessGate.id),
+  );
+  const safeExternal = isLockedPreview ? '' : sanitizeExternalUrl(item.externalUrl);
   const domain = safeExternal ? extractDomain(safeExternal) : '';
 
   const handleSaveLink = async (e: React.FormEvent) => {
@@ -623,6 +637,7 @@ export function MemoryDetailViewer({
                 href={safeExternal}
                 target="_blank"
                 rel="noopener noreferrer"
+                referrerPolicy="no-referrer"
                 className={`mt-2 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium transition-colors ${
                   dark
                     ? 'bg-[#F5F2EC] text-[#1A1916] hover:bg-[#DDD5C7]'
@@ -651,6 +666,7 @@ export function MemoryDetailViewer({
               href={safeExternal}
               target="_blank"
               rel="noopener noreferrer"
+              referrerPolicy="no-referrer"
               className="inline-flex items-center gap-1.5 text-xs underline underline-offset-4"
             >
               {safeExternal} <ExternalLink className="w-3 h-3 shrink-0" />
@@ -830,7 +846,7 @@ export function MemoryDetailViewer({
                   <dd className="text-right tabular-nums">{formatDuration(item.durationSeconds)}</dd>
                 </div>
               ) : null}
-              {safeExternal && (
+              {safeExternal && !isLockedPreview && (
                 <div className="py-2.5 flex justify-between gap-4 items-center">
                   <dt className="opacity-65">Original URL</dt>
                   <dd>
@@ -838,6 +854,7 @@ export function MemoryDetailViewer({
                       href={safeExternal}
                       target="_blank"
                       rel="noopener noreferrer"
+                      referrerPolicy="no-referrer"
                       className="inline-flex items-center gap-1 underline underline-offset-4"
                     >
                       {domain || 'Open link'} <ExternalLink className="w-3 h-3" />
