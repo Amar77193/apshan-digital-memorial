@@ -13,8 +13,9 @@ import {
 import { CompanionCatMascot } from './CompanionCatMascot';
 import { ArchiveImage } from './ArchiveImage';
 import { fetchCompanionStatus, streamCompanionMessage } from '../lib/companionService';
+import { useAccessGate } from '../context/AccessGateContext';
 import { sanitizeExternalUrl } from '../lib/firebase';
-import type { WallMemoryItem } from '../lib/memoryWall';
+import { resolveWallAccessTarget, type WallMemoryItem } from '../lib/memoryWall';
 import type {
   CompanionCategoryKey,
   CompanionChatMessage,
@@ -52,7 +53,19 @@ function renderInlineBold(text: string): React.ReactNode[] {
 function formatStepDuration(ms?: number): string | null {
   if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return null;
   if (ms < 1000) return `${Math.round(ms)}ms`;
-  return `${(ms / 1000).toFixed(1)}s`;
+  return formatElapsedDuration(ms);
+}
+
+function formatElapsedDuration(ms: number): string {
+  const safeMs = Math.max(0, Number.isFinite(ms) ? ms : 0);
+  const totalSeconds = safeMs / 1000;
+  if (totalSeconds < 60) {
+    return `${totalSeconds.toFixed(1)}s`;
+  }
+  const minutes = Math.floor(totalSeconds / 60);
+  const remSeconds = totalSeconds - minutes * 60;
+  const secStr = remSeconds < 10 ? `0${remSeconds.toFixed(1)}` : remSeconds.toFixed(1);
+  return `${minutes}m ${secStr}s`;
 }
 
 function upsertThinkingStep(
@@ -101,6 +114,7 @@ function ThinkingProcess({
   steps,
   summary,
   durationMs,
+  startedAt,
   active,
   hasReplyText,
   stopped,
@@ -108,34 +122,62 @@ function ThinkingProcess({
   steps?: CompanionThinkingStep[];
   summary?: string;
   durationMs?: number;
+  startedAt?: number;
   active: boolean;
   hasReplyText: boolean;
   stopped?: boolean;
 }) {
   const hasSteps = Boolean(steps && steps.length > 0);
   const hasSummary = Boolean(summary && summary.trim().length > 0);
-  const autoExpand = active && !hasReplyText;
+  const isLiveThinking = active && !hasReplyText;
+  const autoExpand = isLiveThinking;
   const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
   const expanded = userExpanded !== null ? userExpanded : autoExpand;
 
+  const fallbackStartRef = useRef<number>(startedAt ?? performance.now());
+  useEffect(() => {
+    if (typeof startedAt === 'number') {
+      fallbackStartRef.current = startedAt;
+    }
+  }, [startedAt]);
+
+  const [liveElapsedMs, setLiveElapsedMs] = useState<number>(() =>
+    Math.max(0, performance.now() - (startedAt ?? fallbackStartRef.current)),
+  );
+
+  useEffect(() => {
+    if (!isLiveThinking) return;
+    const origin = startedAt ?? fallbackStartRef.current;
+    const tick = () => {
+      setLiveElapsedMs(Math.max(0, performance.now() - origin));
+    };
+    tick();
+    const id = window.setInterval(tick, 100);
+    return () => window.clearInterval(id);
+  }, [isLiveThinking, startedAt]);
+
   if (!hasSteps && !hasSummary) return null;
 
-  const totalLabel = formatStepDuration(durationMs);
+  const totalLabel =
+    typeof durationMs === 'number' && Number.isFinite(durationMs)
+      ? formatElapsedDuration(durationMs)
+      : formatElapsedDuration(liveElapsedMs);
   const stepCount = steps?.length || 0;
   const activeStep = steps?.find((s) => s.status === 'active') || steps?.[stepCount - 1];
+  const stepCountLabel = stepCount > 0 ? ` · ${stepCount} ${stepCount === 1 ? 'step' : 'steps'}` : '';
 
-  const headerText = active && !hasReplyText
+  const headerText = isLiveThinking
     ? activeStep?.label || 'Thinking through your question...'
     : stopped
-      ? `Stopped thinking${stepCount > 0 ? ` · ${stepCount} ${stepCount === 1 ? 'step' : 'steps'}` : ''}`
-      : `Thought${totalLabel ? ` for ${totalLabel}` : ''}${stepCount > 0 ? ` · ${stepCount} ${stepCount === 1 ? 'step' : 'steps'}` : ''}`;
+      ? `Stopped after ${totalLabel}${stepCountLabel}`
+      : `Thought for ${totalLabel}${stepCountLabel}`;
 
   return (
     <div
       className={
         hasReplyText
-          ? 'mb-2.5 pb-2 border-b border-[#EFEBE3]'
-          : 'space-y-1.5'
+          ? 'mb-2.5 pb-2 border-b border-[#EFEBE3] transition-colors duration-300'
+          : 'rounded-lg bg-[#FAF7F2]/75 px-2.5 py-2 border border-[#ECE7DD]'
       }
     >
       <button
@@ -144,72 +186,121 @@ function ThinkingProcess({
         aria-expanded={expanded}
         className="w-full flex items-center justify-between gap-2 text-left text-[11px] text-[#77736C] hover:text-[#252525] transition-colors cursor-pointer"
       >
-        <span className="inline-flex items-center gap-1.5 min-w-0">
+        <span className="inline-flex items-center gap-2 min-w-0">
           <span
             aria-hidden="true"
-            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-              active && !hasReplyText
-                ? 'bg-[#9A846E] animate-pulse'
-                : 'bg-[#B9B0A2]'
+            className={`w-1.5 h-1.5 rounded-full shrink-0 transition-colors duration-300 ${
+              isLiveThinking
+                ? 'bg-[#9A846E] companion-dot-breathe'
+                : 'bg-[#6E7A65]/70'
             }`}
           />
-          <span className="truncate italic">{headerText}</span>
+          <span className={`truncate italic ${isLiveThinking ? 'text-[#4F4A42]' : ''}`}>
+            {headerText}
+          </span>
         </span>
-        <ChevronDown
-          className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
-            expanded ? 'rotate-180' : ''
-          }`}
-          strokeWidth={1.6}
-        />
+        <span className="inline-flex items-center gap-1.5 shrink-0">
+          {isLiveThinking && (
+            <span
+              aria-live="off"
+              className="tabular-nums text-[10.5px] font-medium text-[#8B7460]"
+            >
+              {formatElapsedDuration(liveElapsedMs)}
+            </span>
+          )}
+          <ChevronDown
+            className={`w-3.5 h-3.5 shrink-0 transition-transform duration-300 ease-out ${
+              expanded ? 'rotate-180' : ''
+            }`}
+            strokeWidth={1.6}
+          />
+        </span>
       </button>
 
-      {expanded && (
-        <div className="mt-2 pl-2 border-l border-[#E4E0D8] space-y-1.5">
-          {steps?.map((step) => {
-            const stepTime = formatStepDuration(step.durationMs);
-            return (
-              <div key={step.id} className="flex items-start gap-2 text-[11px] leading-snug">
-                <span className="mt-[2px] w-3 h-3 shrink-0 flex items-center justify-center">
-                  {step.status === 'active' && active ? (
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#9A846E] animate-pulse" />
-                  ) : (
-                    <Check className="w-3 h-3 text-[#6E7A65]" strokeWidth={2} />
-                  )}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span
-                      className={
-                        step.status === 'active' && active
-                          ? 'text-[#252525] font-medium'
-                          : 'text-[#55514B]'
-                      }
-                    >
-                      {step.label}
+      {/* Flowing hairline divider while thinking, settling smoothly to calm hairline */}
+      <div
+        aria-hidden="true"
+        className={`mt-1.5 h-px w-full transition-opacity duration-500 ${
+          isLiveThinking
+            ? 'companion-thinking-shimmer opacity-100'
+            : expanded
+              ? 'bg-[#ECE7DD] opacity-100'
+              : 'opacity-0'
+        }`}
+      />
+
+      {/* Smooth CSS grid-row accordion so expand/collapse never pops or jumps */}
+      <div
+        className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+          expanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+        }`}
+        aria-hidden={!expanded}
+      >
+        <div className="overflow-hidden">
+          <div className="pt-2.5 pl-1.5 space-y-0">
+            {steps?.map((step, idx) => {
+              const stepTime = formatStepDuration(step.durationMs);
+              const isStepActive = step.status === 'active' && isLiveThinking;
+              const isLast = idx === stepCount - 1;
+              return (
+                <div
+                  key={step.id}
+                  className="companion-step-in relative flex items-start gap-2.5 text-[11px] leading-snug"
+                >
+                  {/* Continuous vertical step rail + centered node */}
+                  <div className="relative flex flex-col items-center self-stretch shrink-0 w-3.5">
+                    <span className="mt-[2.5px] w-3 h-3 rounded-full flex items-center justify-center bg-[#FAF7F2] z-10">
+                      {isStepActive ? (
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#9A846E] companion-dot-breathe" />
+                      ) : (
+                        <Check className="w-2.5 h-2.5 text-[#6E7A65]" strokeWidth={2.2} />
+                      )}
                     </span>
-                    {stepTime && (
-                      <span className="shrink-0 tabular-nums text-[10px] text-[#9A958C]">
-                        {stepTime}
-                      </span>
+                    {!isLast && (
+                      <span
+                        aria-hidden="true"
+                        className="w-px flex-1 bg-[#E4E0D8] my-0.5 min-h-[10px]"
+                      />
                     )}
                   </div>
-                  {step.detail && (
-                    <p className="text-[10.5px] text-[#7D786F] mt-0.5">{step.detail}</p>
-                  )}
-                </div>
-              </div>
-            );
-          })}
 
-          {hasSummary && (
-            <div className="pt-1 mt-1 border-t border-[#F0ECE4]">
-              <p className="text-[10.5px] leading-relaxed text-[#6E6960] italic whitespace-pre-wrap">
-                {summary!.trim()}
-              </p>
-            </div>
-          )}
+                  <div className={`min-w-0 flex-1 ${isLast ? 'pb-0.5' : 'pb-2'}`}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span
+                        className={`transition-colors duration-200 ${
+                          isStepActive
+                            ? 'text-[#252525] font-medium'
+                            : 'text-[#55514B]'
+                        }`}
+                      >
+                        {step.label}
+                      </span>
+                      {stepTime && (
+                        <span className="shrink-0 tabular-nums text-[10px] text-[#9A958C]">
+                          {stepTime}
+                        </span>
+                      )}
+                    </div>
+                    {step.detail && (
+                      <p className="text-[10.5px] text-[#7D786F] mt-0.5 leading-snug">
+                        {step.detail}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+
+            {hasSummary && (
+              <div className="pt-2 mt-1.5 border-t border-[#ECE7DD]">
+                <p className="text-[10.5px] leading-relaxed text-[#6E6960] italic whitespace-pre-wrap">
+                  {summary!.trim()}
+                </p>
+              </div>
+            )}
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -406,6 +497,7 @@ export function MemoryCompanion({
   onNavigate,
   enabled = true,
 }: MemoryCompanionProps) {
+  const { getPayloadForItem, getGateById } = useAccessGate();
   const [open, setOpen] = useState(false);
   const [fullScreen, setFullScreen] = useState(false);
   const [status, setStatus] = useState<CompanionStatus | null>(null);
@@ -485,6 +577,24 @@ export function MemoryCompanion({
     return () => window.clearInterval(interval);
   }, [open, inviteDismissed, suggestions.length]);
 
+  // Companion stays strictly public-only: never pass or show a close_preview_only
+  // item as context even if the visitor has unlocked that gate on the page.
+  const safeContextItem = useMemo(() => {
+    if (!contextItem) return null;
+    const target = resolveWallAccessTarget(contextItem);
+    if (!target) return contextItem;
+    const payload = getPayloadForItem(target.collection, target.recordId);
+    if (
+      payload &&
+      payload.active &&
+      payload.appearance === 'close_preview_only' &&
+      getGateById(payload.gateId)?.active
+    ) {
+      return null;
+    }
+    return contextItem;
+  }, [contextItem, getPayloadForItem, getGateById]);
+
   // Hide floating button inside admin workspace or if explicitly disabled
   if (activeSection === 'admin' && !open) return null;
   if (status && !status.enabled && !open) return null;
@@ -524,6 +634,7 @@ export function MemoryCompanion({
     const assistantId = replaceAssistantId || `a_${Date.now()}`;
     const controller = new AbortController();
     abortRef.current = controller;
+    const requestStartedAt = performance.now();
 
     if (replaceAssistantId) {
       setMessages((prev) =>
@@ -550,6 +661,7 @@ export function MemoryCompanion({
                 ],
                 thinkingSummary: undefined,
                 thinkingDurationMs: undefined,
+                thinkingStartedAt: requestStartedAt,
                 retryPrompt: clean,
               }
             : m,
@@ -578,6 +690,7 @@ export function MemoryCompanion({
             status: 'active',
           },
         ],
+        thinkingStartedAt: requestStartedAt,
         retryPrompt: clean,
       };
       setMessages((prev) => [...prev, userMsg, placeholderMsg]);
@@ -587,7 +700,6 @@ export function MemoryCompanion({
     setSending(true);
     let accumulated = '';
     let accumulatedThought = '';
-    const requestStartedAt = performance.now();
 
     try {
       await streamCompanionMessage(
@@ -596,9 +708,9 @@ export function MemoryCompanion({
           history: historyForApi,
           context: {
             activeSection,
-            selectedMemoryKey: contextItem?.key,
+            selectedMemoryKey: safeContextItem?.key,
             selectedConversationId:
-              contextItem?.sourceCollection === 'conversation' ? contextItem.sourceId : undefined,
+              safeContextItem?.sourceCollection === 'conversation' ? safeContextItem.sourceId : undefined,
           },
         },
         {
@@ -764,8 +876,8 @@ export function MemoryCompanion({
     }
   };
 
-  const contextLabel = contextItem
-    ? `${contextItem.typeLabel} · ${contextItem.title}`
+  const contextLabel = safeContextItem
+    ? `${safeContextItem.typeLabel} · ${safeContextItem.title}`
     : SECTION_LABELS[activeSection];
 
   if (!enabled) return null;
@@ -924,7 +1036,7 @@ export function MemoryCompanion({
               <span className="truncate min-w-0">
                 Context: <strong className="font-medium text-[#252525]">{contextLabel}</strong>
               </span>
-              {contextItem && (
+              {safeContextItem && (
                 <button
                   type="button"
                   onClick={onDismissContext}
@@ -994,6 +1106,7 @@ export function MemoryCompanion({
                               steps={msg.thinkingSteps}
                               summary={msg.thinkingSummary}
                               durationMs={msg.thinkingDurationMs}
+                              startedAt={msg.thinkingStartedAt}
                               active={Boolean(msg.streaming)}
                               hasReplyText={true}
                               stopped={msg.stopped}
@@ -1019,6 +1132,7 @@ export function MemoryCompanion({
                             steps={msg.thinkingSteps}
                             summary={msg.thinkingSummary}
                             durationMs={msg.thinkingDurationMs}
+                            startedAt={msg.thinkingStartedAt}
                             active={true}
                             hasReplyText={false}
                           />
@@ -1028,6 +1142,7 @@ export function MemoryCompanion({
                               steps={msg.thinkingSteps}
                               summary={msg.thinkingSummary}
                               durationMs={msg.thinkingDurationMs}
+                              startedAt={msg.thinkingStartedAt}
                               active={false}
                               hasReplyText={false}
                               stopped={true}

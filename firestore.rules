@@ -2132,7 +2132,9 @@ service cloud.firestore {
         && isValidId(data.id)
         && data.collection in [
           'memories', 'mediaItems', 'documents', 'audioRecordings', 'museumItems',
-          'conversations', 'places', 'favorites', 'socialPosts', 'sharedLinks'
+          'conversations', 'places', 'people', 'favorites', 'socialPosts', 'sharedLinks',
+          'quiltTiles', 'gardenPlants', 'gardenEvents', 'legacyInitiatives',
+          'tableEntries', 'reflections', 'lifeEvents'
         ]
         && data.recordId is string && data.recordId.size() >= 1 && data.recordId.size() <= 128
         && isValidId(data.gateId)

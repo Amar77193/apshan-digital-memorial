@@ -10,6 +10,13 @@ import {
   sanitizeExternalUrl,
 } from '../src/lib/urlSecurity.ts';
 import {
+  assertLockFetchSafe,
+  COMPANION_GATE_FETCH_LIMIT,
+  COMPANION_PAYLOAD_FETCH_LIMIT,
+  computeLockedCompanionKeys,
+  filterMemoryLinks,
+} from './companionLockPolicy.ts';
+import {
   assessMatchConfidence,
   buildConservativeFallbackDecision,
   buildEntityRelationships,
@@ -418,10 +425,26 @@ const answerCache = new Map<
 >();
 
 let indexVersionCounter = 0;
+let cacheGeneration = 0;
 let cachedFirebaseConfig: FirebaseAppletConfig | null = null;
 let cachedIndex: ArchiveIndex | null = null;
 let activeBuildPromise: Promise<ArchiveIndex> | null = null;
 let sharedGeminiClient: { key: string; client: GoogleGenAI } | null = null;
+
+/**
+ * Immediately clears cached archive index, retrieval cache, and answer cache
+ * whenever an admin creates, updates, or removes an Access & Questions lock.
+ * Bumping cacheGeneration also prevents an in-flight stale build from restoring
+ * pre-change records after invalidation.
+ */
+export function invalidateCompanionCaches(): void {
+  cacheGeneration += 1;
+  indexVersionCounter += 1;
+  cachedIndex = null;
+  activeBuildPromise = null;
+  queryCache.clear();
+  answerCache.clear();
+}
 
 function recordPerf(entry: RequestTiming) {
   perfHistory.push(entry);
@@ -625,6 +648,7 @@ async function queryPublicCollection(
   filterMode: 'approvedPublic' | 'isPublic' | 'visibilityPublic' | 'activeOnly' | 'none',
   parentPath = '',
   maxDocs = 150,
+  strict = false,
 ): Promise<{ id: string; data: Record<string, unknown> }[]> {
   const cfg = readFirebaseConfig();
   const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.projectId)}/databases/${encodeURIComponent(cfg.firestoreDatabaseId)}/documents`;
@@ -690,10 +714,29 @@ async function queryPublicCollection(
       body: JSON.stringify({ structuredQuery }),
       signal: AbortSignal.timeout(9000),
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      if (strict) {
+        const err = new Error(
+          'Unable to verify archive privacy rules right now. Please try again in a moment.',
+        );
+        Object.assign(err, { statusCode: 503, privacyCheckFailed: true });
+        throw err;
+      }
+      return [];
+    }
     const rows = (await res.json()) as { document?: FsDocument }[];
     return rows.filter((r): r is { document: FsDocument } => Boolean(r.document)).map((r) => decodeDoc(r.document));
-  } catch {
+  } catch (err) {
+    if (strict) {
+      if (err && typeof err === 'object' && 'privacyCheckFailed' in err) {
+        throw err;
+      }
+      const wrapped = new Error(
+        'Unable to verify archive privacy rules right now. Please try again in a moment.',
+      );
+      Object.assign(wrapped, { statusCode: 503, privacyCheckFailed: true });
+      throw wrapped;
+    }
     return [];
   }
 }
@@ -1234,8 +1277,8 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
     fetchFsDoc('companionConfig/main'),
     fetchFsDoc('siteConfig/main'),
     fetchFsDoc('lifeCategoryAppearance/main'),
-    queryPublicCollection('lifeChapters', 'isPublic', '', 60),
-    queryPublicCollection('lifeEvents', 'visibilityPublic', '', 300),
+    queryPublicCollection('lifeChapters', 'isPublic', '', 60, true),
+    queryPublicCollection('lifeEvents', 'visibilityPublic', '', 300, true),
     queryPublicCollection('mediaItems', 'approvedPublic', '', 200),
     queryPublicCollection('conversations', 'approvedPublic', '', 80),
     queryPublicCollection('audioRecordings', 'approvedPublic', '', 100),
@@ -1255,46 +1298,28 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
     queryPublicCollection('tableEntries', 'approvedPublic', '', 120),
     queryPublicCollection('reflections', 'isPublic', '', 60),
     queryPublicCollection('memoryLinks', 'isPublic', '', 250),
-    queryPublicCollection('closeFriendGates', 'activeOnly', '', 100),
-    queryPublicCollection('closeFriendPayloads', 'activeOnly', '', 300),
+    queryPublicCollection('closeFriendGates', 'activeOnly', '', COMPANION_GATE_FETCH_LIMIT, true),
+    queryPublicCollection('closeFriendPayloads', 'activeOnly', '', COMPANION_PAYLOAD_FETCH_LIMIT, true),
   ]);
+
+  // Fail closed if active lock rules could have been truncated by query limits.
+  assertLockFetchSafe(closeGateDocs.length, COMPANION_GATE_FETCH_LIMIT, 'access gate');
+  assertLockFetchSafe(closePayloadDocs.length, COMPANION_PAYLOAD_FETCH_LIMIT, 'protected item');
 
   const config = normalizeStoredConfig(configDoc);
   const includedSet = new Set<CompanionCategoryKey>(config.includedCategories);
   const excludedSet = new Set(config.excludedKeys);
 
-  // Exclude items gated as close_preview_only so their original URLs, titles,
-  // captions, or conversation messages never leak through public AI answers.
-  const activeGateIds = new Set(
-    closeGateDocs
-      .filter(({ data }) => data.active !== false)
-      .map(({ id, data }) => str(data.id, id))
-      .filter(Boolean),
-  );
-  const collectionToKeyPrefix: Record<string, string> = {
-    mediaItems: 'media',
-    conversations: 'conversation',
-    audioRecordings: 'audio',
-    favorites: 'favorite',
-    socialPosts: 'social',
-    sharedLinks: 'link',
-    documents: 'document',
-    places: 'place',
-    museumItems: 'museum',
-    memories: 'memory',
-  };
-  const lockedPreviewKeys = new Set<string>();
-  for (const { data } of closePayloadDocs) {
-    if (data.active === false) continue;
-    if (str(data.appearance) !== 'close_preview_only') continue;
-    const gateId = str(data.gateId);
-    if (!gateId || !activeGateIds.has(gateId)) continue;
-    const colPrefix = collectionToKeyPrefix[str(data.collection)];
-    const recId = str(data.recordId);
-    if (colPrefix && recId) {
-      lockedPreviewKeys.add(`${colPrefix}:${recId}`);
-    }
-  }
+  // Exclude every locked item across all 18 archive collections plus every
+  // early-life/education timeline event and chapter covered by the blur lock.
+  const { lockedPreviewKeys } = computeLockedCompanionKeys({
+    closeGateDocs,
+    closePayloadDocs,
+    lifeEventDocs,
+    lifeChapterDocs,
+  });
+  const isRecordBlocked = (categoryKey: CompanionCategoryKey, key: string): boolean =>
+    !includedSet.has(categoryKey) || excludedSet.has(key) || lockedPreviewKeys.has(key);
 
   // Parse custom Life Timeline category labels
   const resolvedLifeCategoryLabels: Record<string, string> = { ...LIFE_CATEGORY_DEFAULT_LABELS };
@@ -1411,9 +1436,10 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
     if (rec.category === 'video') byMediaType.video.push(fullRec);
   };
 
-  // Life Chapters (lookup map + indexed records)
+  // Life Chapters (lookup map + indexed records) — skip locked/excluded before metadata extraction
   const chapterTitleById = new Map<string, string>();
   for (const { id, data } of lifeChapterDocs) {
+    if (isRecordBlocked('timeline', `chapter:${id}`)) continue;
     const title = str(data.title);
     if (!title) continue;
     chapterTitleById.set(id, title);
@@ -1460,6 +1486,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
 
   // Life Events (17+ rich public milestones with labels, locations, verification, sources!)
   for (const { id, data } of lifeEventDocs) {
+    if (isRecordBlocked('timeline', `event:${id}`)) continue;
     const title = str(data.title);
     if (!title) continue;
     const rawCat = str(data.category, 'other');
@@ -1540,6 +1567,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
 
   // Media
   for (const { id, data } of mediaDocs) {
+    if (isRecordBlocked('media', `media:${id}`)) continue;
     const isVideo = str(data.mediaType) === 'video';
     const dateRaw = str(data.originalDate);
     const { year, sortDateKey } = extractYear(dateRaw);
@@ -1701,6 +1729,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
 
   // Audio Recordings
   for (const { id, data } of audioDocs) {
+    if (isRecordBlocked('audio', `audio:${id}`)) continue;
     const title = str(data.title, 'Voice Recording');
     const isAnon = Boolean(data.isAnonymous);
     const contributor = isAnon ? 'Anonymous' : str(data.contributorName);
@@ -1743,6 +1772,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
 
   // Favorites (ALL 49+ with full reasonAdded & associatedMemory!)
   for (const { id, data } of favDocs) {
+    if (isRecordBlocked('favorites', `favorite:${id}`)) continue;
     const kind = str(data.kind, 'favorite');
     const kindLabel = kind.charAt(0).toUpperCase() + kind.slice(1);
     const title = str(data.title);
@@ -1785,6 +1815,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
 
   // Social Posts
   for (const { id, data } of socialDocs) {
+    if (isRecordBlocked('social', `social:${id}`)) continue;
     const platform = str(data.platform, 'social');
     const platLabel = platform.charAt(0).toUpperCase() + platform.slice(1);
     const title = str(data.title, `${platLabel} post`);
@@ -1827,6 +1858,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
 
   // Shared Links
   for (const { id, data } of linkDocs) {
+    if (isRecordBlocked('links', `link:${id}`)) continue;
     const url = sanitizeExternalUrl(str(data.url), 2000);
     const title = str(data.title, url || 'Shared Link');
     const dateRaw = str(data.sharedDate);
@@ -1870,6 +1902,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
 
   // Documents
   for (const { id, data } of docDocs) {
+    if (isRecordBlocked('documents', `document:${id}`)) continue;
     const colType = str(data.collectionType, 'document');
     const docLabel = colType.charAt(0).toUpperCase() + colType.slice(1);
     const title = str(data.title, docLabel);
@@ -1910,6 +1943,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
 
   // Places
   for (const { id, data } of placeDocs) {
+    if (isRecordBlocked('places', `place:${id}`)) continue;
     const name = str(data.name, 'Meaningful Place');
     registerEntity(name);
     const dateRaw = str(data.visitDate);
@@ -1950,6 +1984,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
 
   // People
   for (const { id, data } of peopleDocs) {
+    if (isRecordBlocked('people', `person:${id}`)) continue;
     const displayName = str(data.displayName);
     if (!displayName) continue;
     registerEntity(displayName);
@@ -1990,6 +2025,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
   // Museum Rooms (5 public rooms!) & Museum Items
   const roomTitleById = new Map<string, string>();
   for (const { id, data } of museumRoomDocs) {
+    if (isRecordBlocked('museum', `room:${id}`)) continue;
     const title = str(data.title);
     if (!title) continue;
     roomTitleById.set(id, title);
@@ -2025,6 +2061,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
   }
 
   for (const { id, data } of museumItemDocs) {
+    if (isRecordBlocked('museum', `museum:${id}`)) continue;
     const kind = str(data.kind, 'exhibit');
     const title = str(data.title);
     if (!title) continue;
@@ -2067,6 +2104,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
 
   // Shared Memories (strip any embedded [[memmeta:...]] JSON and index structured fields cleanly)
   for (const { id, data } of memoryDocs) {
+    if (isRecordBlocked('memories', `memory:${id}`)) continue;
     const title = str(data.title, 'Shared Memory');
     const isAnon = Boolean(data.isAnonymous);
     const contributor = isAnon ? 'Anonymous' : str(data.contributorName);
@@ -2144,6 +2182,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
 
   // Quilt Tiles
   for (const { id, data } of quiltDocs) {
+    if (isRecordBlocked('quilt', `quilt:${id}`)) continue;
     const word = str(data.meaningfulWord);
     const title = str(data.title) || word || 'Memory Quilt Tile';
     const isAnon = Boolean(data.isAnonymous);
@@ -2184,6 +2223,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
 
   // Garden Plants & Events
   for (const { id, data } of gardenPlantDocs) {
+    if (isRecordBlocked('garden', `plant:${id}`)) continue;
     const dedication = str(data.dedication, 'Remembrance Planting');
     const isAnon = Boolean(data.isAnonymous);
     const contributor = isAnon ? 'Anonymous' : str(data.contributorName);
@@ -2224,6 +2264,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
   }
 
   for (const { id, data } of gardenEventDocs) {
+    if (isRecordBlocked('garden', `gardenevent:${id}`)) continue;
     const title = str(data.title, 'Garden Event');
     const dateRaw = str(data.dateLabel);
     const { year, sortDateKey } = extractYear(dateRaw);
@@ -2263,6 +2304,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
 
   // Legacy Initiatives
   for (const { id, data } of legacyDocs) {
+    if (isRecordBlocked('legacy', `legacy:${id}`)) continue;
     const title = str(data.title, 'Legacy Initiative');
     const dateRaw = str(data.plannedDate);
     const { year, sortDateKey } = extractYear(dateRaw);
@@ -2306,6 +2348,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
 
   // Table Entries
   for (const { id, data } of tableDocs) {
+    if (isRecordBlocked('table', `table:${id}`)) continue;
     const title = str(data.title, 'Table Story');
     const isAnon = Boolean(data.isAnonymous);
     const contributor = isAnon ? 'Anonymous' : str(data.contributorName);
@@ -2342,6 +2385,7 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
 
   // Reflections & Passages (4+ public passages!)
   for (const { id, data } of reflectionDocs) {
+    if (isRecordBlocked('reflections', `reflection:${id}`)) continue;
     const title = str(data.title, 'Reflection');
     const body = str(data.body);
     const pauseNote = str(data.pauseNote);
@@ -2388,14 +2432,19 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
     }
   });
 
-  // Pre-index relationship graph
-  const links: IndexedLink[] = memoryLinkDocs
-    .map((d) => ({
+  const byKey = new Map(records.map((r) => [r.key, r]));
+  const blockedKeys = new Set<string>([...excludedSet, ...lockedPreviewKeys]);
+
+  // Pre-index relationship graph — exclude any link touching locked, excluded, or missing records.
+  const links: IndexedLink[] = filterMemoryLinks(
+    memoryLinkDocs.map((d) => ({
       sourceKey: str(d.data.sourceKey),
       targetKey: str(d.data.targetKey),
       note: str(d.data.note),
-    }))
-    .filter((l) => l.sourceKey && l.targetKey);
+    })),
+    blockedKeys,
+    new Set(byKey.keys()),
+  );
 
   const linksByKey = new Map<string, IndexedLink[]>();
   for (const l of links) {
@@ -2406,8 +2455,6 @@ async function buildArchiveIndex(): Promise<ArchiveIndex> {
     b.push(l);
     linksByKey.set(l.targetKey, b);
   }
-
-  const byKey = new Map(records.map((r) => [r.key, r]));
   const availableCategories = ALL_COMPANION_CATEGORIES.filter((c) => (countsByCategory[c] || 0) > 0);
   const dossier = buildArchiveDossier({
     profile,
@@ -2463,29 +2510,39 @@ export async function getArchiveIndex(forceRefresh = false): Promise<ArchiveInde
     }
     if (age < INDEX_MAX_STALE_MS) {
       if (!activeBuildPromise) {
-        activeBuildPromise = buildArchiveIndex()
+        const gen = cacheGeneration;
+        const p = buildArchiveIndex()
           .then((idx) => {
-            cachedIndex = idx;
+            if (gen === cacheGeneration) cachedIndex = idx;
             return idx;
           })
-          .catch(() => cachedIndex as ArchiveIndex)
+          .catch((err) => {
+            if (err && typeof err === 'object' && 'privacyCheckFailed' in err) {
+              if (gen === cacheGeneration) cachedIndex = null;
+              throw err;
+            }
+            return cachedIndex as ArchiveIndex;
+          })
           .finally(() => {
-            activeBuildPromise = null;
+            if (activeBuildPromise === p) activeBuildPromise = null;
           });
+        activeBuildPromise = p;
       }
       return cachedIndex;
     }
   }
   if (!forceRefresh && activeBuildPromise) return activeBuildPromise;
-  activeBuildPromise = buildArchiveIndex()
+  const gen = cacheGeneration;
+  const p = buildArchiveIndex()
     .then((idx) => {
-      cachedIndex = idx;
+      if (gen === cacheGeneration) cachedIndex = idx;
       return idx;
     })
     .finally(() => {
-      activeBuildPromise = null;
+      if (activeBuildPromise === p) activeBuildPromise = null;
     });
-  return activeBuildPromise;
+  activeBuildPromise = p;
+  return p;
 }
 
 export function warmArchiveIndexInBackground(): void {
@@ -2779,7 +2836,16 @@ function retrieveScopedEvidence(
   const understanding = route.understanding;
   const isExplicitOverview = Boolean(options?.isExplicitOverview);
 
-  const cacheKey = `${idx.version}|${isExplicitOverview ? 'ov' : 'sr'}|${route.intent}|${qLower}|${context?.selectedMemoryKey || ''}|${context?.selectedConversationId || ''}`;
+  const safeSelectedMemoryKey =
+    context?.selectedMemoryKey && idx.byKey.has(context.selectedMemoryKey)
+      ? context.selectedMemoryKey
+      : undefined;
+  const safeSelectedConversationId =
+    context?.selectedConversationId && idx.byKey.has(`conversation:${context.selectedConversationId}`)
+      ? context.selectedConversationId
+      : undefined;
+
+  const cacheKey = `${idx.version}|${isExplicitOverview ? 'ov' : 'sr'}|${route.intent}|${qLower}|${safeSelectedMemoryKey || ''}|${safeSelectedConversationId || ''}`;
   const cached = queryCache.get(cacheKey);
   if (cached && cached.indexVersion === idx.version && Date.now() - cached.ts < INDEX_TTL_MS) {
     metrics.cacheHits += 1;
@@ -2812,8 +2878,8 @@ function retrieveScopedEvidence(
   const allowedCats = new Set<CompanionCategoryKey>(route.targetCategories);
   const candidateMap = new Map<string, IndexedRecord>();
 
-  if (context?.selectedMemoryKey) {
-    const ctxRec = idx.byKey.get(context.selectedMemoryKey);
+  if (safeSelectedMemoryKey) {
+    const ctxRec = idx.byKey.get(safeSelectedMemoryKey);
     if (ctxRec) candidateMap.set(ctxRec.key, ctxRec);
   }
 
@@ -2844,9 +2910,9 @@ function retrieveScopedEvidence(
 
   // Collect curator-linked keys for soft Level-3 graph reinforcement
   const linkedKeys = new Set<string>();
-  if (context?.selectedMemoryKey) {
-    for (const ml of idx.linksByKey.get(context.selectedMemoryKey) || []) {
-      linkedKeys.add(ml.sourceKey === context.selectedMemoryKey ? ml.targetKey : ml.sourceKey);
+  if (safeSelectedMemoryKey) {
+    for (const ml of idx.linksByKey.get(safeSelectedMemoryKey) || []) {
+      linkedKeys.add(ml.sourceKey === safeSelectedMemoryKey ? ml.targetKey : ml.sourceKey);
     }
   }
 
@@ -2857,7 +2923,7 @@ function retrieveScopedEvidence(
     understanding,
     {
       linkedKeys,
-      selectedMemoryKey: context?.selectedMemoryKey,
+      selectedMemoryKey: safeSelectedMemoryKey,
       relationships: idx.relationships,
     },
   );
@@ -2944,8 +3010,8 @@ function retrieveScopedEvidence(
     (allowedCats.has('conversations') || route.includeFullThreadSample) &&
     idx.conversationChunks.length > 0
   ) {
-    const convChunksPool = context?.selectedConversationId
-      ? idx.conversationChunks.filter((c) => c.conversationId === context.selectedConversationId)
+    const convChunksPool = safeSelectedConversationId
+      ? idx.conversationChunks.filter((c) => c.conversationId === safeSelectedConversationId)
       : idx.conversationChunks;
 
     const scoredChunks = convChunksPool
@@ -3626,7 +3692,20 @@ export async function runCompanionChatStream(
 
   const isExplicitOverview = decision.intentClass === 'archive_overview';
   const searchQuery = decision.resolvedQuery.trim() || input.message.trim();
-  const route = classifyQuery(searchQuery, input.context, idx.personAliases);
+  const safeSelectedMemoryKey =
+    input.context?.selectedMemoryKey && idx.byKey.has(input.context.selectedMemoryKey)
+      ? input.context.selectedMemoryKey
+      : undefined;
+  const safeSelectedConversationId =
+    input.context?.selectedConversationId && idx.byKey.has(`conversation:${input.context.selectedConversationId}`)
+      ? input.context.selectedConversationId
+      : undefined;
+  const safeContext = {
+    activeSection: input.context?.activeSection,
+    selectedMemoryKey: safeSelectedMemoryKey,
+    selectedConversationId: safeSelectedConversationId,
+  };
+  const route = classifyQuery(searchQuery, safeContext, idx.personAliases);
 
   // Prevent silent overview fallthrough unless the intent gate explicitly confirmed archive_overview
   if (isExplicitOverview && route.intent !== 'overview') {
@@ -3655,8 +3734,8 @@ export async function runCompanionChatStream(
 
   // Check cached factual answer (keyed with intentClass, section, context, and resolved searchQuery)
   const hasHistory = Boolean(input.history && input.history.length > 0);
-  const ansCacheKey = `${idx.version}|${decision.intentClass}|${input.context?.activeSection || ''}|${searchQuery.toLowerCase()}`;
-  if (!hasHistory && !input.context?.selectedMemoryKey && (route.scope === 'concise' || route.scope === 'context')) {
+  const ansCacheKey = `${idx.version}|${decision.intentClass}|${safeContext.activeSection || ''}|${searchQuery.toLowerCase()}`;
+  if (!hasHistory && !safeSelectedMemoryKey && (route.scope === 'concise' || route.scope === 'context')) {
     const hit = answerCache.get(ansCacheKey);
     if (hit && hit.indexVersion === idx.version && Date.now() - hit.ts < INDEX_TTL_MS) {
       metrics.questionsAsked += 1;
@@ -3708,7 +3787,7 @@ export async function runCompanionChatStream(
   }
 
   // 3. Hybrid multi-stage retrieval, strict confidence assessment, and Related Memories gating
-  const retrieval = retrieveScopedEvidence(idx, searchQuery, route, dbRetrievalMs, input.context, {
+  const retrieval = retrieveScopedEvidence(idx, searchQuery, route, dbRetrievalMs, safeContext, {
     isExplicitOverview,
   });
 
@@ -3886,7 +3965,7 @@ export async function runCompanionChatStream(
     }
   }
 
-  if (!hasHistory && !input.context?.selectedMemoryKey && sanitizedReply && (route.scope === 'concise' || route.scope === 'context')) {
+  if (!hasHistory && !safeSelectedMemoryKey && sanitizedReply && (route.scope === 'concise' || route.scope === 'context')) {
     if (answerCache.size >= MAX_QUERY_CACHE) {
       const oldest = answerCache.keys().next().value;
       if (oldest) answerCache.delete(oldest);

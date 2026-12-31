@@ -12,6 +12,7 @@ import {
   saveAdminPayloadBatch,
   verifyAccessGateAnswer,
 } from './accessGateEngine.ts';
+import { invalidateCompanionCaches } from './companionEngine.ts';
 
 function getHeader(req: ApiRequest, name: string): string | undefined {
   const val = req.headers[name.toLowerCase()];
@@ -179,6 +180,7 @@ export async function handleAdminListAccess(req: ApiRequest, res: ApiResponse): 
 export async function handleAdminSaveGate(req: ApiRequest, res: ApiResponse): Promise<void> {
   try {
     const result = await saveAdminGate(getHeader(req, 'authorization'), await readBodyObject(req));
+    if (result.status >= 200 && result.status < 300) invalidateCompanionCaches();
     sendJson(res, result.status, result.body);
   } catch (err) {
     sendJson(res, 500, {
@@ -195,6 +197,7 @@ export async function handleAdminDeleteGate(req: ApiRequest, res: ApiResponse): 
       getHeader(req, 'authorization'),
       typeof body.id === 'string' ? body.id : '',
     );
+    if (result.status >= 200 && result.status < 300) invalidateCompanionCaches();
     sendJson(res, result.status, result.body);
   } catch (err) {
     sendJson(res, 500, {
@@ -207,6 +210,7 @@ export async function handleAdminDeleteGate(req: ApiRequest, res: ApiResponse): 
 export async function handleAdminSavePayload(req: ApiRequest, res: ApiResponse): Promise<void> {
   try {
     const result = await saveAdminPayload(getHeader(req, 'authorization'), await readBodyObject(req));
+    if (result.status >= 200 && result.status < 300) invalidateCompanionCaches();
     sendJson(res, result.status, result.body);
   } catch (err) {
     sendJson(res, 500, {
@@ -223,6 +227,7 @@ export async function handleAdminDeletePayload(req: ApiRequest, res: ApiResponse
       getHeader(req, 'authorization'),
       typeof body.id === 'string' ? body.id : '',
     );
+    if (result.status >= 200 && result.status < 300) invalidateCompanionCaches();
     sendJson(res, result.status, result.body);
   } catch (err) {
     sendJson(res, 500, {
@@ -238,6 +243,7 @@ export async function handleAdminSavePayloadBatch(req: ApiRequest, res: ApiRespo
       getHeader(req, 'authorization'),
       await readBodyObject(req),
     );
+    if (result.status >= 200 && result.status < 300) invalidateCompanionCaches();
     sendJson(res, result.status, result.body);
   } catch (err) {
     sendJson(res, 500, {
@@ -251,6 +257,7 @@ export async function handleAdminDeletePayloadBatch(req: ApiRequest, res: ApiRes
   try {
     const body = await readBodyObject(req);
     const result = await deleteAdminPayloadBatch(getHeader(req, 'authorization'), body.ids);
+    if (result.status >= 200 && result.status < 300) invalidateCompanionCaches();
     sendJson(res, result.status, result.body);
   } catch (err) {
     sendJson(res, 500, {

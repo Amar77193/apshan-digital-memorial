@@ -12,9 +12,19 @@ export type AccessGateCollectionKey =
   | 'museumItems'
   | 'conversations'
   | 'places'
+  | 'people'
   | 'favorites'
   | 'socialPosts'
-  | 'sharedLinks';
+  | 'sharedLinks'
+  | 'quiltTiles'
+  | 'gardenPlants'
+  | 'gardenEvents'
+  | 'legacyInitiatives'
+  | 'tableEntries'
+  | 'reflections'
+  | 'lifeEvents';
+
+export const TIMELINE_EARLY_LIFE_RECORD_ID = 'timeline-early-life';
 
 export interface CloseFriendGatePublic {
   id: string;
@@ -119,9 +129,17 @@ export const ACCESS_GATE_COLLECTIONS: { key: AccessGateCollectionKey; label: str
   { key: 'museumItems', label: 'Museum Objects' },
   { key: 'conversations', label: 'Conversations' },
   { key: 'places', label: 'Places' },
+  { key: 'people', label: 'People & Family' },
   { key: 'favorites', label: 'Favorites' },
   { key: 'socialPosts', label: 'Social Posts' },
   { key: 'sharedLinks', label: 'Shared Links' },
+  { key: 'quiltTiles', label: 'Memory Quilt' },
+  { key: 'gardenPlants', label: 'Garden Plants' },
+  { key: 'gardenEvents', label: 'Garden Events' },
+  { key: 'legacyInitiatives', label: 'Legacy Initiatives' },
+  { key: 'tableEntries', label: 'Table Entries' },
+  { key: 'reflections', label: 'Reflections' },
+  { key: 'lifeEvents', label: 'Life Timeline' },
 ];
 
 export function makeAccessPayloadKey(collection: AccessGateCollectionKey, recordId: string): string {

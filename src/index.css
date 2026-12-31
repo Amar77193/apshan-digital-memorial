@@ -429,7 +429,10 @@
   .companion-cat-purr-soft,
   .companion-cat-wave,
   .companion-sleep-z,
-  .companion-bubble-in {
+  .companion-bubble-in,
+  .companion-thinking-shimmer::after,
+  .companion-dot-breathe,
+  .companion-step-in {
     animation: none !important;
   }
 }
@@ -585,6 +588,67 @@
 
 .companion-bubble-in {
   animation: companion-bubble-in 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes companion-thinking-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes companion-dot-breathe {
+  0%, 100% {
+    transform: scale(0.92);
+    opacity: 0.72;
+    box-shadow: 0 0 0 0 rgba(154, 132, 110, 0.35);
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 1;
+    box-shadow: 0 0 0 4px rgba(154, 132, 110, 0);
+  }
+}
+
+@keyframes companion-step-in {
+  0% {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.companion-thinking-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: #EFEBE3;
+}
+
+.companion-thinking-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(154, 132, 110, 0.7) 50%,
+    transparent 100%
+  );
+  animation: companion-thinking-sweep 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.companion-dot-breathe {
+  animation: companion-dot-breathe 2.2s ease-in-out infinite;
+}
+
+.companion-step-in {
+  animation: companion-step-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* ============================================================================
@@ -2705,7 +2769,7 @@
   }
 
   .tl-root .tl-event-card h3 {
-    font-size: 1.32rem;
+    font-size: 1.06rem;
     line-height: 1.24;
   }
 

@@ -27,10 +27,13 @@ import {
   type AdminPayloadRecord,
 } from '../../lib/accessGateService';
 import { loadExtendedAdminData, type ExtendedAdminData } from '../../lib/archiveService';
+import { formatLifeDateLabel, loadLifeTimeline } from '../../lib/lifeTimelineService';
 import type { AdminWorkspaceData } from '../../lib/memorialService';
+import type { LifeEvent } from '../../types/memorial';
 import { useAccessGate } from '../../context/AccessGateContext';
 import {
   ACCESS_GATE_COLLECTIONS,
+  TIMELINE_EARLY_LIFE_RECORD_ID,
   makeAccessPayloadDocId,
   type AccessGateAppearance,
   type AccessGateCollectionKey,
@@ -88,10 +91,13 @@ const DEFAULT_GATE_FORM: GateFormState = {
 };
 
 interface RecordOption {
+  collection: AccessGateCollectionKey;
   id: string;
   title: string;
   subtitle?: string;
 }
+
+type BrowseCollectionFilter = 'all' | AccessGateCollectionKey;
 
 export const AccessGatesAdminTab: React.FC<AccessGatesAdminTabProps> = ({
   workspace,
@@ -104,6 +110,7 @@ export const AccessGatesAdminTab: React.FC<AccessGatesAdminTabProps> = ({
   const [gates, setGates] = useState<AdminGateRecord[]>([]);
   const [payloads, setPayloads] = useState<AdminPayloadRecord[]>([]);
   const [extended, setExtended] = useState<ExtendedAdminData | null>(null);
+  const [lifeEvents, setLifeEvents] = useState<LifeEvent[]>([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -111,7 +118,7 @@ export const AccessGatesAdminTab: React.FC<AccessGatesAdminTabProps> = ({
   const [gateForm, setGateForm] = useState<GateFormState>(DEFAULT_GATE_FORM);
 
   // Assignment form state (supports multi-item atomic events, including across collections)
-  const [assignCollection, setAssignCollection] = useState<AccessGateCollectionKey>('mediaItems');
+  const [assignCollection, setAssignCollection] = useState<BrowseCollectionFilter>('all');
   const [selectedTargets, setSelectedTargets] = useState<
     Array<{ collection: AccessGateCollectionKey; recordId: string }>
   >([]);
@@ -149,14 +156,16 @@ export const AccessGatesAdminTab: React.FC<AccessGatesAdminTabProps> = ({
     setLoading(true);
     setError('');
     try {
-      const [accessRes, extRes] = await Promise.all([
+      const [accessRes, extRes, timelineRes] = await Promise.all([
         adminListAccessData(),
         loadExtendedAdminData().catch(() => null),
+        loadLifeTimeline(true).catch(() => null),
       ]);
       setConfigured(accessRes.configured);
       setGates(accessRes.gates);
       setPayloads(accessRes.payloads);
       if (extRes) setExtended(extRes);
+      if (timelineRes) setLifeEvents(timelineRes.events || []);
       if (!assignGateId && accessRes.gates[0]) {
         setAssignGateId(accessRes.gates[0].id);
       }
@@ -178,69 +187,148 @@ export const AccessGatesAdminTab: React.FC<AccessGatesAdminTabProps> = ({
   const recordOptionsByCollection = useMemo<Record<AccessGateCollectionKey, RecordOption[]>>(() => {
     return {
       memories: (workspace?.memories || []).map((m) => ({
+        collection: 'memories',
         id: m.id,
         title: m.title,
         subtitle: m.dateLabel || m.category,
       })),
       mediaItems: (extended?.mediaItems || []).map((m) => ({
+        collection: 'mediaItems',
         id: m.id,
         title: m.title,
         subtitle: `${m.mediaType} · ${m.album || m.originalDate || ''}`,
       })),
       documents: (extended?.documents || []).map((d) => ({
+        collection: 'documents',
         id: d.id,
         title: d.title,
         subtitle: d.collectionType,
       })),
       audioRecordings: (workspace?.audioRecordings || []).map((a) => ({
+        collection: 'audioRecordings',
         id: a.id,
         title: a.title,
         subtitle: a.category,
       })),
       museumItems: (workspace?.museumItems || []).map((m) => ({
+        collection: 'museumItems',
         id: m.id,
         title: m.title,
         subtitle: m.category || m.kind,
       })),
       conversations: (extended?.conversations || []).map((c) => ({
+        collection: 'conversations',
         id: c.id,
         title: c.title,
         subtitle: c.platform,
       })),
       places: (extended?.places || []).map((p) => ({
+        collection: 'places',
         id: p.id,
         title: p.name,
-        subtitle: p.visitDate,
+        subtitle: p.visitDate || p.description?.slice(0, 60) || 'Place',
+      })),
+      people: (extended?.people || []).map((p) => ({
+        collection: 'people',
+        id: p.id,
+        title: p.displayName,
+        subtitle: [p.category, p.relationship].filter(Boolean).join(' · ') || 'Person',
       })),
       favorites: (extended?.favorites || []).map((f) => ({
+        collection: 'favorites',
         id: f.id,
         title: f.title,
         subtitle: f.kind,
       })),
       socialPosts: (extended?.socialPosts || []).map((s) => ({
+        collection: 'socialPosts',
         id: s.id,
         title: s.title,
         subtitle: s.platform,
       })),
       sharedLinks: (extended?.sharedLinks || []).map((l) => ({
+        collection: 'sharedLinks',
         id: l.id,
         title: l.title,
         subtitle: l.platform,
       })),
+      quiltTiles: (workspace?.quiltTiles || []).map((q) => ({
+        collection: 'quiltTiles',
+        id: q.id,
+        title: q.title || q.meaningfulWord || `Quilt Tile #${q.slotIndex + 1}`,
+        subtitle: [q.tileType, q.contributorName].filter(Boolean).join(' · ') || 'Memory Quilt',
+      })),
+      gardenPlants: (workspace?.gardenPlants || []).map((g) => ({
+        collection: 'gardenPlants',
+        id: g.id,
+        title: g.dedication || g.variety || g.species,
+        subtitle: [g.species, g.contributorName].filter(Boolean).join(' · ') || 'Garden Plant',
+      })),
+      gardenEvents: (workspace?.gardenEvents || []).map((e) => ({
+        collection: 'gardenEvents',
+        id: e.id,
+        title: e.title,
+        subtitle: [e.dateLabel, e.location].filter(Boolean).join(' · ') || 'Garden Event',
+      })),
+      legacyInitiatives: (workspace?.legacyInitiatives || []).map((l) => ({
+        collection: 'legacyInitiatives',
+        id: l.id,
+        title: l.title,
+        subtitle: [l.category, l.statusLabel].filter(Boolean).join(' · ') || 'Legacy Initiative',
+      })),
+      tableEntries: (workspace?.tableEntries || []).map((t) => ({
+        collection: 'tableEntries',
+        id: t.id,
+        title: t.title,
+        subtitle: [t.category, t.contributorName].filter(Boolean).join(' · ') || 'Table Entry',
+      })),
+      reflections: (workspace?.reflections || []).map((r) => ({
+        collection: 'reflections',
+        id: r.id,
+        title: r.title,
+        subtitle: `Reflection #${r.orderIndex + 1}`,
+      })),
+      lifeEvents: [
+        {
+          collection: 'lifeEvents' as const,
+          id: TIMELINE_EARLY_LIFE_RECORD_ID,
+          title: 'Timeline — Up to Completed Higher Education (Blur Lock)',
+          subtitle:
+            'Blurs birth & entries through completed higher education; unlocking frees the whole timeline',
+        },
+        ...lifeEvents.map((ev) => ({
+          collection: 'lifeEvents' as const,
+          id: ev.id,
+          title: ev.title,
+          subtitle: [formatLifeDateLabel(ev), ev.location].filter(Boolean).join(' · ') || ev.category,
+        })),
+      ],
     };
-  }, [workspace, extended]);
+  }, [workspace, extended, lifeEvents]);
 
-  const currentRecordOptions = recordOptionsByCollection[assignCollection] || [];
+  const allRecordOptions = useMemo<RecordOption[]>(() => {
+    const out: RecordOption[] = [];
+    for (const c of ACCESS_GATE_COLLECTIONS) {
+      out.push(...(recordOptionsByCollection[c.key] || []));
+    }
+    return out;
+  }, [recordOptionsByCollection]);
+
+  const currentRecordOptions =
+    assignCollection === 'all' ? allRecordOptions : recordOptionsByCollection[assignCollection] || [];
 
   const filteredRecordOptions = useMemo(() => {
     const q = itemSearchQuery.trim().toLowerCase();
     if (!q) return currentRecordOptions;
-    return currentRecordOptions.filter(
-      (opt) =>
+    return currentRecordOptions.filter((opt) => {
+      const colLabel = (ACCESS_GATE_COLLECTIONS.find((c) => c.key === opt.collection)?.label || '').toLowerCase();
+      return (
         opt.title.toLowerCase().includes(q) ||
         (opt.subtitle || '').toLowerCase().includes(q) ||
-        opt.id.toLowerCase().includes(q),
-    );
+        colLabel.includes(q) ||
+        opt.id.toLowerCase().includes(q)
+      );
+    });
   }, [currentRecordOptions, itemSearchQuery]);
 
   const recordTitleByKey = useMemo(() => {
@@ -373,9 +461,9 @@ export const AccessGatesAdminTab: React.FC<AccessGatesAdminTabProps> = ({
       const existing = new Set(prev.map((t) => `${t.collection}::${t.recordId}`));
       const next = [...prev];
       for (const opt of filteredRecordOptions) {
-        const key = `${assignCollection}::${opt.id}`;
+        const key = `${opt.collection}::${opt.id}`;
         if (!existing.has(key)) {
-          next.push({ collection: assignCollection, recordId: opt.id });
+          next.push({ collection: opt.collection, recordId: opt.id });
           existing.add(key);
         }
       }
@@ -384,13 +472,12 @@ export const AccessGatesAdminTab: React.FC<AccessGatesAdminTabProps> = ({
   };
 
   const clearFilteredSelection = () => {
-    const filteredIds = new Set(filteredRecordOptions.map((opt) => opt.id));
-    setSelectedTargets((prev) =>
-      prev.filter((t) => !(t.collection === assignCollection && filteredIds.has(t.recordId))),
-    );
+    const filteredKeys = new Set(filteredRecordOptions.map((opt) => `${opt.collection}::${opt.id}`));
+    setSelectedTargets((prev) => prev.filter((t) => !filteredKeys.has(`${t.collection}::${t.recordId}`)));
   };
 
   const handleAddManualRecordId = () => {
+    if (assignCollection === 'all') return;
     const trimmed = manualRecordId.trim();
     if (!trimmed) return;
     const key = `${assignCollection}::${trimmed}`;
@@ -1076,11 +1163,12 @@ export const AccessGatesAdminTab: React.FC<AccessGatesAdminTabProps> = ({
                 <select
                   value={assignCollection}
                   onChange={(e) => {
-                    setAssignCollection(e.target.value as AccessGateCollectionKey);
+                    setAssignCollection(e.target.value as BrowseCollectionFilter);
                     setItemSearchQuery('');
                   }}
                   className="w-full px-3 py-2 bg-white border border-[#CFC7BA] text-sm"
                 >
+                  <option value="all">All uploaded content ({allRecordOptions.length})</option>
                   {ACCESS_GATE_COLLECTIONS.map((c) => (
                     <option key={c.key} value={c.key}>
                       {c.label} ({(recordOptionsByCollection[c.key] || []).length})
@@ -1144,7 +1232,11 @@ export const AccessGatesAdminTab: React.FC<AccessGatesAdminTabProps> = ({
                         type="text"
                         value={itemSearchQuery}
                         onChange={(e) => setItemSearchQuery(e.target.value)}
-                        placeholder={`Search ${collectionLabelByKey.get(assignCollection) || 'items'}...`}
+                        placeholder={
+                          assignCollection === 'all'
+                            ? 'Search all uploaded content (people, places, photos, etc.)...'
+                            : `Search ${collectionLabelByKey.get(assignCollection) || 'items'}...`
+                        }
                         className="w-full pl-8 pr-2.5 py-1.5 bg-[#FAF7F2] border border-[#DDD6CA] text-xs"
                       />
                     </div>
@@ -1173,17 +1265,18 @@ export const AccessGatesAdminTab: React.FC<AccessGatesAdminTabProps> = ({
                       </p>
                     ) : (
                       filteredRecordOptions.map((opt) => {
-                        const key = `${assignCollection}::${opt.id}`;
+                        const key = `${opt.collection}::${opt.id}`;
                         const checked = selectedKeySet.has(key);
                         const existingPayload = payloadByKey.get(key);
                         const onSameGate = existingPayload && existingPayload.gateId === assignGateId;
                         const existingGateLabel = existingPayload
                           ? gateNameById.get(existingPayload.gateId) || existingPayload.gateId
                           : '';
+                        const colLabel = collectionLabelByKey.get(opt.collection) || opt.collection;
 
                         return (
                           <label
-                            key={opt.id}
+                            key={key}
                             className={`flex items-start gap-2.5 px-3 py-2 cursor-pointer transition-colors ${
                               checked ? 'bg-[#EFF5F0]' : 'hover:bg-[#FAF7F2]'
                             }`}
@@ -1191,7 +1284,7 @@ export const AccessGatesAdminTab: React.FC<AccessGatesAdminTabProps> = ({
                             <input
                               type="checkbox"
                               checked={checked}
-                              onChange={() => toggleTarget(assignCollection, opt.id)}
+                              onChange={() => toggleTarget(opt.collection, opt.id)}
                               className="mt-0.5 shrink-0"
                             />
                             <div className="min-w-0 flex-1">
@@ -1211,11 +1304,11 @@ export const AccessGatesAdminTab: React.FC<AccessGatesAdminTabProps> = ({
                                   </span>
                                 )}
                               </div>
-                              {opt.subtitle && (
-                                <p className="text-[11px] text-[#6B655B] truncate">
-                                  {opt.subtitle}
-                                </p>
-                              )}
+                              <p className="text-[11px] text-[#6B655B] truncate">
+                                {assignCollection === 'all' ? colLabel : ''}
+                                {assignCollection === 'all' && opt.subtitle ? ' · ' : ''}
+                                {opt.subtitle || ''}
+                              </p>
                             </div>
                           </label>
                         );
@@ -1223,6 +1316,10 @@ export const AccessGatesAdminTab: React.FC<AccessGatesAdminTabProps> = ({
                     )}
                   </div>
                 </div>
+              ) : assignCollection === 'all' ? (
+                <p className="p-3 bg-white border border-[#CFC7BA] text-xs text-[#6B655B]">
+                  No uploaded records loaded yet.
+                </p>
               ) : (
                 <div className="flex items-center gap-2">
                   <input

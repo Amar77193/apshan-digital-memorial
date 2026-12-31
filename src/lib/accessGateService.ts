@@ -190,9 +190,17 @@ async function fetchPublicAccessMetaFromFirestore(): Promise<AccessGatePublicMet
       'museumItems',
       'conversations',
       'places',
+      'people',
       'favorites',
       'socialPosts',
       'sharedLinks',
+      'quiltTiles',
+      'gardenPlants',
+      'gardenEvents',
+      'legacyInitiatives',
+      'tableEntries',
+      'reflections',
+      'lifeEvents',
     ]);
 
     const payloads: CloseFriendPayloadPublic[] = payloadSnap.docs

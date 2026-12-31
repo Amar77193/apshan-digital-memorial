@@ -5,17 +5,20 @@ import {
   FileText,
   Globe,
   Headphones,
+  Lock,
   MessageSquare,
   Music2,
   Play,
 } from 'lucide-react';
 import { ArchiveImage } from './ArchiveImage';
+import { useAccessGate } from '../context/AccessGateContext';
 import {
   extractDomain,
   formatDuration,
+  resolveWallAccessTarget,
   type WallMemoryItem,
 } from '../lib/memoryWall';
-import { sanitizeUrl } from '../lib/firebase';
+import { sanitizeExternalUrl } from '../lib/firebase';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -33,12 +36,69 @@ function WallCard({
   dark: boolean;
   onSelect: (item: WallMemoryItem) => void;
 }) {
-  const safeExternal = sanitizeUrl(item.externalUrl);
+  const { getPayloadForItem, getGateById, isGateUnlocked } = useAccessGate();
+  const accessTarget = resolveWallAccessTarget(item);
+  const accessPayload = accessTarget
+    ? getPayloadForItem(accessTarget.collection, accessTarget.recordId)
+    : null;
+  const accessGate = accessPayload ? getGateById(accessPayload.gateId) : null;
+  const isLockedPreview = Boolean(
+    accessPayload &&
+      accessGate &&
+      accessPayload.appearance === 'close_preview_only' &&
+      !isGateUnlocked(accessGate.id),
+  );
+  const hasLockedCloseFriends = Boolean(
+    accessPayload && accessGate && !isGateUnlocked(accessGate.id),
+  );
+  const safeExternal = isLockedPreview ? '' : sanitizeExternalUrl(item.externalUrl);
   const domain = safeExternal ? extractDomain(safeExternal) : '';
   const cardBase = dark
     ? 'bg-[#1D1C19] border-[#302D27] text-[#F5F2EC] hover:border-[#788574]'
     : 'bg-[#FFFFFF] border-[#E4E0D8] text-[#252525] hover:border-[#9A846E]';
   const muted = dark ? 'text-[#A9A295]' : 'text-[#77736C]';
+
+  if (isLockedPreview) {
+    return (
+      <button
+        type="button"
+        onClick={() => onSelect(item)}
+        className={`group w-full text-center sm:text-left border overflow-hidden transition-colors cursor-pointer block ${cardBase}`}
+      >
+        <div
+          className={`aspect-[4/3] px-4 flex flex-col items-center justify-center gap-2 border-b ${
+            dark ? 'bg-[#22201C] border-[#302D27]' : 'bg-[#EFE9DF] border-[#E4DDD1]'
+          }`}
+        >
+          <Lock className="w-6 h-6 text-[#8B7460]" strokeWidth={1.6} />
+          <span className="text-[10.5px] uppercase tracking-[0.14em] text-[#8B7460] font-medium">
+            {accessGate?.noticeTitle || 'Close Friends Only'}
+          </span>
+          <span className={`text-[10px] sm:text-xs ${muted}`}>
+            Click to answer &amp; unlock
+          </span>
+        </div>
+        <div className="p-2.5 sm:p-4 space-y-1">
+          <div className={`text-[8.5px] sm:text-[11px] flex flex-wrap items-center justify-center sm:justify-start gap-x-1.5 ${muted}`}>
+            <span className="truncate">{item.typeLabel}</span>
+            {item.dateLabel && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums truncate">{item.dateLabel}</span>
+              </>
+            )}
+          </div>
+          <h3 className="font-serif text-[10.5px] sm:text-xl leading-snug line-clamp-2 mobile-safe-text">
+            {item.title}
+          </h3>
+          <p className={`text-[9px] sm:text-xs leading-snug sm:leading-relaxed line-clamp-2 ${muted}`}>
+            {accessGate?.noticeBody ||
+              'Reserved for close friends and relatives. Click to answer the verification question.'}
+          </p>
+        </div>
+      </button>
+    );
+  }
 
   // Photograph Card
   if (item.category === 'photo') {
@@ -59,6 +119,15 @@ function WallCard({
             dark={dark}
             className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
           />
+          {hasLockedCloseFriends && (
+            <span
+              title="Includes Close Friends & Relatives details"
+              className="absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 bg-[#1C1B18]/78 text-[#FAF7F2] text-[9px] sm:text-[10px] tracking-[0.06em]"
+            >
+              <Lock className="w-2.5 h-2.5" />
+              <span className="hidden sm:inline">Close Friends</span>
+            </span>
+          )}
           <span
             className={`absolute top-2.5 right-2.5 p-1.5 opacity-0 group-hover:opacity-100 transition-opacity ${
               dark ? 'bg-[#141311]/85 text-[#F5F2EC]' : 'bg-[#FFFFFF]/90 text-[#252525]'

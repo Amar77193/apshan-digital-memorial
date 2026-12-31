@@ -17,6 +17,7 @@ import {
   Filter,
   Layers,
   Loader2,
+  Lock,
   MapPin,
   Palette,
   Pencil,
@@ -24,6 +25,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  Unlock,
   X,
 } from 'lucide-react';
 import {
@@ -72,6 +74,14 @@ import {
   computeTimelineStreamProgress,
   getAccessibleCategoryTokens,
 } from '../lib/timelineStillWater';
+import { useAccessGate } from '../context/AccessGateContext';
+import { computeTimelineBlurLock } from '../lib/timelineLock';
+import { CloseFriendsGatePanel, ItemAccessGateShell } from './access/CloseFriendsGateView';
+import {
+  TIMELINE_EARLY_LIFE_RECORD_ID,
+  type CloseFriendGatePublic,
+  type CloseFriendPayloadPublic,
+} from '../types/accessGate';
 
 interface LifeInTimeSectionProps {
   isAdmin: boolean;
@@ -167,6 +177,15 @@ export function LifeInTimeSection({
   // "Beyond this point" — Interactive Infinite 2D Constellation Sky state
   const [unknownSkyOpen, setUnknownSkyOpen] = useState(false);
   const [lastPointOrigin, setLastPointOrigin] = useState<{ x: number; y: number } | null>(null);
+
+  // Close Friends locks configured in Admin -> Access & Questions
+  const { getPayloadForItem, getGateById, isGateUnlocked, lockGate } = useAccessGate();
+  const [unlockModalTarget, setUnlockModalTarget] = useState<{
+    gate: CloseFriendGatePublic;
+    payload: CloseFriendPayloadPublic;
+    title: string;
+    isSectionLock: boolean;
+  } | null>(null);
 
   // Subscribe to navbar "Pause motion" & hidden-tab state
   useEffect(() => {
@@ -475,14 +494,117 @@ export function LifeInTimeSection({
         ? sequentialTraceIds[traceCursor % sequentialTraceIds.length]
         : null);
 
+  // Partial blur-lock anchored to "completed higher education" — active ONLY when
+  // assigned in Admin -> Access & Questions (`lifeEvents` / `timeline-early-life`).
+  const timelineLock = useMemo(
+    () => computeTimelineBlurLock(events, chapters),
+    [events, chapters],
+  );
+  const timelineSectionPayload = getPayloadForItem('lifeEvents', TIMELINE_EARLY_LIFE_RECORD_ID);
+  const timelineSectionGate = timelineSectionPayload
+    ? getGateById(timelineSectionPayload.gateId)
+    : null;
+  const isSectionLockAssigned = Boolean(
+    timelineSectionPayload && timelineSectionPayload.active && timelineSectionGate,
+  );
+  const isTimelineGateUnlocked = Boolean(
+    timelineSectionGate && isGateUnlocked(timelineSectionGate.id),
+  );
+  const isBlurLockActive =
+    !isAdmin && isSectionLockAssigned && timelineLock.hasCutoff && !isTimelineGateUnlocked;
+
+  // Individual event lock assigned from Admin -> Access & Questions (`lifeEvents` / <event.id>)
+  const getEventLockState = useCallback(
+    (eventId: string | undefined | null) => {
+      if (!eventId) return { locked: false, hasPublicPlusClose: false, gate: null, payload: null };
+      if (isBlurLockActive && timelineLock.lockedEventIds.has(eventId) && timelineSectionGate && timelineSectionPayload) {
+        return {
+          locked: true,
+          hasPublicPlusClose: false,
+          gate: timelineSectionGate,
+          payload: timelineSectionPayload,
+          isSectionLock: true,
+        };
+      }
+      const evPayload = getPayloadForItem('lifeEvents', eventId);
+      const evGate = evPayload ? getGateById(evPayload.gateId) : null;
+      if (!isAdmin && evPayload && evPayload.active && evGate) {
+        const unlocked = isGateUnlocked(evGate.id);
+        if (evPayload.appearance === 'close_preview_only' && !unlocked) {
+          return {
+            locked: true,
+            hasPublicPlusClose: false,
+            gate: evGate,
+            payload: evPayload,
+            isSectionLock: false,
+          };
+        }
+        return {
+          locked: false,
+          hasPublicPlusClose: evPayload.appearance === 'public_plus_close',
+          gate: evGate,
+          payload: evPayload,
+          isSectionLock: false,
+        };
+      }
+      return { locked: false, hasPublicPlusClose: false, gate: null, payload: null, isSectionLock: false };
+    },
+    [
+      isAdmin,
+      isBlurLockActive,
+      timelineLock.lockedEventIds,
+      timelineSectionGate,
+      timelineSectionPayload,
+      getPayloadForItem,
+      getGateById,
+      isGateUnlocked,
+    ],
+  );
+
+  const isEventBlurred = useCallback(
+    (eventId: string | undefined | null) => getEventLockState(eventId).locked,
+    [getEventLockState],
+  );
+  const isChapterBlurred = useCallback(
+    (chapterKey: string) => isBlurLockActive && timelineLock.lockedChapterKeys.has(chapterKey),
+    [isBlurLockActive, timelineLock.lockedChapterKeys],
+  );
+
+  const openSectionUnlockModal = useCallback(() => {
+    if (!timelineSectionGate || !timelineSectionPayload) return;
+    setUnlockModalTarget({
+      gate: timelineSectionGate,
+      payload: timelineSectionPayload,
+      title: 'Unlock Full Life Timeline',
+      isSectionLock: true,
+    });
+  }, [timelineSectionGate, timelineSectionPayload]);
+
+  const openEventUnlockModal = useCallback(
+    (eventId: string, eventTitle: string) => {
+      const lockState = getEventLockState(eventId);
+      if (!lockState.gate || !lockState.payload) return;
+      setUnlockModalTarget({
+        gate: lockState.gate,
+        payload: lockState.payload,
+        title: lockState.isSectionLock ? 'Unlock Full Life Timeline' : eventTitle,
+        isSectionLock: Boolean(lockState.isSectionLock),
+      });
+    },
+    [getEventLockState],
+  );
+
+  const timelineGate = timelineSectionGate;
+
   const availableYears = useMemo(() => {
     const set = new Set<number>();
     for (const ev of datedEvents) {
+      if (isEventBlurred(ev.id)) continue;
       const y = extractYear(ev.dateStart);
       if (y) set.add(y);
     }
     return Array.from(set).sort((a, b) => a - b);
-  }, [datedEvents]);
+  }, [datedEvents, isEventBlurred]);
 
   // Track active chapter & event while scrolling
   useEffect(() => {
@@ -571,6 +693,16 @@ export function LifeInTimeSection({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedEvent, navigateDrawer]);
+
+  // Escape closes the timeline unlock modal
+  useEffect(() => {
+    if (!unlockModalTarget) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setUnlockModalTarget(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [unlockModalTarget]);
 
   const openCreateEvent = (preset?: LifeEventEditorPreset) => {
     setEditingEvent(null);
@@ -1016,7 +1148,8 @@ export function LifeInTimeSection({
               >
                 {chapterGroups.map((g, idx) => (
                   <option key={g.key} value={g.key}>
-                    {String(idx + 1).padStart(2, '0')}. {g.title}
+                    {String(idx + 1).padStart(2, '0')}.{' '}
+                    {isChapterBlurred(g.key) ? 'Locked section' : g.title}
                   </option>
                 ))}
               </select>
@@ -1287,10 +1420,13 @@ export function LifeInTimeSection({
         >
           <div className="bg-[#FAF8F4]/88 backdrop-blur-md border border-[#3E7F8A]/18 rounded-[10px] px-4 py-3 text-right shadow-sm">
             <p className="font-serif text-2xl text-[#14343C] tabular-nums leading-none">
-              {activeYearDisplay || '—'}
+              {(activeEventObj && isEventBlurred(activeEventObj.id)) ||
+              isChapterBlurred(activeChapter.key)
+                ? 'Locked'
+                : activeYearDisplay || '—'}
             </p>
             <p className="text-xs text-[#3E5C63] mt-1.5 max-w-[160px] truncate">
-              {activeChapter.title}
+              {isChapterBlurred(activeChapter.key) ? 'Early years (locked)' : activeChapter.title}
             </p>
           </div>
         </aside>
@@ -1300,10 +1436,15 @@ export function LifeInTimeSection({
       {!loading && activeChapter && (
         <div className="sm:hidden max-w-6xl mx-auto px-4 pt-3">
           <div className="flex items-center justify-center gap-2 border-b border-[#3E7F8A]/16 pb-2 text-xs text-[#3E5C63] text-center">
-            <span className="truncate">{activeChapter.title}</span>
+            <span className="truncate">
+              {isChapterBlurred(activeChapter.key) ? 'Early years (locked)' : activeChapter.title}
+            </span>
             <span aria-hidden="true">·</span>
             <span className="font-serif tabular-nums text-[#14343C] text-sm font-medium shrink-0">
-              {activeYearDisplay || '—'}
+              {(activeEventObj && isEventBlurred(activeEventObj.id)) ||
+              isChapterBlurred(activeChapter.key)
+                ? 'Locked'
+                : activeYearDisplay || '—'}
             </span>
           </div>
         </div>
@@ -1352,6 +1493,79 @@ export function LifeInTimeSection({
               </div>
             )}
 
+            {/* Quiet Lock / Unlock Notice for the Blurred Early-Life Section */}
+            {timelineLock.hasCutoff && isBlurLockActive && (
+              <div className="relative z-20 max-w-xl mx-auto mb-8 sm:mb-12 px-1">
+                <div className="bg-[#FAF7F2]/95 backdrop-blur-md border border-[#8B7460]/35 rounded-[12px] shadow-md px-5 py-5 sm:px-8 sm:py-6 text-center space-y-3">
+                  <div className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#EFE9DF] border border-[#8B7460]/30 text-[#6B4E38]">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <p className="text-[11px] uppercase tracking-[0.16em] text-[#8B7460] font-medium">
+                    {timelineGate?.noticeTitle || 'Reserved for Close Friends & Family'}
+                  </p>
+                  <h2 className="font-serif text-xl sm:text-2xl text-[#14343C] leading-snug">
+                    Private Early Years &amp; Education
+                  </h2>
+                  <p className="text-[13.5px] sm:text-[14px] leading-[1.6] text-[#3E5055] max-w-md mx-auto">
+                    {timelineGate?.noticeBody ||
+                      'We kindly keep entries up through completed higher education blurred out of respect for privacy. Everything shared after this milestone remains openly visible below.'}
+                  </p>
+                  <p className="text-xs text-[#6B655B] tabular-nums">
+                    {timelineLock.lockedCount}{' '}
+                    {timelineLock.lockedCount === 1 ? 'entry' : 'entries'} blurred · If you knew him
+                    personally, answering one short question unblurs the whole timeline.
+                  </p>
+                  <div className="pt-1 flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={openSectionUnlockModal}
+                      className="inline-flex items-center justify-center gap-2 min-h-[42px] px-5 py-2.5 bg-[#445648] text-[#FAF7F2] text-xs sm:text-[13px] tracking-[0.03em] rounded-full hover:bg-[#37463A] transition-colors cursor-pointer"
+                    >
+                      <Unlock className="w-3.5 h-3.5" />
+                      <span>Answer question to unlock</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {isSectionLockAssigned && timelineLock.hasCutoff && !isAdmin && isTimelineGateUnlocked && timelineGate && (
+              <div className="relative z-20 max-w-xl mx-auto mb-6 sm:mb-10 px-1">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 bg-[#EEF4EE]/92 border border-[#BFD0C1] rounded-[10px] px-4 py-2.5 text-xs text-[#2F4436]">
+                  <span className="inline-flex items-center gap-1.5 font-medium">
+                    <Unlock className="w-3.5 h-3.5 text-[#445648]" />
+                    Full timeline unlocked for this session
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      lockGate(timelineGate.id);
+                      flashToast('Early timeline entries blurred and locked again.');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#A5BCA8] bg-white/80 rounded-full text-[11.5px] text-[#354B3C] hover:bg-white cursor-pointer"
+                  >
+                    <Lock className="w-3 h-3" />
+                    <span>Lock again</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isSectionLockAssigned && timelineLock.hasCutoff && isAdmin && (
+              <div className="relative z-20 max-w-2xl mx-auto mb-6 sm:mb-10 px-1">
+                <div className="flex items-center justify-center gap-2 bg-[#FAF7F2]/90 border border-[#8B7460]/30 rounded-[10px] px-4 py-2 text-xs text-[#5B4B3E] text-center">
+                  <Lock className="w-3.5 h-3.5 text-[#8B7460] shrink-0" />
+                  <span>
+                    Visitor blur lock active through{' '}
+                    <strong className="font-medium text-[#232323]">
+                      &ldquo;{timelineLock.cutoffTitle}&rdquo;
+                    </strong>{' '}
+                    ({timelineLock.lockedCount} entries). Manage or remove in Access &amp; Questions.
+                  </span>
+                </div>
+              </div>
+            )}
+
             {/* ================================================================= */}
             {/* BIRTH / BEGINNING OF LIFE ENDPOINT — SOFT DAWN GRADIENT CARD      */}
             {/* ================================================================= */}
@@ -1379,28 +1593,43 @@ export function LifeInTimeSection({
                 />
               </div>
 
-              {birthEvent ? (
+              {birthEvent ? (() => {
+                const birthLocked = isEventBlurred(birthEvent.id);
+                return (
                 <TimelineSurfacingCard
                   still={isStill}
                   onArrive={() => markNodeArrived(birthEvent.id)}
-                  className="w-full max-w-xl min-w-0 rounded-[12px]"
+                  className="relative w-full max-w-xl min-w-0 rounded-[12px]"
                 >
                   <article
-                    onClick={() => {
-                      setSelectedEvent(birthEvent);
-                      setConfirmDeleteSelected(false);
-                    }}
+                    onClick={
+                      birthLocked
+                        ? undefined
+                        : () => {
+                            setSelectedEvent(birthEvent);
+                            setConfirmDeleteSelected(false);
+                          }
+                    }
                     onMouseEnter={() => setHoveredTraceId(birthEvent.id)}
                     onMouseLeave={() => setHoveredTraceId(null)}
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setSelectedEvent(birthEvent);
-                        setConfirmDeleteSelected(false);
-                      }
-                    }}
-                    className="tl-birth-card group relative w-full text-left lg:text-center rounded-[12px] px-5 py-5 sm:px-9 sm:py-8 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3E7F8A]"
+                    tabIndex={birthLocked ? -1 : 0}
+                    aria-hidden={birthLocked || undefined}
+                    onKeyDown={
+                      birthLocked
+                        ? undefined
+                        : (e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setSelectedEvent(birthEvent);
+                              setConfirmDeleteSelected(false);
+                            }
+                          }
+                    }
+                    className={`tl-birth-card group relative w-full text-left lg:text-center rounded-[12px] px-5 py-5 sm:px-9 sm:py-8 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3E7F8A] transition-[filter,opacity] duration-500 ${
+                      birthLocked
+                        ? 'blur-[9px] sm:blur-[11px] opacity-65 select-none pointer-events-none'
+                        : 'cursor-pointer'
+                    }`}
                   >
                     <p className="font-serif tabular-nums text-[15px] sm:text-base font-medium text-[#5A4230] mb-1">
                       {formatLifeDateLabel(birthEvent)}
@@ -1438,8 +1667,32 @@ export function LifeInTimeSection({
                       )}
                     </div>
                   </article>
+                  {birthLocked && (
+                    <button
+                      type="button"
+                      onClick={() => openEventUnlockModal(birthEvent.id, birthEvent.title)}
+                      aria-label="Respectfully blurred for close friends and family — click to answer question and unlock"
+                      className="group absolute inset-0 z-10 flex items-center justify-center rounded-[12px] p-3 sm:p-5 bg-[#FAF7F2]/22 hover:bg-[#FAF7F2]/34 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#445648]"
+                    >
+                      <span className="max-w-sm rounded-[10px] bg-[#FAF7F2]/94 border border-[#8B7460]/35 shadow-sm px-4 py-3 text-center space-y-1">
+                        <span className="inline-flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-[0.12em] font-medium text-[#8B7460]">
+                          <Lock className="w-3.5 h-3.5 shrink-0" />
+                          <span>Close Friends &amp; Family</span>
+                        </span>
+                        <span className="block text-[12.5px] leading-[1.45] text-[#3F3A34]">
+                          Kindly kept blurred for privacy. Please tap to answer a short question and
+                          view the full timeline.
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[#445648] underline underline-offset-4 pt-0.5">
+                          <Unlock className="w-3 h-3 shrink-0" />
+                          <span>Unlock timeline</span>
+                        </span>
+                      </span>
+                    </button>
+                  )}
                 </TimelineSurfacingCard>
-              ) : (
+                );
+              })() : (
                 <div className="tl-birth-card w-full max-w-lg text-left lg:text-center rounded-[12px] px-5 py-4 sm:px-7 sm:py-6">
                   <h2 className="font-serif text-2xl text-[#14343C]">Opening Date</h2>
                   <p className="font-serif italic text-[15px] text-[#355057] mt-1">
@@ -1512,7 +1765,7 @@ export function LifeInTimeSection({
             {/* ================================================================= */}
             {/* INTERACTIVE CHAPTERS & CHRONOLOGICAL MILESTONES                   */}
             {/* ================================================================= */}
-            <div className="relative z-10 space-y-10 sm:space-y-20">
+            <div className="relative z-10 space-y-6 sm:space-y-12">
               {chapterGroups.map((group, groupIdx) => {
                 const isCollapsed = Boolean(collapsedChapters[group.key]);
                 const bgTone = CHAPTER_BG_TONES[groupIdx % CHAPTER_BG_TONES.length];
@@ -1529,17 +1782,25 @@ export function LifeInTimeSection({
                       chapterRefs.current[group.key] = el;
                     }}
                     data-chapter-key={group.key}
-                    className="relative py-5 sm:py-10 px-0 sm:px-5 rounded-[14px] transition-colors"
+                    className="relative py-3.5 sm:py-6 px-0 sm:px-5 rounded-[14px] transition-colors"
                     style={{ backgroundColor: bgTone }}
                   >
                     {/* Chapter Header Card — strongest block: category colour mixed with deep water, light text, bottom wave */}
-                    <div className="relative pl-[46px] sm:pl-20 lg:pl-0 mb-5 sm:mb-12">
+                    <div className="relative pl-[46px] sm:pl-20 lg:pl-0 mb-3.5 sm:mb-7">
+                      {(() => {
+                        const chapterLocked = isChapterBlurred(group.key);
+                        return (
                       <TimelineSurfacingCard
                         still={isStill}
-                        className="w-full max-w-full lg:max-w-2xl lg:mx-auto min-w-0 rounded-[12px]"
+                        className="relative w-full max-w-full lg:max-w-2xl lg:mx-auto min-w-0 rounded-[12px]"
                       >
                         <div
-                          className="tl-chapter-card relative text-left lg:text-center rounded-[12px] overflow-hidden"
+                          aria-hidden={chapterLocked || undefined}
+                          className={`tl-chapter-card relative text-left lg:text-center rounded-[12px] overflow-hidden transition-[filter,opacity] duration-500 ${
+                            chapterLocked
+                              ? 'blur-[9px] sm:blur-[11px] opacity-65 select-none pointer-events-none'
+                              : ''
+                          }`}
                           style={chapterVars as React.CSSProperties}
                           onMouseEnter={() => setHoveredTraceId(chTraceId)}
                           onMouseLeave={() => setHoveredTraceId(null)}
@@ -1659,7 +1920,32 @@ export function LifeInTimeSection({
                             />
                           </svg>
                         </div>
+                        {chapterLocked && (
+                          <button
+                            type="button"
+                            onClick={openSectionUnlockModal}
+                            aria-label="Early chapter respectfully blurred for close friends and family — click to unlock"
+                            className="group absolute inset-0 z-10 flex items-center justify-center rounded-[12px] p-3 sm:p-5 bg-[#FAF7F2]/22 hover:bg-[#FAF7F2]/34 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#445648]"
+                          >
+                            <span className="max-w-md rounded-[10px] bg-[#FAF7F2]/95 border border-[#8B7460]/35 shadow-sm px-4 py-3 text-center space-y-1">
+                              <span className="inline-flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-[0.12em] font-medium text-[#8B7460]">
+                                <Lock className="w-3.5 h-3.5 shrink-0" />
+                                <span>{timelineGate?.noticeTitle || 'Close Friends & Family Only'}</span>
+                              </span>
+                              <span className="block text-[12.5px] leading-[1.45] text-[#3F3A34]">
+                                This early chapter is kindly blurred out of respect for privacy.
+                                Later chapters remain open below.
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[#445648] underline underline-offset-4 pt-0.5">
+                                <Unlock className="w-3 h-3 shrink-0" />
+                                <span>Answer question to unlock whole timeline</span>
+                              </span>
+                            </span>
+                          </button>
+                        )}
                       </TimelineSurfacingCard>
+                        );
+                      })()}
                     </div>
 
                     {/* Smooth CSS expand/collapse for chapter events (no JS height lock) */}
@@ -1669,7 +1955,7 @@ export function LifeInTimeSection({
                       aria-hidden={isCollapsed}
                     >
                       <div className="tl-chapter-collapse-inner">
-                        <div className="space-y-6 sm:space-y-12 pt-1 pb-2">
+                        <div className="space-y-3 sm:space-y-5 pt-0.5 pb-1">
                           {group.events.length === 0 ? (
                             <p className="text-left lg:text-center font-serif italic text-[15px] text-[#3E5C63] pl-[46px] sm:pl-20 lg:pl-0 py-3 sm:py-4">
                               No events documented in this chapter yet.
@@ -1686,6 +1972,9 @@ export function LifeInTimeSection({
                                 ? computeLifeDurationLabel(ev)
                                 : '';
                               const catVars = buildCategoryCssVars(cat.color);
+                              const eventLocked = isEventBlurred(ev.id);
+                              const isCutoffEvent =
+                                timelineLock.hasCutoff && ev.id === timelineLock.cutoffEventId;
 
                               return (
                                 <div key={ev.id} className="relative" style={catVars as React.CSSProperties}>
@@ -1694,13 +1983,13 @@ export function LifeInTimeSection({
                                       eventRefs.current[ev.id] = el;
                                     }}
                                     data-event-id={ev.id}
-                                    className="relative pl-[46px] sm:pl-20 lg:pl-0 flex flex-col items-stretch lg:grid lg:grid-cols-2 lg:gap-16 lg:items-start"
+                                    className="relative pl-[44px] sm:pl-20 lg:pl-0 flex flex-col items-stretch lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start"
                                   >
                                     {/* Quiet duration hairline beside stream for continuous Life Periods */}
                                     {ev.isLifePeriod && (
                                       <span
                                         aria-hidden="true"
-                                        className="pointer-events-none hidden sm:block absolute sm:left-[28px] lg:left-[calc(50%-16px)] top-4 bottom-2 w-[2px] rounded-full opacity-55"
+                                        className="pointer-events-none hidden sm:block absolute sm:left-[28px] lg:left-[calc(50%-16px)] top-3 bottom-1 w-[2px] rounded-full opacity-55"
                                         style={{ backgroundColor: 'var(--tl-cat-edge)' }}
                                       />
                                     )}
@@ -1708,7 +1997,7 @@ export function LifeInTimeSection({
                                     {/* Tablet Horizontal Branch Hairline */}
                                     <div
                                       aria-hidden="true"
-                                      className="pointer-events-none hidden sm:block lg:hidden absolute sm:left-[17.5px] sm:top-[30px] sm:w-[62px] h-px z-0 transition-opacity duration-300"
+                                      className="pointer-events-none hidden sm:block lg:hidden absolute sm:left-[17.5px] sm:top-[22px] sm:w-[62px] h-px z-0 transition-opacity duration-300"
                                       style={{
                                         backgroundColor: 'var(--tl-cat-edge)',
                                         opacity: isEvHovered || isEvTracing ? 0.78 : 0.35,
@@ -1718,7 +2007,7 @@ export function LifeInTimeSection({
                                     {/* Desktop Horizontal Branch Hairline */}
                                     <div
                                       aria-hidden="true"
-                                      className={`pointer-events-none hidden lg:block absolute top-[30px] h-px w-9 z-0 transition-opacity duration-300 ${
+                                      className={`pointer-events-none hidden lg:block absolute top-[22px] h-px w-7 z-0 transition-opacity duration-300 ${
                                         isLeft ? 'right-1/2' : 'left-1/2'
                                       }`}
                                       style={{
@@ -1730,7 +2019,7 @@ export function LifeInTimeSection({
                                     {/* Droplet Marker on Stream — ripples once when its card arrives */}
                                     <div
                                       aria-hidden="true"
-                                      className="absolute left-[11.5px] -translate-x-1/2 sm:left-[17.5px] lg:left-1/2 top-[18px] z-20 flex items-center justify-center"
+                                      className="absolute left-[11.5px] -translate-x-1/2 sm:left-[17.5px] lg:left-1/2 top-[11px] z-20 flex items-center justify-center"
                                     >
                                       <LifeMarkerNode
                                         category={ev.category}
@@ -1759,74 +2048,87 @@ export function LifeInTimeSection({
                                         still={isStill}
                                         delayMs={Math.min(idx * 45, 140)}
                                         onArrive={() => markNodeArrived(ev.id)}
-                                        className="rounded-[10px]"
+                                        className="relative rounded-[10px]"
                                       >
                                         <article
-                                          onClick={() => {
-                                            setSelectedEvent(ev);
-                                            setConfirmDeleteSelected(false);
-                                          }}
+                                          onClick={
+                                            eventLocked
+                                              ? undefined
+                                              : () => {
+                                                  setSelectedEvent(ev);
+                                                  setConfirmDeleteSelected(false);
+                                                }
+                                          }
                                           onMouseEnter={() => setHoveredTraceId(ev.id)}
                                           onMouseLeave={() => setHoveredTraceId(null)}
-                                          tabIndex={0}
-                                          onKeyDown={(e) => {
-                                            if (e.key === 'Enter' || e.key === ' ') {
-                                              e.preventDefault();
-                                              setSelectedEvent(ev);
-                                              setConfirmDeleteSelected(false);
-                                            }
-                                          }}
-                                          className={`tl-event-card group relative rounded-[10px] text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3E7F8A] ${
+                                          tabIndex={eventLocked ? -1 : 0}
+                                          aria-hidden={eventLocked || undefined}
+                                          onKeyDown={
+                                            eventLocked
+                                              ? undefined
+                                              : (e) => {
+                                                  if (e.key === 'Enter' || e.key === ' ') {
+                                                    e.preventDefault();
+                                                    setSelectedEvent(ev);
+                                                    setConfirmDeleteSelected(false);
+                                                  }
+                                                }
+                                          }
+                                          className={`tl-event-card group relative rounded-[9px] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3E7F8A] transition-[filter,opacity] duration-500 ${
+                                            eventLocked
+                                              ? 'blur-[9px] sm:blur-[11px] opacity-65 select-none pointer-events-none'
+                                              : 'cursor-pointer'
+                                          } ${
                                             isMajor
-                                              ? 'px-5 py-5 sm:px-7 sm:py-6'
+                                              ? 'px-3.5 py-3 sm:px-5 sm:py-3.5'
                                               : isMinor
-                                                ? 'px-4 py-4 sm:px-5 sm:py-4'
-                                                : 'px-4 py-4 sm:px-6 sm:py-5'
+                                                ? 'px-3 py-2 sm:px-4 sm:py-2.5'
+                                                : 'px-3.5 py-2.5 sm:px-4 sm:py-3'
                                           }`}
                                         >
                                           {/* Clear Order: 1. Date (serif) */}
-                                          <p className="font-serif tabular-nums text-[15px] sm:text-base font-medium text-[#2A4248] leading-snug">
+                                          <p className="font-serif tabular-nums text-[12.5px] sm:text-[13.5px] font-medium text-[#2A4248] leading-tight">
                                             {formatLifeDateLabel(ev)}
                                             {durationLabel ? ` · ${durationLabel}` : ''}
                                           </p>
 
                                           {/* 2. Category (unboxed, WCAG AA contrast via --tl-cat-text) */}
                                           <p
-                                            className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-medium tracking-[0.02em]"
+                                            className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium tracking-[0.02em]"
                                             style={{ color: 'var(--tl-cat-text)' }}
                                           >
                                             <LifeEventIcon
                                               category={ev.category}
                                               title={ev.title}
                                               iconKey={cat.icon}
-                                              className="w-3.5 h-3.5 shrink-0"
+                                              className="w-3 h-3 shrink-0"
                                             />
                                             <span>{cat.label}</span>
                                           </p>
 
                                           {/* 3. Title (serif) */}
                                           <h3
-                                            className={`font-serif mt-2 text-[#14343C] leading-snug transition-opacity group-hover:opacity-85 ${
+                                            className={`font-serif mt-1 text-[#14343C] leading-snug transition-opacity group-hover:opacity-85 ${
                                               isMajor
-                                                ? 'text-[1.4rem] sm:text-[1.8rem]'
+                                                ? 'text-[1.12rem] sm:text-[1.32rem]'
                                                 : isMinor
-                                                  ? 'text-[1.18rem] sm:text-[1.35rem]'
-                                                  : 'text-[1.3rem] sm:text-[1.52rem]'
+                                                  ? 'text-[0.98rem] sm:text-[1.08rem]'
+                                                  : 'text-[1.05rem] sm:text-[1.2rem]'
                                             }`}
                                           >
                                             {ev.title}
                                           </h3>
 
-                                          {/* 4. Description (at least 14px with 1.6 line height) */}
+                                          {/* 4. Description (compact 2-line preview) */}
                                           {ev.description && (
-                                            <p className="mt-2 text-[14px] sm:text-[15px] leading-[1.6] text-[#283F46] line-clamp-3">
+                                            <p className="mt-1 text-[12.5px] sm:text-[13.5px] leading-[1.45] text-[#283F46] line-clamp-2">
                                               {ev.description}
                                             </p>
                                           )}
 
                                           {/* Quiet Metadata Footer + Open Indication */}
-                                          <div className="mt-3.5 pt-2.5 border-t border-[#14343C]/10 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-[#3E5C63]">
-                                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                                          <div className="mt-2 pt-1.5 border-t border-[#14343C]/10 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-[#3E5C63]">
+                                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
                                               {ev.importance !== 'important' && (
                                                 <>
                                                   <span className="font-medium text-[#14343C]">
@@ -1839,7 +2141,7 @@ export function LifeInTimeSection({
                                               )}
                                               {ev.location && (
                                                 <>
-                                                  <span className="truncate max-w-[170px] sm:max-w-none">{ev.location}</span>
+                                                  <span className="truncate max-w-[150px] sm:max-w-none">{ev.location}</span>
                                                   <span aria-hidden="true">·</span>
                                                 </>
                                               )}
@@ -1852,7 +2154,7 @@ export function LifeInTimeSection({
                                               )}
                                             </div>
 
-                                            <span className="text-xs font-medium text-[#14343C] opacity-80 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity whitespace-nowrap">
+                                            <span className="text-[11px] font-medium text-[#14343C] opacity-80 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity whitespace-nowrap">
                                               Details →
                                             </span>
                                           </div>
@@ -1866,19 +2168,52 @@ export function LifeInTimeSection({
                                                 openEditEvent(ev);
                                               }}
                                               aria-label={`Edit ${ev.title}`}
-                                              className="tl-btn-outline absolute top-3 right-3 opacity-0 group-hover:opacity-100 focus:opacity-100 p-1.5 rounded-full transition-opacity cursor-pointer"
+                                              className="tl-btn-outline absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded-full transition-opacity cursor-pointer"
                                             >
-                                              <Pencil className="w-3.5 h-3.5" />
+                                              <Pencil className="w-3 h-3" />
                                             </button>
                                           )}
                                         </article>
+                                        {eventLocked && (() => {
+                                          const lockState = getEventLockState(ev.id);
+                                          return (
+                                          <button
+                                            type="button"
+                                            onClick={() => openEventUnlockModal(ev.id, ev.title)}
+                                            aria-label="Respectfully blurred for close friends and family — click to answer question and unlock"
+                                            className="group absolute inset-0 z-10 flex items-center justify-center rounded-[9px] p-1.5 sm:p-2.5 bg-[#FAF7F2]/20 hover:bg-[#FAF7F2]/32 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#445648]"
+                                          >
+                                            <span className="max-w-[17rem] rounded-[8px] bg-[#FAF7F2]/95 border border-[#8B7460]/35 shadow-sm px-3 py-1.5 text-center space-y-0.5">
+                                              <span className="inline-flex items-center justify-center gap-1 text-[10px] uppercase tracking-[0.1em] font-medium text-[#8B7460]">
+                                                <Lock className="w-2.5 h-2.5 shrink-0" />
+                                                <span className="truncate max-w-[13rem]">
+                                                  {lockState.gate?.noticeTitle || 'Close Friends & Family'}
+                                                </span>
+                                              </span>
+                                              <span className="block text-[11px] leading-[1.35] text-[#3F3A34]">
+                                                {lockState.isSectionLock
+                                                  ? 'Kindly blurred for privacy through higher education.'
+                                                  : 'Kindly kept private for close friends and relatives.'}
+                                              </span>
+                                              <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#445648] underline underline-offset-2">
+                                                <Unlock className="w-2.5 h-2.5 shrink-0" />
+                                                <span>
+                                                  {lockState.isSectionLock
+                                                    ? 'Tap to unlock timeline'
+                                                    : 'Tap to answer & unlock'}
+                                                </span>
+                                              </span>
+                                            </span>
+                                          </button>
+                                          );
+                                        })()}
                                       </TimelineSurfacingCard>
                                     </div>
                                   </div>
 
                                   {/* Admin-only Contextual Insert */}
                                   {isAdmin && (
-                                    <div className="relative flex items-center lg:justify-center pl-[46px] sm:pl-20 lg:pl-0 pt-2 sm:pt-3">
+                                    <div className="relative flex items-center lg:justify-center pl-[44px] sm:pl-20 lg:pl-0 pt-1">
                                       <button
                                         type="button"
                                         onClick={() =>
@@ -1898,6 +2233,22 @@ export function LifeInTimeSection({
                                         <Plus className="w-3 h-3" />
                                         Insert milestone
                                       </button>
+                                    </div>
+                                  )}
+
+                                  {/* Subtle boundary divider directly after "completed higher education" */}
+                                  {isCutoffEvent && isSectionLockAssigned && (isBlurLockActive || isAdmin) && (
+                                    <div className="relative z-20 flex items-center justify-center pl-[46px] sm:pl-20 lg:pl-0 pt-6 sm:pt-10">
+                                      <div className="w-full max-w-2xl flex items-center gap-3">
+                                        <span className="flex-1 h-px bg-[#8B7460]/35" aria-hidden="true" />
+                                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#FAF7F2] border border-[#8B7460]/35 text-[11px] font-medium text-[#5B4B3E] whitespace-nowrap">
+                                          <Unlock className="w-3 h-3 text-[#445648]" />
+                                          {isAdmin
+                                            ? 'Visitor blur lock ends here'
+                                            : 'Open timeline continues below'}
+                                        </span>
+                                        <span className="flex-1 h-px bg-[#8B7460]/35" aria-hidden="true" />
+                                      </div>
                                     </div>
                                   )}
                                 </div>
@@ -2333,23 +2684,33 @@ export function LifeInTimeSection({
             >
               {/* Drawer Header Bar */}
               {(() => {
+                const drawerLocked = isEventBlurred(selectedEvent.id);
                 const selectedMeta = getCategoryMeta(selectedEvent, appearance);
                 return (
                   <div
                     className="sticky top-0 z-10 flex items-center justify-between gap-2 sm:gap-3 px-4 sm:px-8 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3.5 bg-[#F5F1E9]/95 backdrop-blur-sm border-b border-[#E3DBD0]"
-                    style={{ borderTop: `3px solid ${selectedMeta.color}` }}
+                    style={{ borderTop: `3px solid ${drawerLocked ? '#8B7460' : selectedMeta.color}` }}
                   >
                     <span
                       className="inline-flex items-center gap-1.5 text-xs font-medium min-w-0 truncate"
-                      style={{ color: selectedMeta.color }}
+                      style={{ color: drawerLocked ? '#8B7460' : selectedMeta.color }}
                     >
-                      <LifeEventIcon
-                        category={selectedEvent.category}
-                        title={selectedEvent.title}
-                        iconKey={selectedMeta.icon}
-                        className="w-3.5 h-3.5 shrink-0"
-                      />
-                      <span className="truncate">{selectedMeta.label}</span>
+                      {drawerLocked ? (
+                        <>
+                          <Lock className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">Locked entry</span>
+                        </>
+                      ) : (
+                        <>
+                          <LifeEventIcon
+                            category={selectedEvent.category}
+                            title={selectedEvent.title}
+                            iconKey={selectedMeta.icon}
+                            className="w-3.5 h-3.5 shrink-0"
+                          />
+                          <span className="truncate">{selectedMeta.label}</span>
+                        </>
+                      )}
                     </span>
 
                 <div className="flex items-center gap-1 shrink-0">
@@ -2387,8 +2748,45 @@ export function LifeInTimeSection({
                 );
               })()}
 
-              {/* Text-Only Narrative & Metadata */}
+              {/* Text-Only Narrative & Metadata (masked cleanly if locked) */}
+              {isEventBlurred(selectedEvent.id) ? (() => {
+                const lockState = getEventLockState(selectedEvent.id);
+                return (
+                <div className="px-5 py-10 sm:px-8 sm:py-14 flex-1 flex flex-col items-center justify-center text-center space-y-4">
+                  <div className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#EFE9DF] border border-[#8B7460]/35 text-[#8B7460]">
+                    <Lock className="w-5 h-5" />
+                  </div>
+                  <p className="text-[11px] uppercase tracking-[0.15em] text-[#8B7460] font-medium">
+                    {lockState.gate?.noticeTitle || 'Close Friends & Relatives Only'}
+                  </p>
+                  <h2 className="font-serif text-2xl sm:text-3xl text-[#232323]">
+                    This timeline entry is locked
+                  </h2>
+                  <p className="text-sm leading-[1.65] text-[#4E4840] max-w-sm">
+                    {lockState.isSectionLock
+                      ? 'Entries up through completed higher education remain blurred until verified. Unlocking once reveals the whole timeline for this session.'
+                      : lockState.gate?.noticeBody ||
+                        'This entry is reserved for close friends and relatives until access is verified.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => openEventUnlockModal(selectedEvent.id, selectedEvent.title)}
+                    className="inline-flex items-center justify-center gap-2 min-h-[42px] px-5 py-2.5 bg-[#445648] text-[#FAF7F2] text-xs sm:text-[13px] rounded-full hover:bg-[#37463A] cursor-pointer"
+                  >
+                    <Unlock className="w-3.5 h-3.5" />
+                    <span>
+                      {lockState.isSectionLock ? 'Unlock whole timeline' : 'Answer question to unlock'}
+                    </span>
+                  </button>
+                </div>
+                );
+              })() : (
               <div className="px-4 py-4 sm:px-8 sm:py-8 flex-1 space-y-4 sm:space-y-6">
+                <ItemAccessGateShell
+                  collection="lifeEvents"
+                  recordId={selectedEvent.id}
+                  defaultToUnlockTabWhenLocked
+                >
                 <div className="text-center sm:text-left">
                   <p
                     className="font-serif text-[15px] sm:text-base text-[#2A4248] tabular-nums tracking-[0.02em] sm:border-l-2 sm:pl-2.5"
@@ -2522,7 +2920,9 @@ export function LifeInTimeSection({
                     )}
                   </div>
                 )}
+                </ItemAccessGateShell>
               </div>
+              )}
 
               {/* Drawer Footer: Prev / Next + Admin Edit / Delete */}
               <div className="sticky bottom-0 px-4 sm:px-8 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:py-4 bg-[#F5F1E9] border-t border-[#E3DBD0] flex flex-wrap items-center justify-between gap-2 sm:gap-3">
@@ -2655,6 +3055,58 @@ export function LifeInTimeSection({
           reducedMotion={shouldReduceMotion}
           onReturnComplete={() => setUnknownSkyOpen(false)}
         />
+      )}
+
+      {/* Close Friends Unlock Dialog (configured via Admin -> Access & Questions) */}
+      {unlockModalTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={unlockModalTarget.title}
+          onClick={() => setUnlockModalTarget(null)}
+          className="fixed inset-0 z-[70] bg-[#161512]/70 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl bg-[#FAF7F2] border border-[#D8D1C6] text-[#232323] max-h-[90dvh] flex flex-col overflow-hidden rounded-[8px] shadow-2xl"
+          >
+            <div className="px-4 sm:px-6 py-3.5 border-b border-[#D8D1C6] flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <p className="text-[10.5px] uppercase tracking-[0.14em] text-[#8B7460]">
+                  Close Friends Verification
+                </p>
+                <h3 className="font-serif text-lg sm:text-xl truncate">
+                  {unlockModalTarget.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUnlockModalTarget(null)}
+                aria-label="Close unlock dialog"
+                className="min-w-[34px] min-h-[34px] flex items-center justify-center border border-[#D8D1C6] rounded-[4px] hover:border-[#232323] cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 sm:p-5 overflow-y-auto">
+              <CloseFriendsGatePanel
+                gate={unlockModalTarget.gate}
+                payload={unlockModalTarget.payload}
+                onUnlocked={() => {
+                  const wasSection = unlockModalTarget.isSectionLock;
+                  setUnlockModalTarget(null);
+                  flashToast(
+                    wasSection
+                      ? 'Whole timeline unlocked for this session.'
+                      : 'Timeline entry unlocked for this session.',
+                  );
+                }}
+                onReturnPublic={() => setUnlockModalTarget(null)}
+              />
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

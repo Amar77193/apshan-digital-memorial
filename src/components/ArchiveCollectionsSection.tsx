@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronLeft, ChevronRight, ExternalLink, Eye, FileText, Lock, MapPin, Pause, Play, Search, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, Eye, FileText, Lock, MapPin, Pause, Play, Search, Unlock, X } from 'lucide-react';
 import { ArchiveImage } from './ArchiveImage';
-import { ItemAccessGateShell } from './access/CloseFriendsGateView';
+import { CloseFriendsUnlockModal, ItemAccessGateShell } from './access/CloseFriendsGateView';
 import { useAccessGate } from '../context/AccessGateContext';
 import { sanitizeExternalUrl } from '../lib/firebase';
 import {
@@ -46,13 +46,15 @@ export function SocialArchiveSection({
   onNavigate: (section: SectionId) => void;
 }) {
   const [platform, setPlatform] = useState<SocialPlatform | 'all'>('all');
+  const [unlockTarget, setUnlockTarget] = useState<{ id: string; title: string } | null>(null);
   const { getPayloadForItem, getGateById, isGateUnlocked } = useAccessGate();
-  const isPostLocked = useCallback(
+  const getPostLockGate = useCallback(
     (id: string) => {
       const p = getPayloadForItem('socialPosts', id);
-      if (!p || p.appearance !== 'close_preview_only') return false;
+      if (!p || p.appearance !== 'close_preview_only') return null;
       const g = getGateById(p.gateId);
-      return Boolean(g && !isGateUnlocked(g.id));
+      if (!g || isGateUnlocked(g.id)) return null;
+      return g;
     },
     [getPayloadForItem, getGateById, isGateUnlocked],
   );
@@ -106,7 +108,8 @@ export function SocialArchiveSection({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
             {filtered.map((post) => {
-              const locked = isPostLocked(post.id);
+              const lockGate = getPostLockGate(post.id);
+              const locked = Boolean(lockGate);
               const safeOriginal = locked ? '' : sanitizeExternalUrl(post.originalUrl);
               return (
                 <article
@@ -118,7 +121,7 @@ export function SocialArchiveSection({
                       <div className="aspect-[4/3] bg-[#EFE9DF] border-b border-[#E3DDD2] flex flex-col items-center justify-center gap-2 px-4 text-center">
                         <Lock className="w-6 h-6 text-[#8B7460]" strokeWidth={1.6} />
                         <p className="text-[11px] uppercase tracking-[0.14em] text-[#8B7460] font-medium">
-                          Close Friends Only
+                          {lockGate?.noticeTitle || 'Close Friends Only'}
                         </p>
                       </div>
                     ) : (
@@ -140,7 +143,8 @@ export function SocialArchiveSection({
                       <h2 className="font-serif text-2xl leading-snug">{post.title}</h2>
                       {locked ? (
                         <p className="text-xs text-[#6B655B] leading-relaxed">
-                          Original post details and external link are reserved for close friends and relatives.
+                          {lockGate?.noticeBody ||
+                            'Original post details and external link are reserved for close friends and relatives.'}
                         </p>
                       ) : (
                         <>
@@ -160,7 +164,15 @@ export function SocialArchiveSection({
                   </div>
                   <div className="px-6 py-4 border-t border-[#E4DDD1] flex flex-wrap items-center justify-center sm:justify-between gap-3 text-xs text-[#6E675E]">
                     <span className="truncate">{locked ? 'Protected record' : post.sourceLabel || 'Archive record'}</span>
-                    {safeOriginal && (
+                    {locked ? (
+                      <button
+                        type="button"
+                        onClick={() => setUnlockTarget({ id: post.id, title: post.title })}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#445648] text-[#FAF7F2] text-xs hover:bg-[#37463A] cursor-pointer shrink-0"
+                      >
+                        <Unlock className="w-3 h-3" /> Unlock
+                      </button>
+                    ) : safeOriginal ? (
                       <a
                         href={safeOriginal}
                         target="_blank"
@@ -170,7 +182,7 @@ export function SocialArchiveSection({
                       >
                         Original <ExternalLink className="w-3 h-3" />
                       </a>
-                    )}
+                    ) : null}
                   </div>
                 </article>
               );
@@ -178,6 +190,15 @@ export function SocialArchiveSection({
           </div>
         )}
       </section>
+
+      <CloseFriendsUnlockModal
+        target={
+          unlockTarget
+            ? { collection: 'socialPosts', recordId: unlockTarget.id, title: unlockTarget.title }
+            : null
+        }
+        onClose={() => setUnlockTarget(null)}
+      />
     </div>
   );
 }
@@ -200,13 +221,15 @@ export function SharedLinksSection({
 }) {
   const [availabilityFilter, setAvailabilityFilter] = useState<LinkAvailability | 'all'>('all');
   const [platformFilter, setPlatformFilter] = useState<string>('all');
+  const [unlockTarget, setUnlockTarget] = useState<{ id: string; title: string } | null>(null);
   const { getPayloadForItem, getGateById, isGateUnlocked } = useAccessGate();
-  const isLinkLocked = useCallback(
+  const getLinkLockGate = useCallback(
     (id: string) => {
       const p = getPayloadForItem('sharedLinks', id);
-      if (!p || p.appearance !== 'close_preview_only') return false;
+      if (!p || p.appearance !== 'close_preview_only') return null;
       const g = getGateById(p.gateId);
-      return Boolean(g && !isGateUnlocked(g.id));
+      if (!g || isGateUnlocked(g.id)) return null;
+      return g;
     },
     [getPayloadForItem, getGateById, isGateUnlocked],
   );
@@ -283,7 +306,8 @@ export function SharedLinksSection({
         ) : (
           <div className="divide-y divide-[#D8D1C6] border-y border-[#D8D1C6] bg-[#FAF7F2]">
             {filtered.map((link) => {
-              const locked = isLinkLocked(link.id);
+              const lockGate = getLinkLockGate(link.id);
+              const locked = Boolean(lockGate);
               const safeHref = locked ? '' : sanitizeExternalUrl(link.url);
               return (
                 <article
@@ -317,7 +341,8 @@ export function SharedLinksSection({
                       <h2 className="font-serif text-2xl text-[#232323]">{link.title}</h2>
                       {locked ? (
                         <p className="text-xs text-[#6B655B] leading-relaxed">
-                          This link and its details are reserved for close friends and relatives.
+                          {lockGate?.noticeBody ||
+                            'This link and its details are reserved for close friends and relatives.'}
                         </p>
                       ) : (
                         <>
@@ -334,9 +359,13 @@ export function SharedLinksSection({
                   </div>
                   <div className="shrink-0">
                     {locked ? (
-                      <span className="inline-flex items-center gap-1.5 text-xs text-[#8B7460]">
-                        <Lock className="w-3.5 h-3.5" /> Close Friends Only
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setUnlockTarget({ id: link.id, title: link.title })}
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-[#445648] text-[#FAF7F2] text-xs hover:bg-[#37463A] whitespace-nowrap cursor-pointer"
+                      >
+                        <Unlock className="w-3.5 h-3.5" /> Answer question to unlock
+                      </button>
                     ) : safeHref ? (
                       <a
                         href={safeHref}
@@ -357,6 +386,15 @@ export function SharedLinksSection({
           </div>
         )}
       </section>
+
+      <CloseFriendsUnlockModal
+        target={
+          unlockTarget
+            ? { collection: 'sharedLinks', recordId: unlockTarget.id, title: unlockTarget.title }
+            : null
+        }
+        onClose={() => setUnlockTarget(null)}
+      />
     </div>
   );
 }
@@ -426,13 +464,15 @@ export function FavoritesSection({
   const [lastStep, setLastStep] = useState<1 | -1>(1);
   const [paused, setPaused] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const [unlockTarget, setUnlockTarget] = useState<{ id: string; title: string } | null>(null);
   const { getPayloadForItem, getGateById, isGateUnlocked } = useAccessGate();
-  const isFavoriteLocked = useCallback(
+  const getFavoriteLockGate = useCallback(
     (id: string) => {
       const p = getPayloadForItem('favorites', id);
-      if (!p || p.appearance !== 'close_preview_only') return false;
+      if (!p || p.appearance !== 'close_preview_only') return null;
       const g = getGateById(p.gateId);
-      return Boolean(g && !isGateUnlocked(g.id));
+      if (!g || isGateUnlocked(g.id)) return null;
+      return g;
     },
     [getPayloadForItem, getGateById, isGateUnlocked],
   );
@@ -631,7 +671,8 @@ export function FavoritesSection({
                   {chainItems.map(({ item, slot, deckPos }) => {
                     const target = FAV_DESKTOP_SLOTS[slot] || FAV_DESKTOP_SLOTS[3];
                     const isFront = slot === 0;
-                    const locked = isFavoriteLocked(item.id);
+                    const lockGate = getFavoriteLockGate(item.id);
+                    const locked = Boolean(lockGate);
                     const safeUrl = locked ? '' : sanitizeExternalUrl(item.sourceUrl);
                     const hasExternal = Boolean(safeUrl);
                     return (
@@ -673,7 +714,7 @@ export function FavoritesSection({
                           <div className="relative aspect-[16/9] max-h-[265px] w-full overflow-hidden border border-[#E4DDD1] bg-[#EFE9DF] flex flex-col items-center justify-center gap-2 text-[#8B7460]">
                             <Lock className="w-6 h-6" strokeWidth={1.6} />
                             <span className="text-[11px] uppercase tracking-[0.14em] font-medium">
-                              Close Friends Only
+                              {lockGate?.noticeTitle || 'Close Friends Only'}
                             </span>
                           </div>
                         ) : item.relatedMediaUrl ? (
@@ -715,20 +756,40 @@ export function FavoritesSection({
                           <h2 className="font-serif text-2xl lg:text-[28px] leading-tight text-[#232323]">
                             {item.title}
                           </h2>
-                          {item.associatedMemory && (
-                            <p className="text-xs lg:text-[13.5px] text-[#4A4640] leading-relaxed line-clamp-2">
-                              {item.associatedMemory}
+                          {locked ? (
+                            <p className="text-xs lg:text-[13.5px] text-[#6B655B] leading-relaxed line-clamp-3">
+                              {lockGate?.noticeBody ||
+                                'Reserved for close friends and relatives. Answer the verification question to view details and source link.'}
                             </p>
-                          )}
-                          {item.reasonAdded && (
-                            <p className="text-xs font-serif italic text-[#685545] line-clamp-1">
-                              {item.reasonAdded}
-                            </p>
+                          ) : (
+                            <>
+                              {item.associatedMemory && (
+                                <p className="text-xs lg:text-[13.5px] text-[#4A4640] leading-relaxed line-clamp-2">
+                                  {item.associatedMemory}
+                                </p>
+                              )}
+                              {item.reasonAdded && (
+                                <p className="text-xs font-serif italic text-[#685545] line-clamp-1">
+                                  {item.reasonAdded}
+                                </p>
+                              )}
+                            </>
                           )}
                         </div>
 
                         <div className="pt-3 mt-4 border-t border-[#E4DDD1] flex items-center justify-between gap-3 text-xs">
-                          {hasExternal ? (
+                          {locked ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setUnlockTarget({ id: item.id, title: item.title });
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#445648] text-[#FAF7F2] text-xs hover:bg-[#37463A] cursor-pointer"
+                            >
+                              <Unlock className="w-3 h-3" /> Answer question to unlock
+                            </button>
+                          ) : hasExternal ? (
                             <a
                               href={safeUrl}
                               target="_blank"
@@ -772,7 +833,8 @@ export function FavoritesSection({
                   {chainItems.slice(0, 3).map(({ item, slot, deckPos }) => {
                     const target = FAV_MOBILE_SLOTS[slot] || FAV_MOBILE_SLOTS[2];
                     const isFront = slot === 0;
-                    const locked = isFavoriteLocked(item.id);
+                    const lockGate = getFavoriteLockGate(item.id);
+                    const locked = Boolean(lockGate);
                     const safeUrl = locked ? '' : sanitizeExternalUrl(item.sourceUrl);
                     const hasExternal = Boolean(safeUrl);
                     return (
@@ -808,7 +870,7 @@ export function FavoritesSection({
                           <div className="relative aspect-[16/9] w-full overflow-hidden border border-[#E4DDD1] bg-[#EFE9DF] flex flex-col items-center justify-center gap-1.5 text-[#8B7460]">
                             <Lock className="w-5 h-5" strokeWidth={1.6} />
                             <span className="text-[10.5px] uppercase tracking-[0.12em]">
-                              Close Friends Only
+                              {lockGate?.noticeTitle || 'Close Friends Only'}
                             </span>
                           </div>
                         ) : item.relatedMediaUrl ? (
@@ -847,19 +909,39 @@ export function FavoritesSection({
                           <h2 className="font-serif text-xl text-[#232323] leading-snug">
                             {item.title}
                           </h2>
-                          {item.associatedMemory && (
-                            <p className="text-xs text-[#4A4640] leading-relaxed line-clamp-2">
-                              {item.associatedMemory}
+                          {locked ? (
+                            <p className="text-xs text-[#6B655B] leading-relaxed line-clamp-3">
+                              {lockGate?.noticeBody ||
+                                'Reserved for close friends and relatives. Tap Unlock to answer the question.'}
                             </p>
-                          )}
-                          {item.reasonAdded && (
-                            <p className="text-[11px] font-serif italic text-[#685545] line-clamp-1">
-                              {item.reasonAdded}
-                            </p>
+                          ) : (
+                            <>
+                              {item.associatedMemory && (
+                                <p className="text-xs text-[#4A4640] leading-relaxed line-clamp-2">
+                                  {item.associatedMemory}
+                                </p>
+                              )}
+                              {item.reasonAdded && (
+                                <p className="text-[11px] font-serif italic text-[#685545] line-clamp-1">
+                                  {item.reasonAdded}
+                                </p>
+                              )}
+                            </>
                           )}
                         </div>
                         <div className="pt-3 mt-3 border-t border-[#E4DDD1] flex flex-wrap items-center justify-center gap-3 text-xs">
-                          {hasExternal ? (
+                          {locked ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setUnlockTarget({ id: item.id, title: item.title });
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#445648] text-[#FAF7F2] text-xs hover:bg-[#37463A] cursor-pointer"
+                            >
+                              <Unlock className="w-3 h-3" /> Unlock
+                            </button>
+                          ) : hasExternal ? (
                             <a
                               href={safeUrl}
                               target="_blank"
@@ -930,6 +1012,15 @@ export function FavoritesSection({
           </div>
         )}
       </section>
+
+      <CloseFriendsUnlockModal
+        target={
+          unlockTarget
+            ? { collection: 'favorites', recordId: unlockTarget.id, title: unlockTarget.title }
+            : null
+        }
+        onClose={() => setUnlockTarget(null)}
+      />
     </div>
   );
 }
@@ -1062,7 +1153,11 @@ export function PlacesSection({
 
             {selected && (
               <aside className="lg:col-span-4 border border-[#D8D1C6] bg-[#FAF7F2] p-6 space-y-4 text-center lg:text-left">
-                <ItemAccessGateShell collection="places" recordId={selected.id}>
+                <ItemAccessGateShell
+                  collection="places"
+                  recordId={selected.id}
+                  defaultToUnlockTabWhenLocked
+                >
                   <div className="space-y-4">
                     {selected.photoUrl && (
                       <div className="aspect-[4/3] overflow-hidden bg-[#E9E1D5] border border-[#E4DDD1]">
@@ -1145,6 +1240,7 @@ export function DocumentsSection({
 }) {
   const [filter, setFilter] = useState<DocumentCollectionType | 'all'>('all');
   const [previewDoc, setPreviewDoc] = useState<{ id: string; title: string; attachment: DocumentDriveAttachment } | null>(null);
+  const [unlockDocTarget, setUnlockDocTarget] = useState<{ id: string; title: string } | null>(null);
   const { getPayloadForItem, getGateById, isGateUnlocked } = useAccessGate();
   const isDocLocked = useCallback(
     (docId: string) => {
@@ -1250,6 +1346,17 @@ export function DocumentsSection({
                         )}
                       </>
                     )}
+                    {!attachment && locked && (
+                      <div className="mt-auto pt-3 border-t border-[#E4DDD1] flex justify-center sm:justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setUnlockDocTarget({ id: doc.id, title: doc.title })}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#445648] text-[#FAF7F2] text-xs hover:bg-[#37463A] cursor-pointer"
+                        >
+                          <Unlock className="w-3 h-3" /> Answer question to unlock
+                        </button>
+                      </div>
+                    )}
                     {attachment && (
                       <div className="mt-auto pt-3 border-t border-[#E4DDD1] flex flex-wrap items-center justify-center sm:justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-[11px] text-[#26535C] min-w-0">
@@ -1338,6 +1445,7 @@ export function DocumentsSection({
                 collection="documents"
                 recordId={previewDoc.id}
                 className="p-3 sm:p-5"
+                defaultToUnlockTabWhenLocked
               >
                 <iframe
                   title={`Preview of ${previewDoc.title}`}
@@ -1350,6 +1458,15 @@ export function DocumentsSection({
           </div>
         </div>
       )}
+
+      <CloseFriendsUnlockModal
+        target={
+          unlockDocTarget
+            ? { collection: 'documents', recordId: unlockDocTarget.id, title: unlockDocTarget.title }
+            : null
+        }
+        onClose={() => setUnlockDocTarget(null)}
+      />
     </div>
   );
 }
@@ -1378,6 +1495,18 @@ export function PeopleSection({
   onSearchPerson: (name: string) => void;
 }) {
   const [category, setCategory] = useState<PersonCategory | 'all'>('all');
+  const [unlockTarget, setUnlockTarget] = useState<{ id: string; title: string } | null>(null);
+  const { getPayloadForItem, getGateById, isGateUnlocked } = useAccessGate();
+  const getPersonLockGate = useCallback(
+    (id: string) => {
+      const p = getPayloadForItem('people', id);
+      if (!p || p.appearance !== 'close_preview_only') return null;
+      const g = getGateById(p.gateId);
+      if (!g || isGateUnlocked(g.id)) return null;
+      return g;
+    },
+    [getPayloadForItem, getGateById, isGateUnlocked],
+  );
 
   const filtered = useMemo(
     () => (category === 'all' ? people : people.filter((p) => p.category === category)),
@@ -1430,53 +1559,95 @@ export function PeopleSection({
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
-            {filtered.map((person) => (
-              <article
-                key={person.id}
-                className="border border-[#D8D1C6] bg-[#FAF7F2] p-6 flex flex-col justify-between gap-4 text-center sm:text-left"
-              >
-                <div className="space-y-3">
-                  <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4">
-                    {person.photoUrl && (
-                      <ArchiveImage
-                        src={person.photoUrl}
-                        alt={person.displayName}
-                        className="w-16 h-16 object-cover border border-[#D8D1C6] shrink-0"
-                      />
-                    )}
-                    <div>
-                      <div className="text-[11px] uppercase tracking-[0.1em] text-[#6E5B4A]">
-                        {person.category} · {person.relationship}
+            {filtered.map((person) => {
+              const lockGate = getPersonLockGate(person.id);
+              const locked = Boolean(lockGate);
+              return (
+                <article
+                  key={person.id}
+                  className="border border-[#D8D1C6] bg-[#FAF7F2] p-6 flex flex-col justify-between gap-4 text-center sm:text-left"
+                >
+                  <div className="space-y-3">
+                    <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4">
+                      {locked ? (
+                        <div className="w-16 h-16 bg-[#EFE9DF] border border-[#D8D1C6] shrink-0 flex items-center justify-center text-[#8B7460]">
+                          <Lock className="w-5 h-5" strokeWidth={1.6} />
+                        </div>
+                      ) : (
+                        person.photoUrl && (
+                          <ArchiveImage
+                            src={person.photoUrl}
+                            alt={person.displayName}
+                            className="w-16 h-16 object-cover border border-[#D8D1C6] shrink-0"
+                          />
+                        )
+                      )}
+                      <div>
+                        <div className="text-[11px] uppercase tracking-[0.1em] text-[#6E5B4A]">
+                          {person.category} · {person.relationship}
+                        </div>
+                        <h2 className="font-serif text-2xl">{person.displayName}</h2>
                       </div>
-                      <h2 className="font-serif text-2xl">{person.displayName}</h2>
                     </div>
+                    {locked ? (
+                      <p className="text-xs text-[#6B655B] leading-relaxed">
+                        {lockGate?.noticeBody ||
+                          'Personal details for this person are reserved for close friends and relatives.'}
+                      </p>
+                    ) : (
+                      <>
+                        {person.description && (
+                          <p className="text-sm text-[#4A4640] leading-relaxed">{person.description}</p>
+                        )}
+                        {person.sharedMemoriesNote && (
+                          <p className="text-xs font-serif italic text-[#685545]">
+                            {person.sharedMemoriesNote}
+                          </p>
+                        )}
+                      </>
+                    )}
                   </div>
-                  {person.description && (
-                    <p className="text-sm text-[#4A4640] leading-relaxed">{person.description}</p>
-                  )}
-                  {person.sharedMemoriesNote && (
-                    <p className="text-xs font-serif italic text-[#685545]">
-                      {person.sharedMemoriesNote}
-                    </p>
-                  )}
-                </div>
-                <div className="pt-3 border-t border-[#E4DDD1] flex flex-wrap items-center justify-center sm:justify-between gap-2 text-xs">
-                  <span className="text-[#6E675E]">
-                    {person.consentRecorded ? 'Consent recorded' : 'Curator-listed'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onSearchPerson(person.displayName)}
-                    className="inline-flex items-center gap-1.5 text-[#232323] underline underline-offset-4 cursor-pointer"
-                  >
-                    <Search className="w-3 h-3" /> Find mentions
-                  </button>
-                </div>
-              </article>
-            ))}
+                  <div className="pt-3 border-t border-[#E4DDD1] flex flex-wrap items-center justify-center sm:justify-between gap-2 text-xs">
+                    <span className="text-[#6E675E]">
+                      {locked
+                        ? lockGate?.noticeTitle || 'Close Friends Only'
+                        : person.consentRecorded
+                          ? 'Consent recorded'
+                          : 'Curator-listed'}
+                    </span>
+                    {locked ? (
+                      <button
+                        type="button"
+                        onClick={() => setUnlockTarget({ id: person.id, title: person.displayName })}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#445648] text-[#FAF7F2] text-xs hover:bg-[#37463A] cursor-pointer"
+                      >
+                        <Unlock className="w-3 h-3" /> Unlock
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onSearchPerson(person.displayName)}
+                        className="inline-flex items-center gap-1.5 text-[#232323] underline underline-offset-4 cursor-pointer"
+                      >
+                        <Search className="w-3 h-3" /> Find mentions
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
+
+      <CloseFriendsUnlockModal
+        target={
+          unlockTarget
+            ? { collection: 'people', recordId: unlockTarget.id, title: unlockTarget.title }
+            : null
+        }
+        onClose={() => setUnlockTarget(null)}
+      />
     </div>
   );
 }

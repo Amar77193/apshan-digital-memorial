@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ImageOff } from 'lucide-react';
 import { extractDriveImageCandidates } from '../lib/driveContributions';
-import { useResolvedMediaUrl } from '../lib/freeMediaStore';
+import { isFirestoreMediaUrl, useResolvedMediaUrl } from '../lib/freeMediaStore';
+
+const SAFE_RESOLVED_DATA_IMAGE_RE = /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/;
 
 interface ArchiveImageProps {
   src: string;
@@ -21,10 +23,13 @@ export function ArchiveImage({
   loading = 'lazy',
 }: ArchiveImageProps) {
   const resolvedSrc = useResolvedMediaUrl(src);
-  const candidates = useMemo(
-    () => extractDriveImageCandidates(resolvedSrc),
-    [resolvedSrc],
-  );
+  const isFsMedia = useMemo(() => isFirestoreMediaUrl(src || ''), [src]);
+  const candidates = useMemo(() => {
+    if (isFsMedia) {
+      return SAFE_RESOLVED_DATA_IMAGE_RE.test(resolvedSrc) ? [resolvedSrc] : [];
+    }
+    return extractDriveImageCandidates(resolvedSrc);
+  }, [isFsMedia, resolvedSrc]);
   const [candidateIndex, setCandidateIndex] = useState(0);
 
   useEffect(() => {

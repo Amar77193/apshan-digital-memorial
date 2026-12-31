@@ -30,39 +30,10 @@ import {
   extractDomain,
   formatDuration,
   getRelatedMemories,
+  resolveWallAccessTarget,
   type WallMemoryItem,
 } from '../lib/memoryWall';
-import type { AccessGateCollectionKey } from '../types/accessGate';
 import type { ArchivedMessage, MemoryLink, SectionId } from '../types/memorial';
-
-function resolveAccessTarget(
-  item: WallMemoryItem,
-): { collection: AccessGateCollectionKey; recordId: string } | null {
-  switch (item.raw.kind) {
-    case 'media':
-      return { collection: 'mediaItems', recordId: item.raw.data.id };
-    case 'conversation':
-      return { collection: 'conversations', recordId: item.raw.data.id };
-    case 'audio':
-      return { collection: 'audioRecordings', recordId: item.raw.data.id };
-    case 'social':
-      return { collection: 'socialPosts', recordId: item.raw.data.id };
-    case 'link':
-      return { collection: 'sharedLinks', recordId: item.raw.data.id };
-    case 'favorite':
-      return { collection: 'favorites', recordId: item.raw.data.id };
-    case 'place':
-      return { collection: 'places', recordId: item.raw.data.id };
-    case 'document':
-      return { collection: 'documents', recordId: item.raw.data.id };
-    case 'museum':
-      return { collection: 'museumItems', recordId: item.raw.data.id };
-    case 'memory':
-      return { collection: 'memories', recordId: item.raw.data.id };
-    default:
-      return null;
-  }
-}
 
 interface MemoryDetailViewerProps {
   item: WallMemoryItem | null;
@@ -553,7 +524,7 @@ export function MemoryDetailViewer({
 
   if (!item) return null;
 
-  const accessTarget = resolveAccessTarget(item);
+  const accessTarget = resolveWallAccessTarget(item);
   const accessPayload = accessTarget
     ? getPayloadForItem(accessTarget.collection, accessTarget.recordId)
     : null;
@@ -751,7 +722,7 @@ export function MemoryDetailViewer({
           {/* Left / Main Stage */}
           <div className="lg:col-span-7 flex flex-col min-w-0">
             {(() => {
-              const target = resolveAccessTarget(item);
+              const target = resolveWallAccessTarget(item);
               const inner = (
                 <>
                   {renderPrimaryStage()}
@@ -779,6 +750,7 @@ export function MemoryDetailViewer({
                   collection={target.collection}
                   recordId={target.recordId}
                   className="p-3 sm:p-5"
+                  defaultToUnlockTabWhenLocked
                 >
                   {inner}
                 </ItemAccessGateShell>
@@ -818,7 +790,7 @@ export function MemoryDetailViewer({
                   <dd className="text-right">{item.contributor}</dd>
                 </div>
               )}
-              {item.location && (
+              {!isLockedPreview && item.location && (
                 <div className="py-2.5 flex justify-between gap-4">
                   <dt className="opacity-65 inline-flex items-center gap-1">
                     <MapPin className="w-3 h-3" /> Place
@@ -826,7 +798,7 @@ export function MemoryDetailViewer({
                   <dd className="text-right">{item.location}</dd>
                 </div>
               )}
-              {item.people.length > 0 && (
+              {!isLockedPreview && item.people.length > 0 && (
                 <div className="py-2.5 flex justify-between gap-4">
                   <dt className="opacity-65 inline-flex items-center gap-1 shrink-0">
                     <Users className="w-3 h-3" /> People
@@ -834,18 +806,26 @@ export function MemoryDetailViewer({
                   <dd className="text-right">{item.people.join(', ')}</dd>
                 </div>
               )}
-              {typeof item.messageCount === 'number' && item.messageCount > 0 && (
+              {!isLockedPreview && typeof item.messageCount === 'number' && item.messageCount > 0 && (
                 <div className="py-2.5 flex justify-between gap-4">
                   <dt className="opacity-65">Messages</dt>
                   <dd className="text-right tabular-nums">{item.messageCount}</dd>
                 </div>
               )}
-              {item.durationSeconds ? (
+              {!isLockedPreview && item.durationSeconds ? (
                 <div className="py-2.5 flex justify-between gap-4">
                   <dt className="opacity-65">Duration</dt>
                   <dd className="text-right tabular-nums">{formatDuration(item.durationSeconds)}</dd>
                 </div>
               ) : null}
+              {isLockedPreview && (
+                <div className="py-2.5 flex justify-between gap-4">
+                  <dt className="opacity-65">Access</dt>
+                  <dd className="text-right text-[#8B7460] font-medium">
+                    Locked · Answer question to unlock
+                  </dd>
+                </div>
+              )}
               {safeExternal && !isLockedPreview && (
                 <div className="py-2.5 flex justify-between gap-4 items-center">
                   <dt className="opacity-65">Original URL</dt>

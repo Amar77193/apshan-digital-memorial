@@ -694,6 +694,7 @@ export interface CompanionChatMessage {
   thinkingSteps?: CompanionThinkingStep[];
   thinkingSummary?: string;
   thinkingDurationMs?: number;
+  thinkingStartedAt?: number;
   retryPrompt?: string;
 }
 

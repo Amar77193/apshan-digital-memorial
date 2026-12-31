@@ -77,9 +77,17 @@ const VALID_COLLECTIONS = new Set<AccessGateCollectionKey>([
   'museumItems',
   'conversations',
   'places',
+  'people',
   'favorites',
   'socialPosts',
   'sharedLinks',
+  'quiltTiles',
+  'gardenPlants',
+  'gardenEvents',
+  'legacyInitiatives',
+  'tableEntries',
+  'reflections',
+  'lifeEvents',
 ]);
 
 const VALID_ATTACHMENT_TYPES = new Set<CloseFriendAttachment['type']>([

@@ -4,6 +4,7 @@ import {
   Globe,
   Headphones,
   LayoutGrid,
+  Lock,
   Maximize2,
   MessageSquare,
   Minimize2,
@@ -17,11 +18,13 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { ArchiveImage } from './ArchiveImage';
+import { useAccessGate } from '../context/AccessGateContext';
 import {
   computeExploreLayout,
   extractDomain,
   formatDuration,
   getRelatedMemories,
+  resolveWallAccessTarget,
   type CanvasClusterBox,
   type WallClusterId,
   type WallMemoryItem,
@@ -61,6 +64,7 @@ export function ExploreCanvas({
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
   const [activeCluster, setActiveCluster] = useState<WallClusterId | 'all'>('all');
+  const { getPayloadForItem, getGateById, isGateUnlocked } = useAccessGate();
 
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const dragStartRef = useRef<{
@@ -376,6 +380,30 @@ export function ExploreCanvas({
     const cardTone = dark
       ? 'bg-[#1B1A17] border-[#302D27] text-[#F5F2EC]'
       : 'bg-[#FFFFFF] border-[#E4E0D8] text-[#252525]';
+
+    const target = resolveWallAccessTarget(item);
+    const payload = target ? getPayloadForItem(target.collection, target.recordId) : null;
+    const gate = payload ? getGateById(payload.gateId) : null;
+    if (payload && gate && payload.appearance === 'close_preview_only' && !isGateUnlocked(gate.id)) {
+      return (
+        <div className={`w-full h-full border flex flex-col overflow-hidden ${cardTone}`}>
+          <div
+            className={`flex-1 min-h-0 flex flex-col items-center justify-center gap-1.5 px-3 text-center ${
+              dark ? 'bg-[#23211D]' : 'bg-[#EFE9DF]'
+            }`}
+          >
+            <Lock className="w-5 h-5 text-[#8B7460]" strokeWidth={1.6} />
+            <span className="text-[10px] uppercase tracking-[0.12em] text-[#8B7460] font-medium">
+              Close Friends Only
+            </span>
+          </div>
+          <div className="px-2.5 py-2 space-y-0.5 shrink-0">
+            <div className="font-serif text-sm leading-tight truncate">{item.title}</div>
+            <div className="text-[10px] opacity-65 truncate">Click to answer &amp; unlock</div>
+          </div>
+        </div>
+      );
+    }
 
     if (item.category === 'photo') {
       return (

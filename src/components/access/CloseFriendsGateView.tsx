@@ -11,6 +11,7 @@ import {
   Loader2,
   Unlock,
   Video,
+  X,
 } from 'lucide-react';
 import { useAccessGate } from '../../context/AccessGateContext';
 import { useResolvedMediaUrl } from '../../lib/freeMediaStore';
@@ -447,6 +448,8 @@ interface ItemAccessGateShellProps {
   recordId: string;
   children: React.ReactNode;
   className?: string;
+  /** When true, locked `close_preview_only` items open directly on the verification tab. */
+  defaultToUnlockTabWhenLocked?: boolean;
 }
 
 /**
@@ -458,6 +461,7 @@ export const ItemAccessGateShell: React.FC<ItemAccessGateShellProps> = ({
   recordId,
   children,
   className = '',
+  defaultToUnlockTabWhenLocked = false,
 }) => {
   const {
     getPayloadForItem,
@@ -471,18 +475,23 @@ export const ItemAccessGateShell: React.FC<ItemAccessGateShellProps> = ({
   const payload = getPayloadForItem(collection, recordId);
   const gate = payload ? getGateById(payload.gateId) : null;
   const unlocked = gate ? isGateUnlocked(gate.id) : false;
+  const isLockedPreview = Boolean(
+    payload && gate && payload.appearance === 'close_preview_only' && !unlocked,
+  );
   const cachedContent = payload ? getCachedContent(collection, recordId) : null;
 
-  const [tab, setTab] = useState<AccessTabMode>('public');
+  const [tab, setTab] = useState<AccessTabMode>(() =>
+    defaultToUnlockTabWhenLocked && isLockedPreview ? 'close' : 'public',
+  );
   const [content, setContent] = useState<CloseFriendDecryptedPayload | null>(cachedContent);
   const [loadingContent, setLoadingContent] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    setTab('public');
+    setTab(defaultToUnlockTabWhenLocked && isLockedPreview ? 'close' : 'public');
     setLoadError(null);
     setContent(getCachedContent(collection, recordId));
-  }, [collection, recordId, getCachedContent]);
+  }, [collection, recordId, getCachedContent, defaultToUnlockTabWhenLocked, isLockedPreview]);
 
   useEffect(() => {
     if (!unlocked || !payload || !gate || tab !== 'close') return;
@@ -535,10 +544,10 @@ export const ItemAccessGateShell: React.FC<ItemAccessGateShellProps> = ({
               <button
                 type="button"
                 onClick={() => setTab('close')}
-                className="mt-[8px] inline-flex items-center gap-[6px] text-[12px] text-[#445648] font-medium underline underline-offset-4 cursor-pointer min-h-[32px]"
+                className="mt-[10px] inline-flex items-center gap-[6px] min-h-[38px] px-[14px] py-[8px] bg-[#445648] text-[#FAF7F2] text-[12px] tracking-[0.02em] hover:bg-[#37463A] transition-colors cursor-pointer"
               >
-                <Lock className="w-[12px] h-[12px]" />
-                <span>Go to Close Friends &amp; Relatives tab</span>
+                <Unlock className="w-[13px] h-[13px]" />
+                <span>Answer question to unlock</span>
               </button>
             </div>
           ) : (
@@ -593,6 +602,102 @@ export const ItemAccessGateShell: React.FC<ItemAccessGateShellProps> = ({
           onReturnPublic={() => setTab('public')}
         />
       )}
+    </div>
+  );
+};
+
+interface CloseFriendsUnlockModalProps {
+  target: {
+    collection: AccessGateCollectionKey;
+    recordId: string;
+    title: string;
+  } | null;
+  onClose: () => void;
+}
+
+/**
+ * Dialog modal allowing visitors to read the lock notice and answer the
+ * verification question directly from locked collection cards.
+ */
+export const CloseFriendsUnlockModal: React.FC<CloseFriendsUnlockModalProps> = ({
+  target,
+  onClose,
+}) => {
+  const { getPayloadForItem, getGateById, isGateUnlocked } = useAccessGate();
+
+  useEffect(() => {
+    if (!target) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [target, onClose]);
+
+  if (!target) return null;
+  const payload = getPayloadForItem(target.collection, target.recordId);
+  const gate = payload ? getGateById(payload.gateId) : null;
+  if (!payload || !gate) return null;
+
+  const unlocked = isGateUnlocked(gate.id);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Unlock ${target.title}`}
+      onClick={onClose}
+      className="fixed inset-0 z-[70] bg-[#161512]/72 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-2xl bg-[#FAF7F2] border border-[#D8D1C6] text-[#232323] max-h-[90dvh] flex flex-col overflow-hidden"
+      >
+        <div className="px-4 sm:px-6 py-3 border-b border-[#D8D1C6] flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <p className="text-[10.5px] uppercase tracking-[0.14em] text-[#8B7460]">
+              Close Friends Verification
+            </p>
+            <h3 className="font-serif text-lg sm:text-xl truncate">{target.title}</h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close verification dialog"
+            className="min-w-[34px] min-h-[34px] flex items-center justify-center border border-[#D8D1C6] hover:border-[#232323] cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-3 sm:p-5 overflow-y-auto">
+          {unlocked ? (
+            <div className="bg-[#EEF4EE] border border-[#BFD0C1] p-5 text-center space-y-3">
+              <div className="inline-flex items-center justify-center w-10 h-10 bg-[#445648] text-[#FAF7F2]">
+                <Unlock className="w-5 h-5" />
+              </div>
+              <p className="font-serif text-xl text-[#232323]">Unlocked for this session</p>
+              <p className="text-xs text-[#4E4840]">
+                The protected details and original link for this item are now visible.
+              </p>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-5 py-2 bg-[#445648] text-[#FAF7F2] text-xs cursor-pointer hover:bg-[#37463A]"
+              >
+                View unlocked item
+              </button>
+            </div>
+          ) : (
+            <CloseFriendsGatePanel
+              gate={gate}
+              payload={payload}
+              onUnlocked={onClose}
+              onReturnPublic={onClose}
+            />
+          )}
+        </div>
+      </div>
     </div>
   );
 };

@@ -19,6 +19,7 @@ import type {
 import { parseVideoSource } from '../components/VideoEmbed';
 import { parseMemoryEntry } from './personalMemoryMeta';
 import { sanitizeArchiveUrl, sanitizeExternalUrl } from './urlSecurity';
+import type { AccessGateCollectionKey } from '../types/accessGate';
 
 export type WallCategory =
   | 'all'
@@ -1019,4 +1020,37 @@ export function computeExploreLayout(items: WallMemoryItem[]): ExploreLayout {
       height: maxY - minY + pad * 2,
     },
   };
+}
+
+export function resolveWallAccessTarget(
+  item: WallMemoryItem,
+): { collection: AccessGateCollectionKey; recordId: string } | null {
+  switch (item.raw.kind) {
+    case 'media':
+      return { collection: 'mediaItems', recordId: item.raw.data.id };
+    case 'conversation':
+      return { collection: 'conversations', recordId: item.raw.data.id };
+    case 'audio':
+      return { collection: 'audioRecordings', recordId: item.raw.data.id };
+    case 'social':
+      return { collection: 'socialPosts', recordId: item.raw.data.id };
+    case 'link':
+      return { collection: 'sharedLinks', recordId: item.raw.data.id };
+    case 'favorite':
+      return { collection: 'favorites', recordId: item.raw.data.id };
+    case 'place':
+      return { collection: 'places', recordId: item.raw.data.id };
+    case 'person':
+      return { collection: 'people', recordId: item.raw.data.id };
+    case 'document':
+      return { collection: 'documents', recordId: item.raw.data.id };
+    case 'museum':
+      return { collection: 'museumItems', recordId: item.raw.data.id };
+    case 'memory':
+      return { collection: 'memories', recordId: item.raw.data.id };
+    case 'table':
+      return { collection: 'tableEntries', recordId: item.raw.data.id };
+    default:
+      return null;
+  }
 }
