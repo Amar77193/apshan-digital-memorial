@@ -301,7 +301,7 @@ export function GardenSection({
     }
     const timer = window.setTimeout(() => {
       setPosterHidden(true);
-    }, 420);
+    }, 920);
     return () => window.clearTimeout(timer);
   }, [loadStage.ready, webglUnavailable, reducedMotion]);
   const [districtBanner, setDistrictBanner] = useState<{ name: string; subtitle: string; seq: number } | null>(null);
@@ -1076,10 +1076,10 @@ export function GardenSection({
             </div>
           )}
 
-          {/* Soft sanctuary poster with staged progress bar while WebGL finishes Frame 1 */}
+          {/* Soft sanctuary curtain veil dissolving gently into the live 3D garden */}
           {!webglUnavailable && !posterHidden && (
             <div
-              className={`absolute inset-0 z-30 flex items-center justify-center overflow-hidden bg-[#DCE3DE] transition-opacity duration-400 ${
+              className={`absolute inset-0 z-30 flex items-center justify-center overflow-hidden bg-[#DCE3DE] transition-opacity duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity] ${
                 loadStage.ready ? 'opacity-0 pointer-events-none' : 'opacity-100'
               }`}
               role="status"
@@ -1089,10 +1089,20 @@ export function GardenSection({
                 src={ARCHIVE_IMAGES.gardenSanctuary}
                 alt=""
                 aria-hidden="true"
-                className="w-full h-full object-cover scale-[1.02]"
+                className={`w-full h-full object-cover transition-transform duration-[950ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+                  loadStage.ready ? 'scale-[1.06]' : 'scale-[1.01]'
+                }`}
               />
-              <div className="absolute inset-0 bg-[#1F261F]/40" />
-              <div className="relative z-10 w-[min(320px,calc(100%-2rem))] bg-[#FAF7F2]/95 border border-[#D8D1C6] px-5 py-4 text-center shadow-sm">
+              <div
+                className={`absolute inset-0 transition-colors duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  loadStage.ready ? 'bg-[#F5F1E9]/10' : 'bg-[#1F261F]/38'
+                }`}
+              />
+              <div
+                className={`relative z-10 w-[min(320px,calc(100%-2rem))] bg-[#FAF7F2]/95 border border-[#D8D1C6] px-5 py-4 text-center shadow-sm transition-[opacity,transform] duration-[420ms] ease-out ${
+                  loadStage.ready ? 'opacity-0 -translate-y-1.5' : 'opacity-100 translate-y-0'
+                }`}
+              >
                 <p className="font-serif italic text-[1.2rem] sm:text-[1.35rem] leading-snug text-[#232323]">
                   Preparing the Memorial Garden
                 </p>

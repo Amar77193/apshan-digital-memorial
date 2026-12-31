@@ -160,14 +160,12 @@ export function promoteGardenPreload(): Promise<void> {
       await new Promise<void>((resolve) => {
         scheduleIdleTask(() => {
           void import('./gardenTextures')
-            .then((mod) => {
-              mod.warmGardenTextureCanvases(profile.textureTier);
-            })
+            .then((mod) => mod.warmGardenTextureCanvasesAsync(profile.textureTier))
             .catch(() => {
               // Non-fatal; textures will build on demand inside WebGL mount
             })
             .finally(() => resolve());
-        }, 600);
+        }, 350);
       });
 
       setPreloadState('ready');

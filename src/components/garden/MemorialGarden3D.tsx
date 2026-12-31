@@ -106,7 +106,11 @@ import {
   createSharedGlowTexture,
   type CandleSpecimenResult,
 } from '../../lib/candleGeometry';
-import { createGardenTextures, type GardenTextureSet } from '../../lib/gardenTextures';
+import {
+  createGardenTextures,
+  warmGardenTextureCanvasesAsync,
+  type GardenTextureSet,
+} from '../../lib/gardenTextures';
 
 export type ParkViewMode = 'walk' | 'overview';
 export type WalkPerspective = 'first' | 'third';
@@ -1386,151 +1390,222 @@ export function MemorialGarden3D({
     const emitProgress = (progress: number, label: string, ready = false) => {
       propsRef.current.onLoadProgress?.({ progress, label, ready });
     };
-    emitProgress(0.15, 'Gathering sanctuary materials');
+    emitProgress(0.12, 'Preparing sanctuary atmosphere');
 
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: !deviceProfile.isLowMemory,
-        alpha: false,
-        powerPreference: deviceProfile.isMobile ? 'default' : 'high-performance',
-      });
-    } catch {
-      propsRef.current.onWebGLUnavailable();
-      return;
-    }
-
-    const gl = renderer.getContext();
-    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-    const rendererInfo = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
-    const isSoftwareGl = /swiftshader|llvmpipe|software|mesa/i.test(rendererInfo);
-
-    const width = Math.max(300, mount.clientWidth || 800);
-    const height = Math.max(280, mount.clientHeight || 520);
-
-    const resolveDprForQuality = (preset: ParkQualityPreset) => {
-      if (isSoftwareGl || preset === 'low') return 1;
-      const dpr = window.devicePixelRatio || 1;
-      if (preset === 'medium') return Math.min(dpr, deviceProfile.isMobile ? 1.25 : 1.5);
-      return Math.min(dpr, deviceProfile.isMobile ? 1.5 : 2);
-    };
-    const resolveShadowSizeForQuality = (preset: ParkQualityPreset) => {
-      if (isSoftwareGl) return preset === 'high' ? 1024 : 512;
-      if (preset === 'low') return 512;
-      if (preset === 'medium') return 1024;
-      return 2048;
-    };
-
-    renderer.setPixelRatio(resolveDprForQuality(initialQuality));
-    renderer.setSize(width, height);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.shadowMap.enabled = !isSoftwareGl || initialQuality !== 'low';
-    renderer.shadowMap.type = THREE.PCFShadowMap;
-
-    mount.innerHTML = '';
-    mount.appendChild(renderer.domElement);
-
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#D5E0D9');
-    scene.fog = new THREE.Fog('#DCE4DE', 115, 470);
-
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = envTex;
-    scene.environmentIntensity = 0.34;
-
-    const camera = new THREE.PerspectiveCamera(46, width / height, 0.2, 980);
-
-    // Spawn gracefully at the Main Entrance facing North through Apshan Thapa Magar Memorial Park sign
-    const entryZone = PARK_ZONES[0];
-    const startY = walkSurfaceHeightAt(entryZone.spawn.x, entryZone.spawn.z);
-    const playerPos = new THREE.Vector3(entryZone.spawn.x, startY, entryZone.spawn.z);
-    camera.position.set(playerPos.x, playerPos.y + EYE_HEIGHT + 0.15, playerPos.z);
-
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = !isSoftwareGl;
-    controls.dampingFactor = 0.08;
-    controls.target.set(0, 1.8, 42);
-    controls.minPolarAngle = 0.2;
-    controls.maxPolarAngle = Math.PI * 0.46;
-    controls.minDistance = 2.6;
-    controls.maxDistance = 265;
-    controls.screenSpacePanning = false;
-    controls.enabled = false; // Enabled automatically in Overview / Placement / Animation modes
-
-    // Soft outdoor daylight rig — directional sun follows player smoothly for sharp shadows anywhere!
-    const hemi = new THREE.HemisphereLight('#CFE0EA', '#444132', 0.72);
-    scene.add(hemi);
-
-    const initialShadowSize = resolveShadowSizeForQuality(initialQuality);
-    const sun = new THREE.DirectionalLight('#FFF3DC', 1.65);
-    sun.position.set(22, 36, 18);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(initialShadowSize, initialShadowSize);
-    sun.shadow.radius = deviceProfile.isMobile ? 1.8 : 2.4;
-    sun.shadow.camera.near = 6;
-    sun.shadow.camera.far = 115;
-    sun.shadow.camera.left = -28;
-    sun.shadow.camera.right = 28;
-    sun.shadow.camera.top = 28;
-    sun.shadow.camera.bottom = -28;
-    sun.shadow.bias = -0.0005;
-    sun.shadow.normalBias = 0.03;
-    scene.add(sun);
-    scene.add(sun.target);
-
-    const fill = new THREE.DirectionalLight('#BED3E0', 0.28);
-    fill.position.set(-28, 16, -24);
-    scene.add(fill);
-
-    // Procedural PBR textures (tiered resolution: 256px mobile / 512px desktop)
-    const maxAniso = isSoftwareGl
-      ? 2
-      : Math.min(renderer.capabilities.getMaxAnisotropy(), deviceProfile.maxAnisotropy);
-    const textures = createGardenTextures(maxAniso, deviceProfile.textureTier);
-
-    emitProgress(0.42, 'Shaping grounds & walkways');
-
-    // Build complete 760m × 760m outdoor memorial park
-    const skySunMoon = new SkySunMoonController();
-    scene.add(skySunMoon.group);
-    const parkLighting = new ParkLightingController(scene);
-    scene.add(parkLighting.group);
-    const envAudio = new EnvironmentAudioController();
-    const terrainSegs = initialQuality === 'low' ? 64 : deviceProfile.terrainSegments;
-    const terrain = buildParkTerrain(textures, terrainSegs);
-    scene.add(terrain);
-    const pathGroup = buildParkPathNetwork(textures);
-    scene.add(pathGroup);
-    const bedsGroup = buildFlowerBeds(textures);
-    scene.add(bedsGroup);
-    const leafClusterTex = createLeafClusterTexture(maxAniso);
-    const forestGroup = buildParkTreeForest(textures, leafClusterTex);
-    scene.add(forestGroup);
-
-    // Secondary details & expanded 12 districts hydrate progressively in idle micro-slices
-    // after the first live frame so mobile never freezes while opening the park.
-    let expandedDistricts: ReturnType<typeof buildExpandedParkDistrictsSliced> | null = null;
+    let disposed = false;
+    let rafId = 0;
+    let softGlTimerId = 0;
+    let resizeRafId: number | null = null;
+    let activeLoopRunning = false;
     let hydrationIdleHandle: IdleHandle | null = null;
+    let hydrationDelayTimer: number | null = null;
+    let cleanupRenderer: THREE.WebGLRenderer | null = null;
+    let cleanupScene: THREE.Scene | null = null;
+    let cleanupControls: OrbitControls | null = null;
+    let cleanupPmrem: THREE.PMREMGenerator | null = null;
+    let cleanupEnvTex: THREE.Texture | null = null;
+    let cleanupTextures: GardenTextureSet | null = null;
+    let cleanupSkySunMoon: SkySunMoonController | null = null;
+    let cleanupParkLighting: ParkLightingController | null = null;
+    let cleanupEnvAudio: EnvironmentAudioController | null = null;
+    let cleanupLeafClusterTex: THREE.CanvasTexture | null = null;
+    let cleanupSharedGlowTex: THREE.CanvasTexture | null = null;
+    let cleanupGuideLineGeo: THREE.BufferGeometry | null = null;
+    let cleanupGuideLineMat: THREE.LineBasicMaterial | null = null;
+    let cleanupRo: ResizeObserver | null = null;
+    let detachListeners = () => {};
 
-    // Dedicated physical park landmarks (strictly part of the 3D scene!)
-    const entranceGate = buildEntranceGate(textures, parkGroundHeightAt(0, 48), maxAniso);
-    scene.add(entranceGate);
+    const yieldFrame = () =>
+      new Promise<void>((resolve) => {
+        if (disposed) {
+          resolve();
+          return;
+        }
+        if (typeof document !== 'undefined' && document.hidden) {
+          window.setTimeout(resolve, 16);
+          return;
+        }
+        requestAnimationFrame(() => resolve());
+      });
 
-    const infoBoard = buildParkInfoBoard(textures, GARDEN_BEDS, parkGroundHeightAt(6.1, 43.8), maxAniso);
-    scene.add(infoBoard);
+    void (async () => {
+      let renderer: THREE.WebGLRenderer;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: !deviceProfile.isLowMemory,
+          alpha: false,
+          powerPreference: deviceProfile.isMobile ? 'default' : 'high-performance',
+        });
+      } catch {
+        if (!disposed) propsRef.current.onWebGLUnavailable();
+        return;
+      }
+      cleanupRenderer = renderer;
 
-    const memorialMonument = buildCentralMemorial(
-      textures,
-      parkGroundHeightAt(CENTRAL_MEMORIAL.x, CENTRAL_MEMORIAL.z),
-      maxAniso,
-    );
-    scene.add(memorialMonument);
+      const gl = renderer.getContext();
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const rendererInfo = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+      const isSoftwareGl = /swiftshader|llvmpipe|software|mesa/i.test(rendererInfo);
 
-    const gardenStation = buildGardeningStation(textures, parkGroundHeightAt(9.8, 17.5), maxAniso);
-    scene.add(gardenStation);
+      const width = Math.max(300, mount.clientWidth || 800);
+      const height = Math.max(280, mount.clientHeight || 520);
+
+      const resolveDprForQuality = (preset: ParkQualityPreset) => {
+        if (isSoftwareGl || preset === 'low') return 1;
+        const dpr = window.devicePixelRatio || 1;
+        if (preset === 'medium') return Math.min(dpr, deviceProfile.isMobile ? 1.25 : 1.5);
+        return Math.min(dpr, deviceProfile.isMobile ? 1.5 : 2);
+      };
+      const resolveShadowSizeForQuality = (preset: ParkQualityPreset) => {
+        if (isSoftwareGl) return preset === 'high' ? 1024 : 512;
+        if (preset === 'low') return 512;
+        if (preset === 'medium') return 1024;
+        return 2048;
+      };
+
+      renderer.setPixelRatio(resolveDprForQuality(initialQuality));
+      renderer.setSize(width, height);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.0;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.shadowMap.enabled = !isSoftwareGl || initialQuality !== 'low';
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+
+      mount.innerHTML = '';
+      mount.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      cleanupScene = scene;
+      scene.background = new THREE.Color('#D5E0D9');
+      scene.fog = new THREE.Fog('#DCE4DE', 115, 470);
+
+      // Yield before heavy PMREM / texture work so navigation transitions and the poster paint fluidly
+      await yieldFrame();
+      if (disposed) return;
+
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      cleanupPmrem = pmrem;
+      const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      cleanupEnvTex = envTex;
+      scene.environment = envTex;
+      scene.environmentIntensity = 0.34;
+
+      const camera = new THREE.PerspectiveCamera(46, width / height, 0.2, 980);
+
+      // Spawn gracefully at the Main Entrance facing North through Apshan Thapa Magar Memorial Park sign
+      const entryZone = PARK_ZONES[0];
+      const startY = walkSurfaceHeightAt(entryZone.spawn.x, entryZone.spawn.z);
+      const playerPos = new THREE.Vector3(entryZone.spawn.x, startY, entryZone.spawn.z);
+      camera.position.set(playerPos.x, playerPos.y + EYE_HEIGHT + 0.15, playerPos.z);
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      cleanupControls = controls;
+      controls.enableDamping = !isSoftwareGl;
+      controls.dampingFactor = 0.08;
+      controls.target.set(0, 1.8, 42);
+      controls.minPolarAngle = 0.2;
+      controls.maxPolarAngle = Math.PI * 0.46;
+      controls.minDistance = 2.6;
+      controls.maxDistance = 265;
+      controls.screenSpacePanning = false;
+      controls.enabled = false; // Enabled automatically in Overview / Placement / Animation modes
+
+      // Soft outdoor daylight rig — directional sun follows player smoothly for sharp shadows anywhere!
+      const hemi = new THREE.HemisphereLight('#CFE0EA', '#444132', 0.72);
+      scene.add(hemi);
+
+      const initialShadowSize = resolveShadowSizeForQuality(initialQuality);
+      const sun = new THREE.DirectionalLight('#FFF3DC', 1.65);
+      sun.position.set(22, 36, 18);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(initialShadowSize, initialShadowSize);
+      sun.shadow.radius = deviceProfile.isMobile ? 1.8 : 2.4;
+      sun.shadow.camera.near = 6;
+      sun.shadow.camera.far = 115;
+      sun.shadow.camera.left = -28;
+      sun.shadow.camera.right = 28;
+      sun.shadow.camera.top = 28;
+      sun.shadow.camera.bottom = -28;
+      sun.shadow.bias = -0.0005;
+      sun.shadow.normalBias = 0.03;
+      scene.add(sun);
+      scene.add(sun.target);
+
+      const fill = new THREE.DirectionalLight('#BED3E0', 0.28);
+      fill.position.set(-28, 16, -24);
+      scene.add(fill);
+
+      emitProgress(0.24, 'Gathering sanctuary materials');
+      await yieldFrame();
+      if (disposed) return;
+
+      // Procedural PBR textures warmed across animation frames (tiered resolution: 256px mobile / 512px desktop)
+      const maxAniso = isSoftwareGl
+        ? 2
+        : Math.min(renderer.capabilities.getMaxAnisotropy(), deviceProfile.maxAnisotropy);
+      await warmGardenTextureCanvasesAsync(deviceProfile.textureTier, yieldFrame);
+      if (disposed) return;
+      const textures = createGardenTextures(maxAniso, deviceProfile.textureTier);
+      cleanupTextures = textures;
+
+      emitProgress(0.40, 'Shaping grounds & walkways');
+      await yieldFrame();
+      if (disposed) return;
+
+      // Build complete 760m × 760m outdoor memorial park
+      const skySunMoon = new SkySunMoonController();
+      cleanupSkySunMoon = skySunMoon;
+      scene.add(skySunMoon.group);
+      const parkLighting = new ParkLightingController(scene);
+      cleanupParkLighting = parkLighting;
+      scene.add(parkLighting.group);
+      const envAudio = new EnvironmentAudioController();
+      cleanupEnvAudio = envAudio;
+      const terrainSegs = initialQuality === 'low' ? 64 : deviceProfile.terrainSegments;
+      const terrain = buildParkTerrain(textures, terrainSegs);
+      scene.add(terrain);
+      const pathGroup = buildParkPathNetwork(textures);
+      scene.add(pathGroup);
+
+      emitProgress(0.55, 'Planting beds & surrounding grove');
+      await yieldFrame();
+      if (disposed) return;
+
+      const bedsGroup = buildFlowerBeds(textures);
+      scene.add(bedsGroup);
+      const leafClusterTex = createLeafClusterTexture(maxAniso);
+      cleanupLeafClusterTex = leafClusterTex;
+      const forestGroup = buildParkTreeForest(textures, leafClusterTex);
+      scene.add(forestGroup);
+
+      // Secondary details & expanded 12 districts hydrate progressively in idle micro-slices
+      // after the initial entry settle finishes so entering never freezes or stutters.
+      let expandedDistricts: ReturnType<typeof buildExpandedParkDistrictsSliced> | null = null;
+
+      emitProgress(0.68, 'Building entrance & central memorial');
+      await yieldFrame();
+      if (disposed) return;
+
+      // Dedicated physical park landmarks (strictly part of the 3D scene!)
+      const entranceGate = buildEntranceGate(textures, parkGroundHeightAt(0, 48), maxAniso);
+      scene.add(entranceGate);
+
+      const infoBoard = buildParkInfoBoard(textures, GARDEN_BEDS, parkGroundHeightAt(6.1, 43.8), maxAniso);
+      scene.add(infoBoard);
+
+      const memorialMonument = buildCentralMemorial(
+        textures,
+        parkGroundHeightAt(CENTRAL_MEMORIAL.x, CENTRAL_MEMORIAL.z),
+        maxAniso,
+      );
+      scene.add(memorialMonument);
+
+      const gardenStation = buildGardeningStation(textures, parkGroundHeightAt(9.8, 17.5), maxAniso);
+      scene.add(gardenStation);
+
+      emitProgress(0.78, 'Preparing reflection basin & terrace');
+      await yieldFrame();
+      if (disposed) return;
 
     const reflectionBasin = buildReflectionBasin(
       textures,
@@ -1549,6 +1624,7 @@ export function MemorialGarden3D({
     scene.add(candleHoldersContainer);
 
     const sharedGlowTex = createSharedGlowTexture();
+    cleanupSharedGlowTex = sharedGlowTex;
 
     // Capped pool of 3 warm localized PointLights (never 1 per candle!)
     const candleLightIgnition = new THREE.PointLight('#FFB25C', 0, 2.4, 2);
@@ -1590,12 +1666,14 @@ export function MemorialGarden3D({
 
     // Optional 3D guided walk route indicator ribbon
     const guideLineGeo = new THREE.BufferGeometry();
+    cleanupGuideLineGeo = guideLineGeo;
     const guideLineMat = new THREE.LineBasicMaterial({
       color: '#5F8668',
       transparent: true,
       opacity: 0.78,
       depthWrite: false,
     });
+    cleanupGuideLineMat = guideLineMat;
     const guideLine = new THREE.Line(guideLineGeo, guideLineMat);
     guideLine.visible = false;
     scene.add(guideLine);
@@ -2106,7 +2184,20 @@ export function MemorialGarden3D({
     let lastLodCheckMs = 0;
     let forceLodCheck = true;
 
+    let entryBlend =
+      !propsRef.current.reducedMotion && !isSoftwareGl && propsRef.current.viewMode === 'walk' ? 1 : 0;
+    const cancelEntryGlide = () => {
+      if (entryBlend > 0) {
+        entryBlend = 0;
+        if (Math.abs(camera.fov - 46) > 0.04) {
+          camera.fov = 46;
+          camera.updateProjectionMatrix();
+        }
+      }
+    };
+
     const teleportPlayerTo = (x: number, z: number, yaw: number) => {
+      cancelEntryGlide();
       const resolved = resolveWalkCollision(x, z, 0.52, GARDEN_BEDS);
       const y = walkSurfaceHeightAt(resolved.x, resolved.z);
       playerPos.set(resolved.x, y, resolved.z);
@@ -2179,6 +2270,7 @@ export function MemorialGarden3D({
     const startGuidedRoute = (zoneId: ParkZoneId | null) => {
       const eng = engineRef.current;
       if (!eng) return;
+      cancelEntryGlide();
       if (!zoneId) {
         eng.activeRoute = null;
         eng.activeRouteWpIdx = 0;
@@ -2254,6 +2346,10 @@ export function MemorialGarden3D({
           rafId = 0;
           activeLoopRunning = false;
         }
+        if (hydrationDelayTimer !== null) {
+          window.clearTimeout(hydrationDelayTimer);
+          hydrationDelayTimer = null;
+        }
         if (hydrationIdleHandle !== null) {
           cancelIdleTask(hydrationIdleHandle);
           hydrationIdleHandle = null;
@@ -2283,7 +2379,7 @@ export function MemorialGarden3D({
         activeLoopRunning = true;
         rafId = requestAnimationFrame(tick);
       }
-      if (firstFrameEmitted) {
+      if (firstFrameEmitted && hydrationDelayTimer === null) {
         scheduleNextHydration();
       }
     };
@@ -2350,10 +2446,15 @@ export function MemorialGarden3D({
       markCandlesDirty,
     };
 
-    emitProgress(0.72, 'Opening flower beds & candles');
+    emitProgress(0.86, 'Arranging flowers & memorial candles');
     syncPlants();
     syncCandles();
     rebuildPreviewSpecimen();
+    if (propsRef.current.qualityPreset && propsRef.current.qualityPreset !== initialQuality) {
+      applyQuality(propsRef.current.qualityPreset);
+    }
+    await yieldFrame();
+    if (disposed) return;
 
     // Update shadow camera center cleanly snapped to 1m texel grid following live sun direction
     let lastShadowX = 9999;
@@ -2468,6 +2569,7 @@ export function MemorialGarden3D({
     const onPointerDown = (e: PointerEvent) => {
       downPos = { x: e.clientX, y: e.clientY };
       lastDragPos = { x: e.clientX, y: e.clientY };
+      cancelEntryGlide();
       if (engineRef.current) {
         engineRef.current.camGoalPos = null;
         engineRef.current.camGoalTarget = null;
@@ -2680,6 +2782,7 @@ export function MemorialGarden3D({
     const onWheelWalk = (e: WheelEvent) => {
       if (!useOrbitNow() && engineRef.current) {
         e.preventDefault();
+        cancelEntryGlide();
         if (propsRef.current.walkPerspective === 'third') {
           engineRef.current.thirdPersonDist = THREE.MathUtils.clamp(
             engineRef.current.thirdPersonDist + Math.sign(e.deltaY) * 0.45,
@@ -2736,7 +2839,6 @@ export function MemorialGarden3D({
       renderer.setSize(w, h);
       requestRender();
     };
-    let resizeRafId: number | null = null;
     const ro = new ResizeObserver(() => {
       if (resizeRafId !== null) return;
       resizeRafId = requestAnimationFrame(() => {
@@ -2744,10 +2846,24 @@ export function MemorialGarden3D({
         onResize();
       });
     });
+    cleanupRo = ro;
     ro.observe(mount);
 
-    let disposed = false;
-    let rafId = 0;
+    detachListeners = () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
+      document.removeEventListener('visibilitychange', onVisChange);
+      controls.removeEventListener('change', onControlChange);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
+      renderer.domElement.removeEventListener('pointercancel', finishDrag);
+      renderer.domElement.removeEventListener('wheel', onWheelWalk);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+    };
+
     const startClock = performance.now();
     let lastFrame = startClock;
     let lastUiNotifyMs = 0;
@@ -2765,7 +2881,32 @@ export function MemorialGarden3D({
     let lastAtmEvalMs = 0;
     let lastAtmConfigSig = '';
     let firstFrameEmitted = false;
+    let liveFramesRendered = 0;
     const camGoalScratch = new THREE.Vector3();
+
+    const scheduleAfterSoftDraw = (cb: () => void) => {
+      const webgl2 = gl as WebGL2RenderingContext;
+      if (typeof webgl2.fenceSync !== 'function') {
+        softGlTimerId = window.setTimeout(cb, 80);
+        return;
+      }
+      const sync = webgl2.fenceSync(webgl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      webgl2.flush();
+      const poll = () => {
+        if (disposed || !activeLoopRunning) {
+          if (sync) webgl2.deleteSync(sync);
+          return;
+        }
+        const state = sync ? webgl2.getSyncParameter(sync, webgl2.SYNC_STATUS) : webgl2.SIGNALED;
+        if (state === webgl2.UNSIGNALED) {
+          softGlTimerId = window.setTimeout(poll, 5);
+        } else {
+          if (sync) webgl2.deleteSync(sync);
+          softGlTimerId = window.setTimeout(cb, 80);
+        }
+      };
+      softGlTimerId = window.setTimeout(poll, 5);
+    };
 
     const tick = (now: number) => {
       if (disposed || document.hidden || propsRef.current.isActive === false) {
@@ -2866,6 +3007,9 @@ export function MemorialGarden3D({
         }
 
         const hasManualInput = Math.hypot(inputFwd, inputStrafe) > 0.08;
+        if (hasManualInput) {
+          cancelEntryGlide();
+        }
         if (hasManualInput && eng.seatedBenchId) {
           sitOnBench(null);
         }
@@ -3006,6 +3150,7 @@ export function MemorialGarden3D({
             : 0;
 
         if (propsRef.current.walkPerspective === 'third' || eng.seatedBenchId) {
+          cancelEntryGlide();
           avatar.visible = true;
           avatar.position.set(eng.playerPos.x, eng.playerPos.y, eng.playerPos.z);
           avatar.rotation.y = eng.walkYaw + Math.PI;
@@ -3034,6 +3179,39 @@ export function MemorialGarden3D({
             eng.playerPos.z + fwdZ * 3.0,
           );
           camera.lookAt(lookTarget);
+        } else if (entryBlend > 0.002 && !propsRef.current.reducedMotion) {
+          avatar.visible = false;
+          const easeEntry = entryBlend * entryBlend * (3 - 2 * entryBlend);
+          const entryBack = easeEntry * 2.8;
+          const entryLift = easeEntry * 0.44;
+          const effPitch = eng.walkPitch - easeEntry * 0.042;
+          const entryFov = 46 + easeEntry * 2.2;
+          camera.position.set(
+            eng.playerPos.x - fwdX * entryBack,
+            eng.playerPos.y + EYE_HEIGHT + bob + entryLift,
+            eng.playerPos.z - fwdZ * entryBack,
+          );
+          lookTarget.set(
+            camera.position.x + fwdX * Math.cos(effPitch) * 10,
+            camera.position.y + Math.sin(effPitch) * 10,
+            camera.position.z + fwdZ * Math.cos(effPitch) * 10,
+          );
+          camera.lookAt(lookTarget);
+          if (Math.abs(camera.fov - entryFov) > 0.04) {
+            camera.fov = entryFov;
+            camera.updateProjectionMatrix();
+          }
+          if (liveFramesRendered >= 2) {
+            entryBlend *= Math.exp(-dt * 2.35);
+            if (entryBlend <= 0.003) {
+              entryBlend = 0;
+              if (Math.abs(camera.fov - 46) > 0.04) {
+                camera.fov = 46;
+                camera.updateProjectionMatrix();
+              }
+            }
+          }
+          dirty = true;
         } else {
           avatar.visible = false;
           camera.position.set(eng.playerPos.x, eng.playerPos.y + EYE_HEIGHT + bob, eng.playerPos.z);
@@ -3098,6 +3276,7 @@ export function MemorialGarden3D({
           }
         }
       } else {
+        cancelEntryGlide();
         avatar.visible = false;
         // Orbit camera glide transitions (overview, bed approach, flower inspection, planting close-up)
         if (eng.camGoalPos && eng.camGoalTarget) {
@@ -3457,26 +3636,42 @@ export function MemorialGarden3D({
         dirty = true;
       }
 
+      let renderedThisFrame = false;
       if (dirty) {
         renderer.render(scene, camera);
-        dirty = false;
-        if (!firstFrameEmitted) {
+        renderedThisFrame = true;
+        liveFramesRendered += 1;
+        dirty = !firstFrameEmitted && liveFramesRendered < 2;
+        if (!firstFrameEmitted && liveFramesRendered >= 2) {
           firstFrameEmitted = true;
           emitProgress(1, 'Opening the garden', true);
-          scheduleNextHydration();
+          const delayMs = propsRef.current.reducedMotion || isSoftwareGl ? 150 : 950;
+          hydrationDelayTimer = window.setTimeout(() => {
+            hydrationDelayTimer = null;
+            scheduleNextHydration();
+          }, delayMs);
         }
       }
 
-      rafId = requestAnimationFrame(tick);
+      if (isSoftwareGl && renderedThisFrame) {
+        scheduleAfterSoftDraw(() => {
+          if (!disposed && activeLoopRunning && !document.hidden && propsRef.current.isActive !== false) {
+            rafId = requestAnimationFrame(tick);
+          }
+        });
+      } else {
+        rafId = requestAnimationFrame(tick);
+      }
     };
 
     // Progressive Phase-2 hydration sliced per district via requestIdleCallback so
-    // Frame 1 paints smoothly and mobile never freezes while distant districts load.
-    const hydrationQueue: Array<() => void> = [
+    // initial entry glides smoothly and distant districts compile shaders without hitches.
+    const hydrationQueue: Array<() => THREE.Object3D | void> = [
       () => {
         const landscapeGroup = buildLandscapeDetails(textures);
         scene.add(landscapeGroup);
         dirty = true;
+        return landscapeGroup;
       },
       () => {
         const sliced = buildExpandedParkDistrictsSliced(textures, maxAniso);
@@ -3489,9 +3684,11 @@ export function MemorialGarden3D({
           runDistrict();
           registerWaterMats(sliced.group, 0.7, 0.3);
           dirty = true;
+          return sliced.group;
         });
         hydrationQueue.splice(insertAt, 0, ...microTasks);
         dirty = true;
+        return sliced.group;
       },
       () => {
         const forestQuality: ParkQualityPreset = isSoftwareGl
@@ -3504,6 +3701,7 @@ export function MemorialGarden3D({
         );
         scene.add(expandedForest);
         dirty = true;
+        return expandedForest;
       },
     ];
     let hydrationIndex = 0;
@@ -3516,64 +3714,86 @@ export function MemorialGarden3D({
         if (disposed || document.hidden || propsRef.current.isActive === false) return;
         const step = hydrationQueue[hydrationIndex];
         hydrationIndex += 1;
-        if (typeof step === 'function') {
-          step();
+        const addedObj = typeof step === 'function' ? step() : undefined;
+        if (
+          addedObj &&
+          !isSoftwareGl &&
+          typeof renderer.compileAsync === 'function'
+        ) {
+          void renderer
+            .compileAsync(addedObj, camera, scene)
+            .catch(() => {})
+            .finally(() => {
+              if (!disposed) {
+                dirty = true;
+                scheduleNextHydration();
+              }
+            });
+          return;
         }
         scheduleNextHydration();
-      }, 280);
+      }, 420);
     };
 
-    // Pre-warm shaders once on real GPUs before dismissing the sanctuary poster
-    emitProgress(0.9, 'Warming garden lighting');
+    // Pre-warm shaders incrementally on real GPUs before dismissing the sanctuary poster
+    emitProgress(0.92, 'Warming garden lighting');
     if (!isSoftwareGl) {
       try {
-        renderer.compile(scene, camera);
+        if (typeof renderer.compileAsync === 'function') {
+          await renderer.compileAsync(scene, camera);
+        } else {
+          renderer.compile(scene, camera);
+        }
       } catch {
         // Non-fatal fallback
       }
+      if (disposed) return;
     }
 
+    emitProgress(0.97, 'Opening the garden');
+    await yieldFrame();
+    if (disposed) return;
+
+    lastFrame = performance.now();
     if (propsRef.current.isActive !== false && !document.hidden) {
       activeLoopRunning = true;
       rafId = requestAnimationFrame(tick);
     }
+    })();
 
     return () => {
       disposed = true;
       activeLoopRunning = false;
+      if (hydrationDelayTimer !== null) {
+        window.clearTimeout(hydrationDelayTimer);
+        hydrationDelayTimer = null;
+      }
       if (hydrationIdleHandle !== null) {
         cancelIdleTask(hydrationIdleHandle);
         hydrationIdleHandle = null;
       }
+      if (softGlTimerId) {
+        window.clearTimeout(softGlTimerId);
+        softGlTimerId = 0;
+      }
       cancelAnimationFrame(rafId);
       if (resizeRafId !== null) cancelAnimationFrame(resizeRafId);
-      ro.disconnect();
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('blur', onWindowBlur);
-      document.removeEventListener('visibilitychange', onVisChange);
-      controls.removeEventListener('change', onControlChange);
-      controls.dispose();
-      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
-      renderer.domElement.removeEventListener('pointermove', onPointerMove);
-      renderer.domElement.removeEventListener('pointerup', onPointerUp);
-      renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
-      renderer.domElement.removeEventListener('pointercancel', finishDrag);
-      renderer.domElement.removeEventListener('wheel', onWheelWalk);
-      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      cleanupRo?.disconnect();
+      detachListeners();
+      cleanupControls?.dispose();
 
-      skySunMoon.dispose();
-      parkLighting.dispose();
-      envAudio.dispose();
-      guideLineGeo.dispose();
-      guideLineMat.dispose();
-      envTex.dispose();
-      pmrem.dispose();
-      leafClusterTex.dispose();
-      sharedGlowTex.dispose();
-      textures.dispose();
-      disposeObjectTree(scene);
-      renderer.dispose();
+      cleanupSkySunMoon?.dispose();
+      cleanupParkLighting?.dispose();
+      cleanupEnvAudio?.dispose();
+      cleanupGuideLineGeo?.dispose();
+      cleanupGuideLineMat?.dispose();
+      cleanupEnvTex?.dispose();
+      cleanupPmrem?.dispose();
+      cleanupLeafClusterTex?.dispose();
+      cleanupSharedGlowTex?.dispose();
+      cleanupTextures?.dispose();
+      if (cleanupScene) disposeObjectTree(cleanupScene);
+      cleanupRenderer?.dispose();
       engineRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

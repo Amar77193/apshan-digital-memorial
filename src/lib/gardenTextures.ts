@@ -82,12 +82,9 @@ function setupRepeatTexture(
   return tex;
 }
 
-function buildCachedCanvases(tier: GardenTextureTier = 'desktop'): CachedCanvases {
-  const existing = cachedCanvasesByTier[tier];
-  if (existing) return existing;
-  const scale = tier === 'mobile' ? 0.5 : 1;
-  const rng = mulberry32(20260512);
+const warmingPromisesByTier: Partial<Record<GardenTextureTier, Promise<CachedCanvases>>> = {};
 
+function buildGrassCanvases(scale: number, rng: () => number): [HTMLCanvasElement, HTMLCanvasElement] {
   // 1. Natural estate garden lawn — batched tonal paths avoid 24,000+ Canvas2D draw calls
   const [grassC, gCtx] = makeCanvas(512, scale);
   const [grassBC, gbCtx] = makeCanvas(256, scale);
@@ -174,6 +171,10 @@ function buildCachedCanvases(tier: GardenTextureTier = 'desktop'): CachedCanvase
     gbCtx.stroke();
   });
 
+  return [grassC, grassBC];
+}
+
+function buildSoilCanvases(scale: number, rng: () => number): [HTMLCanvasElement, HTMLCanvasElement] {
   // 2. Dark tilled organic garden soil + fine mulch bark flecks (batched)
   const [soilC, sCtx] = makeCanvas(512, scale);
   const [soilBC, sbCtx] = makeCanvas(256, scale);
@@ -261,6 +262,10 @@ function buildCachedCanvases(tier: GardenTextureTier = 'desktop'): CachedCanvase
     sbCtx.fill();
   });
 
+  return [soilC, soilBC];
+}
+
+function buildGravelCanvases(scale: number, rng: () => number): [HTMLCanvasElement, HTMLCanvasElement] {
   // 3. Warm limestone pea-gravel path (batched)
   const [gravelC, grCtx] = makeCanvas(512, scale);
   const [gravelBC, grbCtx] = makeCanvas(256, scale);
@@ -308,6 +313,13 @@ function buildCachedCanvases(tier: GardenTextureTier = 'desktop'): CachedCanvase
     grbCtx.fill();
   });
 
+  return [gravelC, gravelBC];
+}
+
+function buildWoodAndStoneCanvases(
+  scale: number,
+  rng: () => number,
+): [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement] {
   // 4. Weathered cedar/oak wood grain (bench & timber bed edging)
   const [woodC, wCtx] = makeCanvas(512, scale);
   const [woodBC, wbCtx] = makeCanvas(256, scale);
@@ -390,6 +402,13 @@ function buildCachedCanvases(tier: GardenTextureTier = 'desktop'): CachedCanvase
     stbCtx.fill();
   });
 
+  return [woodC, woodBC, stoneC, stoneBC];
+}
+
+function buildBarkAndBotanicalCanvases(
+  scale: number,
+  rng: () => number,
+): [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement] {
   // 6. Tree bark
   const [barkC, bCtx] = makeCanvas(256, scale);
   const [barkBC, bbCtx] = makeCanvas(256, scale);
@@ -440,6 +459,21 @@ function buildCachedCanvases(tier: GardenTextureTier = 'desktop'): CachedCanvase
   }
   lbCtx.stroke();
 
+  return [barkC, barkBC, petalBC, leafBC];
+}
+
+function buildCachedCanvases(tier: GardenTextureTier = 'desktop'): CachedCanvases {
+  const existing = cachedCanvasesByTier[tier];
+  if (existing) return existing;
+  const scale = tier === 'mobile' ? 0.5 : 1;
+  const rng = mulberry32(20260512);
+
+  const [grassC, grassBC] = buildGrassCanvases(scale, rng);
+  const [soilC, soilBC] = buildSoilCanvases(scale, rng);
+  const [gravelC, gravelBC] = buildGravelCanvases(scale, rng);
+  const [woodC, woodBC, stoneC, stoneBC] = buildWoodAndStoneCanvases(scale, rng);
+  const [barkC, barkBC, petalBC, leafBC] = buildBarkAndBotanicalCanvases(scale, rng);
+
   const built: CachedCanvases = {
     grassC,
     grassBC,
@@ -458,6 +492,70 @@ function buildCachedCanvases(tier: GardenTextureTier = 'desktop'): CachedCanvase
   };
   cachedCanvasesByTier[tier] = built;
   return built;
+}
+
+const defaultYieldFrame = () =>
+  new Promise<void>((resolve) => {
+    if (typeof window === 'undefined' || typeof document === 'undefined' || document.hidden) {
+      setTimeout(resolve, 0);
+      return;
+    }
+    requestAnimationFrame(() => resolve());
+  });
+
+/** Pre-warms procedural offscreen canvases incrementally across animation frames so UI paints never freeze. */
+export function warmGardenTextureCanvasesAsync(
+  tier: GardenTextureTier = 'desktop',
+  yieldFrame: () => Promise<void> = defaultYieldFrame,
+): Promise<CachedCanvases> {
+  const existing = cachedCanvasesByTier[tier];
+  if (existing) return Promise.resolve(existing);
+  const inFlight = warmingPromisesByTier[tier];
+  if (inFlight) return inFlight;
+
+  const promise = (async () => {
+    const scale = tier === 'mobile' ? 0.5 : 1;
+    const rng = mulberry32(20260512);
+
+    const [grassC, grassBC] = buildGrassCanvases(scale, rng);
+    await yieldFrame();
+    if (cachedCanvasesByTier[tier]) return cachedCanvasesByTier[tier]!;
+
+    const [soilC, soilBC] = buildSoilCanvases(scale, rng);
+    await yieldFrame();
+    if (cachedCanvasesByTier[tier]) return cachedCanvasesByTier[tier]!;
+
+    const [gravelC, gravelBC] = buildGravelCanvases(scale, rng);
+    const [woodC, woodBC, stoneC, stoneBC] = buildWoodAndStoneCanvases(scale, rng);
+    await yieldFrame();
+    if (cachedCanvasesByTier[tier]) return cachedCanvasesByTier[tier]!;
+
+    const [barkC, barkBC, petalBC, leafBC] = buildBarkAndBotanicalCanvases(scale, rng);
+
+    const built: CachedCanvases = {
+      grassC,
+      grassBC,
+      soilC,
+      soilBC,
+      gravelC,
+      gravelBC,
+      woodC,
+      woodBC,
+      stoneC,
+      stoneBC,
+      barkC,
+      barkBC,
+      petalBC,
+      leafBC,
+    };
+    cachedCanvasesByTier[tier] = built;
+    return built;
+  })().finally(() => {
+    delete warmingPromisesByTier[tier];
+  });
+
+  warmingPromisesByTier[tier] = promise;
+  return promise;
 }
 
 /** Pre-warms procedural offscreen canvases during idle time without initializing WebGL. */
